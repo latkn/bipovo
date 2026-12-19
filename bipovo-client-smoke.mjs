@@ -1,0 +1,103 @@
+import { chromium } from "@playwright/test";
+import fs from "node:fs";
+import assert from "node:assert/strict";
+const browser = await chromium.launch({ channel: "msedge" });
+try {
+  const p = await browser.newPage({ viewport: { width: 904, height: 680 } });
+  const errors = [];
+  p.on("pageerror", (e) => {
+    errors.push(e.message);
+    console.error(e.message);
+  });
+  p.setDefaultTimeout(4500);
+
+  const policy = JSON.parse(
+    fs.readFileSync("src-tauri/tauri.conf.json", "utf8"),
+  ).app.security.csp;
+  const csp = policy.replace(
+    "style-src 'self'",
+    "style-src 'self' 'nonce-Ymlwb3Zv'",
+  );
+  await p.route("http://localhost:14642/**", async (route) => {
+    const name = new URL(route.request().url()).pathname.slice(1);
+    if (!/^[a-z0-9.-]+$/.test(name)) return route.abort();
+    const file = "public/studio/" + name;
+    if (name === "index.html")
+      return route.fulfill({
+        contentType: "text/html; charset=utf-8",
+        headers: { "Content-Security-Policy": csp },
+        body: fs
+          .readFileSync(file, "utf8")
+          .replace("<style>", '<style nonce="Ymlwb3Zv">'),
+      });
+    if (!fs.existsSync(file)) return route.abort();
+    return route.fulfill({ path: file });
+  });
+  await p.goto("http://localhost:14642/index.html");
+  await p.evaluate(() => {
+    window.eventsOut = [];
+    window.addEventListener("efir-studio", (e) => eventsOut.push(e.detail));
+    const engine = {
+      cfg: {
+        idle: 30,
+        idle_reset: 120,
+        every: [600, 1500, 7200],
+        duration: [30, 300, 1200],
+        enabled: [false, true, false],
+        mode: "studio",
+      },
+      day: { done: 2, active: 3200 },
+      used: [0, 80, 0],
+      current: null,
+      left: 242,
+    };
+    window.data = {
+      engine,
+      rooms: { a: "Общая", b: "Кухня", c: "Мастерская", d: "Клуб" },
+      icons: {},
+      peers: [
+        { id: "1", name: "Саша", room: "a", presence: "online", radio: true },
+        { id: "2", name: "Аня", presence: "online", room: "a", radio: true },
+      ],
+      id: "1",
+      voice: true,
+      admin: true,
+      title: "Привет",
+      speaking: [],
+      scene: null,
+    };
+    efirUpdate(data);
+  });
+  await p.waitForTimeout(500);
+
+  await p.locator("#desks .myDevice").click();
+  assert.equal(await p.locator("#popup[open]").count(),0);
+  await p.locator('#desks .mood[data-act="person:0"]').click();
+  assert.equal(await p.locator("#popup[open]").count(),1);
+  await p.keyboard.press("Escape");
+  await p.evaluate(()=>{
+    data.peers[1].room="b";data.ball={room:"a",from:null,rev:"one"};
+    data.party={rev:0,data:{}};efirUpdate(data);
+  });
+  await p.locator(".football").click();
+  assert(await p.evaluate(()=>eventsOut.some(e=>e.op==="kick"&&e.value.rev==="one")));
+  await p.evaluate(()=>{data.ball={room:"b",from:"a",rev:"two"};efirUpdate(data)});
+  assert.equal(await p.locator(".deskTray .football").count(),0);
+  await p.evaluate(()=>{data.ball={room:"a",from:"b",rev:"three"};efirUpdate(data)});
+  assert.equal(await p.locator(".deskTray .football").count(),1);
+  await p.waitForTimeout(1000);
+  for(const id of [100,104,101,1100,700]){
+    console.log("placing",id);
+    await p.evaluate(()=>furnish());
+    await p.locator('[data-act="toy:'+id+'"]').click();
+    await p.locator('[data-prop="'+id+'"]').click();
+    await p.waitForTimeout(100);
+    await p.evaluate(()=>{
+      const latest=eventsOut.findLast(e=>e.op==="scene");
+      if(latest){data.scene={...latest.value.data,rev:(data.scene?.rev||0)+1};efirUpdate(data);}
+    });
+  }
+  console.log(await p.evaluate(()=>eventsOut.map(e=>e.op+" "+(e.value?.data?.kind||""))));
+  assert(await p.evaluate(()=>eventsOut.some(e=>e.op==="party")));
+  assert.deepEqual(errors,[]);
+}finally{await browser.close()}

@@ -1,0 +1,106 @@
+/* A live deck is visible even before the listener opts into playback. */
+body.deckBeat :is(.tape, .deckArt) .toy {
+  overflow: visible;
+}
+body.deckBeat :is(.tape, .deckArt) .vibes {
+  opacity: 1;
+  color: #ffef95;
+  filter: drop-shadow(1px 1px #47213a);
+}
+body.deckBeat :is(.tape, .deckArt) .woofer {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body.deckBeat :is(.tape, .deckArt) .woofer {
+    animation: bipovoBass 1.08s steps(3) infinite;
+  }
+  body.deckBeat :is(.tape, .deckArt) .vibes path {
+    animation: bipovoWave 0.54s steps(4) infinite;
+  }
+  body.deckBeat :is(.tape, .deckArt) .vibes path + path {
+    animation-delay: 0.13s;
+  }
+}
+@keyframes bipovoBass {
+  0%,
+  28%,
+  48%,
+  78%,
+  100% {
+    transform: scale(1);
+  }
+  9% {
+    transform: scale(1.22);
+  }
+  18%,
+  69% {
+    transform: scale(0.93);
+  }
+  58% {
+    transform: scale(1.14);
+  }
+}
+@keyframes bipovoWave {
+  0%,
+  80%,
+  100% {
+    opacity: 0;
+  }
+  15%,
+  50% {
+    opacity: 1;
+  }
+}
+
+#deckPanel #deckSignal {
+  display: block;
+  line-height: 1.35;
+  margin: 4px 0 14px;
+}
+#deckPanel .voiceBoost,
+#deckPanel .volumeLine {
+  display: grid;
+  grid-template-columns: minmax(146px, 42%) 1fr;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+}
+#deckPanel .volumeLine svg {
+  display: none;
+}
+#deckPanel .voiceBoost input,
+#deckPanel .volumeLine input {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+#deckPanel .transport > button {
+  flex: 1 1 0;
+  min-width: 0;
+}
+@media (max-width: 410px) {
+  #deckPanel .voiceBoost,
+  #deckPanel .volumeLine {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+#popup #captureDevice[hidden] {
+  display: none;
+}
+#popup .sourceDial button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+#popup .sourceDial output {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 4px;
+}
+#popup #deckPanel .lcd #deckSignal {
+  margin: 4px 0 0;
+}
+#popup #deckPanel .lcd #deckSignal:empty {
+  display: none;
+}

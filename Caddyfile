@@ -1,0 +1,12 @@
+{$EFIR_DOMAIN} {
+    @backend path /ws /health
+    handle @backend {
+        reverse_proxy 127.0.0.1:8787
+    }
+    handle {
+        respond "EFIR"
+    }
+}
+{$VOICE_DOMAIN} {
+    reverse_proxy 127.0.0.1:7880
+}

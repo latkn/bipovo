@@ -1,0 +1,226 @@
+/* Карманная рация */
+#mini {
+  --frame: #291d35;
+  --wood: #914e43;
+  --cream: #ffdfa0;
+  --display: #302b48;
+}
+#mini .miniMe .machine {
+  filter: drop-shadow(0 3px #24183066);
+}
+#mini .miniKeys {
+  gap: 7px;
+  top: 17px;
+}
+#mini .miniKeys button {
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--frame);
+  border-radius: 4px;
+  background: var(--wood);
+  color: #fff1bc;
+  box-shadow:
+    inset 0 2px #c87b55,
+    inset 0 -2px #663445,
+    0 2px var(--frame);
+}
+#mini .miniKeys button:hover {
+  background: #ae6048;
+}
+#mini.quiet .miniKeys button:first-child {
+  background: #b53246;
+  box-shadow:
+    inset 0 2px #fa7b63,
+    0 2px var(--frame);
+}
+#mini .miniTalk[aria-pressed="false"]:not([aria-disabled="true"]) {
+  color: #382639;
+  background: #ffc363;
+  box-shadow:
+    inset 0 3px #ffe49a,
+    inset 0 -4px #d6813f,
+    0 2px var(--frame);
+}
+#mini .miniTalk {
+  border: 2px solid var(--frame);
+  border-radius: 4px;
+}
+#mini .miniTalk[aria-pressed="true"] {
+  background: #ff8959;
+  color: #311f39;
+  box-shadow: inset 0 3px #c75443;
+}
+#mini .miniTalk[aria-disabled="true"] {
+  background: #b0a1ae;
+  color: #372743;
+  box-shadow: inset 0 -3px #7f697f;
+}
+#mini:not([data-size="tiny"]) .miniClock,
+#mini[data-size="tiny"],
+#mini .speakerTag {
+  background: var(--display);
+  border: 2px solid var(--frame);
+  border-radius: 4px;
+  box-shadow:
+    inset 0 2px #65567a,
+    inset 0 -2px #1e1932,
+    0 2px #20152a66;
+  color: var(--cream);
+}
+#mini:not([data-size="tiny"]) .miniClock {
+  width: 100px;
+  height: 27px;
+}
+#mini .miniClock strong {
+  color: inherit;
+}
+#mini .miniClock .bitmap {
+  width: 64px;
+}
+#mini:not([data-size="tiny"]) .miniClock:before,
+#mini:not([data-size="tiny"]) .miniClock:after {
+  content: "";
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  top: calc(50% - 2px);
+  background: #b98964;
+}
+#mini .miniClock {
+  position: relative;
+}
+#mini .miniClock:before {
+  left: 6px;
+}
+#mini .miniClock:after {
+  right: 6px;
+}
+#mini[data-size="tiny"] {
+  width: 136px;
+  height: 34px;
+  padding: 0 2px;
+  gap: 0;
+}
+#mini[data-size="tiny"] .miniClock {
+  background: transparent;
+  color: inherit;
+}
+#mini[data-size="tiny"] .miniTalk {
+  height: 26px;
+  width: 28px;
+  border-radius: 3px;
+}
+#mini .speakerTag {
+  color: #fff3ce;
+}
+#mini .miniBars i {
+  background: #ffbd61;
+}
+body[data-rest="paused"] #mini .miniClock:before {
+  content: "Изба";
+  position: static;
+  background: none;
+  width: auto;
+  height: auto;
+}
+body[data-rest="paused"] #mini .miniClock:after {
+  display: none;
+}
+body.warning #mini .miniClock {
+  color: #ffe27d;
+  background: #783b30;
+}
+body.overdue #mini .miniClock {
+  background: #532338;
+  color: #ff9991;
+}
+#popup .caseEditor {
+  margin: 0 0 10px;
+  border: 2px solid #bd815a;
+  border-radius: 3px;
+}
+#popup .caseEditor #caseColor::-webkit-color-swatch {
+  border-radius: 1px;
+}
+#mini .machine {
+  stroke: #2c2039;
+}
+#mini .machine [fill="#203a40"] {
+  fill: #35304b;
+}
+#mini .machine [stroke="#acffda"] {
+  stroke: #ffe69d;
+}
+#mini .miniPause {
+  display: none;
+}
+#mini.breakReady .miniPause {
+  display: grid;
+  place-items: center;
+  order: -1;
+  position: absolute;
+  bottom: 0;
+  left: 6px;
+  z-index: 3;
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  border: 2px solid #392138;
+  border-radius: 4px;
+  background: #94dfbf;
+  box-shadow:
+    inset 0 2px #dbffe5,
+    inset 0 -3px #4d9887;
+}
+#mini .miniPause svg {
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+}
+#mini .miniPause:hover {
+  background: #bcf7cc;
+}
+#mini .miniPause:active {
+  box-shadow: inset 0 3px #4d9887;
+  padding-top: 2px;
+}
+#mini.breakReady:not([data-size="tiny"]) .miniClock {
+  position: absolute;
+  bottom: 0;
+  right: 6px;
+  width: 71px;
+  padding: 0;
+}
+#mini.breakReady:not([data-size="tiny"]) .miniClock .bitmap {
+  width: 59px;
+}
+#mini.breakReady .miniClock::before,
+#mini.breakReady .miniClock::after {
+  display: none;
+}
+#mini.breakReady[data-size="tiny"] .pin {
+  display: none;
+}
+#mini.breakReady[data-size="tiny"] .miniPause {
+  position: static;
+  width: 25px;
+  height: 25px;
+  flex: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #mini.breakReady .steam {
+    animation: cupSteam 1.4s steps(2) infinite;
+  }
+}
+@keyframes cupSteam {
+  to {
+    transform: translateY(-2px);
+    opacity: 0.35;
+  }
+}
+
+/* Meter heights come from the radio stream, including silence. */
+.machine [data-voice-id] .bar, #mini .miniBars i {animation:none!important;transform:none!important}
+#mini .miniBars {height:14px;align-items:center;pointer-events:none}
+#mini[data-size=tiny] .miniTalk .miniBars {gap:1px;color:#422436}
+#mini[data-size=tiny] .miniTalk .miniBars i {background:currentColor}

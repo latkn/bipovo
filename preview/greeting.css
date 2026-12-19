@@ -1,0 +1,107 @@
+.visitorWave {
+  box-sizing: border-box;
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  left: 50%;
+  translate: -50% 0;
+  max-width: 96%;
+  padding: 5px 10px;
+  border: 2px solid #392039;
+  border-radius: 4px;
+  background: #ffe5a0;
+  color: #44253b;
+  font-size: 14px;
+  font-weight: 850;
+  box-shadow:
+    inset 0 3px #fff3cc,
+    inset 0 -3px #e6a661,
+    0 3px #392039;
+}
+#desks .seat:has(.visitorWave) .mood {
+  opacity: 0;
+}
+.visitorName {
+  white-space: nowrap;
+  overflow: hidden;
+  min-width: 0;
+}
+.visitorName span {
+  display: inline-block;
+}
+.visitorWave .palm {
+  display: flex;
+  flex: none;
+  transform-origin: 50% 90%;
+}
+.visitorWave .palm .pixel {
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+}
+#mini .visitorWave {
+  top: 26px;
+  left: 45px;
+  padding: 3px 4px;
+  gap: 3px;
+  font-size: 12px;
+  max-width: 87px;
+}
+#mini .visitorWave .pixel {
+  width: 20px;
+  height: 20px;
+}
+#mini[data-size="tiny"] .visitorWave {
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: 97px;
+  translate: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0 3px;
+}
+#mini[data-size="tiny"]:has(.visitorWave) :is(.miniClock, .pin) {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .visitorWave .palm {
+    animation: waveHello 0.25s ease-in-out infinite alternate;
+  }
+  .visitorWave {
+    animation: waveRise 2.8s ease both;
+  }
+  #mini .visitorWave {
+    animation: waveFade 2.8s ease both;
+  }
+}
+@keyframes waveRise {
+  0% {
+    opacity: 0;
+    transform: translateY(17px);
+  }
+  15%,
+  73% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-13px);
+  }
+}
+@keyframes waveFade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  86% {
+    opacity: 1;
+  }
+}

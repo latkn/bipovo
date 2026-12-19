@@ -1,0 +1,110 @@
+#kitty {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  position: relative;
+}
+#kitty[data-visit="gone"] {
+  visibility: hidden;
+}
+#kitty .roaming {
+  position: absolute;
+  bottom: 0;
+  display: none;
+}
+#kitty:not([data-visit="nap"]):not(.purr) span {
+  visibility: hidden;
+}
+#kitty:is(
+    [data-visit="arrive"],
+    [data-visit="leave"],
+    [data-visit="curl"],
+    [data-visit="rise"]
+  )
+  svg:not(.roaming) {
+  visibility: hidden;
+}
+#kitty:is(
+    [data-visit="arrive"],
+    [data-visit="leave"],
+    [data-visit="curl"],
+    [data-visit="rise"]
+  )
+  .roaming {
+  display: block;
+  transform-origin: bottom center;
+}
+#kitty:is([data-visit="leave"], [data-visit="rise"]) .roaming {
+  scale: -1 1;
+}
+#kitty.carried {
+  cursor: grabbing;
+  z-index: 100;
+  animation: none;
+}
+#kitty.carried .roaming {
+  display: none;
+}
+#kitty.carried svg:not(.roaming) {
+  visibility: visible;
+  rotate: -7deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #kitty[data-visit="arrive"]:not(.carried) {
+    animation: kittyWalk 1.9s steps(32) both;
+  }
+  #kitty[data-visit="leave"]:not(.carried) {
+    animation: kittyWalk 1.7s steps(32) reverse both;
+  }
+  #kitty[data-visit="curl"] .roaming {
+    animation: kittyCurl 0.48s steps(4) both;
+  }
+  #kitty[data-visit="rise"] .roaming {
+    animation: kittyCurl 0.46s steps(4) reverse both;
+  }
+  #kitty .stride {
+    animation: kittyStep 0.38s steps(3) infinite;
+  }
+  #kitty .hind {
+    animation: kittyStep 0.38s steps(3) -0.19s infinite;
+  }
+  #kitty .snout {
+    animation: kittyNod 0.38s steps(2) infinite;
+  }
+  #kitty[data-visit="nap"]:not(.carried) svg:first-of-type {
+    transform-origin: bottom;
+    animation: kittyBreathe 3s steps(3) infinite;
+  }
+}
+@keyframes kittyWalk {
+  from {
+    transform: translateX(30vw);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes kittyStep {
+  0%,
+  100% {
+    transform: translateX(-1px);
+  }
+  50% {
+    transform: translate(1px, -1px);
+  }
+}
+@keyframes kittyNod {
+  50% {
+    transform: translateY(1px);
+  }
+}
+@keyframes kittyCurl {
+  to {
+    transform: scaleY(0.7);
+  }
+}
+@keyframes kittyBreathe {
+  50% {
+    transform: scaleY(1.05);
+  }
+}

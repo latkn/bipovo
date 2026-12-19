@@ -1,0 +1,280 @@
+#radioQuick {
+  max-height: calc(100dvh - 100px);
+  overflow: auto;
+}
+#radioQuick .voiceBank {
+  border-top: 2px solid #625a78;
+  margin-top: 12px;
+}
+#radioQuick .voiceBank header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 10px 0;
+  padding: 0;
+  height: auto;
+  color: #ffdf91;
+  font-size: 14px;
+  font-weight: 800;
+}
+#radioQuick .normalize {
+  background: #524b6b;
+  color: #fff3ce;
+  border: 2px solid #241e36;
+  box-shadow:
+    inset 0 2px #79718d,
+    0 2px #241e36;
+  padding: 5px 8px;
+  font-size: 12px;
+  border-radius: 3px;
+}
+#radioQuick .normalize:hover {
+  background: #70648a;
+}
+#radioQuick .voiceList {
+  max-height: min(310px, 42vh);
+  overflow: auto;
+  scrollbar-color: #9187ae #29243b;
+}
+#radioQuick summary {
+  cursor: pointer;
+  padding: 7px 0;
+  color: #ddd4fc;
+  font-size: 13px;
+  font-weight: bold;
+}
+#radioQuick .voiceList .gameMixer {
+  margin: 5px 0 10px;
+  padding: 0 6px 0 0;
+}
+#radioQuick .peerFace .machine {
+  width: 42px;
+  height: auto;
+  display: block;
+}
+#radioQuick [data-muted="true"] .peerFace {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+#popup {
+  --edge: #633946;
+  --cap: #f6ce86;
+  --light: #fff1b7;
+  --base: #c97d50;
+  --print: #402738;
+  --down: #884544;
+}
+#popup.personal {
+  --edge: #423153;
+  --cap: #d6c6fb;
+  --light: #fff1ff;
+  --base: #9984bf;
+  --print: #382649;
+  --down: #624986;
+}
+#popup:not(.restFull)
+  :is(
+    .action,
+    .choice,
+    .options button,
+    .modePicker button,
+    .moodTabs button,
+    .availability button,
+    .keySettings button,
+    .actions button,
+    .loadSong,
+    [id="resetCase"],
+    .pixelStepper button,
+    .panelHead button,
+    .packs button,
+    .primary,
+    button.tool
+  ):not(:disabled),
+#popup select:not(#streamSource) {
+  border: 2px solid var(--edge);
+  border-radius: 3px;
+  color: var(--print);
+  background-color: var(--cap);
+  box-shadow:
+    inset 0 3px var(--light),
+    inset 0 -3px var(--base),
+    0 2px var(--edge);
+  font-weight: 800;
+  cursor: pointer;
+}
+#popup:not(.restFull)
+  #content
+  button:is(.selected, .active, .on, .primary, [aria-pressed="true"]):not(
+    :disabled
+  ) {
+  background-color: var(--down);
+  color: #fff3cf;
+  box-shadow:
+    inset 0 3px #331e3644,
+    0 2px var(--edge);
+}
+#popup .action small {
+  color: var(--print);
+  opacity: 0.85;
+}
+#popup button:not(:disabled):hover {
+  filter: brightness(1.08);
+}
+#popup button:not(:disabled):active {
+  translate: 0 2px;
+}
+#popup select:not(#streamSource) {
+  appearance: none;
+  padding: 9px 32px 9px 10px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8'%3E%3Cpath fill='%23442b40' d='M0 0h14v2h-2v2h-2v2H8v2H6V6H4V4H2V2H0z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+#popup .awayOption input[type="checkbox"] {
+  appearance: none;
+  display: block;
+  position: relative;
+  box-sizing: border-box;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  background: #a66a60;
+  border: 2px solid var(--edge);
+  border-radius: 3px;
+  box-shadow: inset 0 3px #35213755;
+}
+#popup .awayOption input[type="checkbox"]:checked {
+  background: #439880;
+}
+#popup .awayOption input[type="checkbox"]::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 20px;
+  height: 18px;
+  box-sizing: border-box;
+  border: 2px solid var(--edge);
+  border-radius: 1px;
+  background: #ffe69a;
+  box-shadow:
+    inset 0 2px #fffed2,
+    inset 0 -3px #db985f;
+  transform: none;
+}
+#popup .awayOption input[type="checkbox"]:checked::before {
+  transform: translateX(20px);
+}
+#popup .pixelStepper {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 40px;
+  gap: 6px;
+}
+#popup input.stepped {
+  appearance: textfield;
+  text-align: center;
+  width: 100%;
+  margin: 0;
+}
+#popup input.stepped::-webkit-inner-spin-button {
+  appearance: none;
+}
+#popup .pixelStepper button {
+  font-size: 21px;
+  padding: 0;
+}
+#popup #villageTones {
+  color: var(--print);
+  background: #f8dfab;
+  border: 2px solid #b47852;
+  padding: 10px;
+}
+#popup #villageTones summary {
+  cursor: pointer;
+  font-weight: 800;
+}
+#popup #villageTones .gameLevel {
+  margin-top: 12px;
+}
+#popup #villageTones output {
+  color: #326551;
+}
+#popup #villageTones .awayOption {
+  padding: 6px 0;
+  background: none;
+  border: none;
+  color: var(--print);
+}
+
+#popup .awayOption span {
+  flex: 1;
+}
+#popup .awayOption {
+  justify-content: space-between;
+}
+#popup #villageTones .awayOption {
+  box-shadow: 0 2px #c28a5b;
+}
+#popup #content .roomList {
+  margin-bottom: 10px;
+}
+#popup #content .selected .dot {
+  outline: 1px solid #fff4ce;
+}
+#popup .gameLevel span:first-child,
+#radioQuick .gameLevel span:first-child {
+  overflow-wrap: anywhere;
+}
+
+#popup #content .moodTabs {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 0;
+  margin: 14px 0 12px;
+  border: 2px solid #553143;
+  box-shadow: 0 2px #c38962;
+  border-radius: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+#popup #content .moodTabs button:not(:disabled) {
+  flex: none;
+  margin: 0;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 0;
+  background: #ffedbf;
+  color: #673d42;
+  box-shadow: inset 0 -3px #edc78d;
+  translate: none;
+  font-size: 12px;
+  line-height: 16px;
+}
+#popup #content .moodTabs button + button:not(:disabled) {
+  border-left: 1px solid #ae754e;
+}
+#popup #content .moodTabs button:not(:disabled):hover {
+  background: #ffda8b;
+}
+#popup #content .moodTabs button[aria-pressed="true"]:not(:disabled) {
+  background: #28605c;
+  box-shadow:
+    inset 0 3px #1f4548,
+    inset 0 -3px #72d6ae;
+  color: #fff9dd;
+}
+#popup #content .moodTabs button:focus-visible {
+  outline-offset: -3px;
+}
+@media (max-width: 480px) {
+  #popup #content .moodTabs button:not(:disabled) {
+    font-size: 11px;
+    padding-inline: 4px;
+  }
+}

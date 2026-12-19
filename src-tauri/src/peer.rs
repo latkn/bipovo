@@ -1,0 +1,439 @@
+//! One authoritative office on the owner's machine. No HTTP listener or public DNS entry.
+use efir_server::{serve, Hub, Shared};
+use iroh::{
+    endpoint::{presets, RecvStream, SendStream},
+    Endpoint, EndpointAddr, EndpointId, RelayMode, SecretKey,
+};
+use serde_json::{json, Value};
+use std::{path::PathBuf, sync::Mutex, time::Duration};
+use tauri::{ipc::Channel, AppHandle, Manager};
+use tokio::{sync::mpsc, task::JoinSet, time::timeout};
+const ALPN: &[u8] = b"efir/office/1";
+const CONNECT: Duration = Duration::from_secs(22);
+type Tx = mpsc::Sender<Value>;
+type Rx = mpsc::Receiver<Value>;
+type Result<T> = std::result::Result<T, String>;
+struct Active {
+    session: String,
+    tx: Tx,
+    cancel: tokio::sync::oneshot::Sender<()>,
+}
+#[derive(Default)]
+pub struct Network(Mutex<Option<Active>>);
+
+async fn read(rx: &mut RecvStream, max: usize) -> Option<Value> {
+    let mut header = [0; 4];
+    rx.read_exact(&mut header).await.ok()?;
+    let size = u32::from_be_bytes(header) as usize;
+    if size == 0 || size > max {
+        return None;
+    }
+    let mut bytes = vec![0; size];
+    rx.read_exact(&mut bytes).await.ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+async fn write(tx: &mut SendStream, value: &Value) -> Option<()> {
+    let bytes = serde_json::to_vec(value).ok()?;
+    tx.write_all(&(bytes.len() as u32).to_be_bytes())
+        .await
+        .ok()?;
+    tx.write_all(&bytes).await.ok()
+}
+// Read and write loops own their streams. Cancelling individual length reads could lose a frame.
+async fn pump(
+    mut wire_tx: SendStream,
+    mut wire_rx: RecvStream,
+    mut outbound: Rx,
+    inbound: Tx,
+    max: usize,
+) {
+    let reading = async {
+        while let Some(v) = read(&mut wire_rx, max).await {
+            // Leave room for state changes when audio arrives in bursts.
+            if (v["op"] == "rtp" || v["type"] == "rtp" || v["op"] == "music" || v["type"] == "music")
+                && inbound.capacity() <= 4 {
+                continue;
+            }
+            if inbound.try_send(v).is_err() {
+                break;
+            }
+        }
+    };
+    let writing = async {
+        while let Some(v) = outbound.recv().await {
+            if !matches!(
+                timeout(Duration::from_secs(8), write(&mut wire_tx, &v)).await,
+                Ok(Some(()))
+            ) {
+                break;
+            }
+        }
+        let _ = wire_tx.finish();
+        let _ = timeout(Duration::from_secs(2), wire_tx.stopped()).await;
+    };
+    tokio::select! {_=reading=>(),_=writing=>()}
+}
+async fn listen(ep: Endpoint, h: Shared) {
+    let mut guests = JoinSet::new();
+    loop {
+        tokio::select! {
+         Some(_)=guests.join_next(),if !guests.is_empty()=>{},
+         item=ep.accept()=>{
+          let Some(incoming)=item else{break};
+          if guests.len()>=64{incoming.refuse();continue}
+          let hub=h.clone();
+          guests.spawn(async move{
+           let open=async{
+            let conn=incoming.await.ok()?;
+            let (tx,mut rx)=conn.accept_bi().await.ok()?;
+            let auth=read(&mut rx,4096).await?;
+            Some((conn,tx,rx,auth))
+           };
+           let Ok(Some((_conn,tx,rx,auth)))=timeout(Duration::from_secs(12),open).await else{return};
+           let (to_hub,requests)=mpsc::channel(16);
+           let (reply,from_hub)=mpsc::channel(32);
+           // serve removes presence after either end drops, including on transport errors.
+           tokio::spawn(serve(hub,auth,requests,reply,false));
+           pump(tx,rx,from_hub,to_hub,1024*1024).await;
+          });
+         }
+        }
+    }
+}
+fn target(id: EndpointId) -> EndpointAddr {
+    iroh::defaults::prod::default_relay_map()
+        .urls::<Vec<_>>()
+        .into_iter()
+        .fold(EndpointAddr::new(id), |addr, url| addr.with_relay_url(url))
+}
+async fn dial(
+    ep: &Endpoint,
+    addr: EndpointAddr,
+    auth: Value,
+    requests: Rx,
+    reply: Tx,
+) -> Result<()> {
+    let open = async {
+        let conn = ep.connect(addr, ALPN).await.ok()?;
+        let (mut tx, rx) = conn.open_bi().await.ok()?;
+        write(&mut tx, &auth).await?;
+        Some((conn, tx, rx))
+    };
+    let Ok(Some((_conn, tx, rx))) = timeout(CONNECT, open).await else {
+        return Err(
+            "Хозяин офиса недоступен. Проверьте, что у него открыт офис и есть интернет.".into(),
+        );
+    };
+    pump(tx, rx, requests, reply, 1024 * 1024).await;
+    Ok(())
+}
+fn host_key(id: &str) -> Result<SecretKey> {
+    let saved = crate::integration::credential(format!("host:{id}"), None)
+        .map_err(|_| "Ключ офиса недоступен в системном хранилище")?;
+    let bytes: [u8; 32] = serde_json::from_str(&saved).map_err(|_| "Повреждён ключ офиса")?;
+    let key = SecretKey::from_bytes(&bytes);
+    if key.public().to_string() != id {
+        return Err("Неверный ключ офиса".into());
+    }
+    Ok(key)
+}
+async fn run(dir: PathBuf, server: String, auth: Value, requests: Rx, reply: Tx) -> Result<()> {
+    let builder = Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Default);
+    if let Some(id) = server.strip_prefix("efir://") {
+        let id = id
+            .parse::<EndpointId>()
+            .map_err(|_| "Неверное приглашение")?;
+        let ep = builder
+            .bind()
+            .await
+            .map_err(|_| "Не удалось подключить сеть")?;
+        return dial(&ep, target(id), auth, requests, reply).await;
+    }
+    let existing = server
+        .strip_prefix("efir-host://")
+        .ok_or("Неизвестный тип офиса")?;
+    if existing.is_empty() != (auth["op"] == "create") {
+        return Err("Проверьте профиль владельца".into());
+    }
+    let builder = if existing.is_empty() {
+        builder
+    } else {
+        builder.secret_key(host_key(existing)?)
+    };
+    let ep = builder
+        .alpns(vec![ALPN.to_vec()])
+        .bind()
+        .await
+        .map_err(|_| "Не удалось запустить домашний офис")?;
+    let id = ep.id().to_string();
+    if existing.is_empty() {
+        crate::integration::credential(
+            format!("host:{id}"),
+            Some(json!(ep.secret_key().to_bytes()).to_string()),
+        )
+        .map_err(|_| "Нет доступа к системному хранилищу. Ключ офиса не сохранён.")?;
+    }
+    let db = rusqlite::Connection::open(dir.join(format!("office-{id}.sqlite")))
+        .map_err(|_| "Не удалось открыть базу офиса")?;
+    let hub = Hub::local(db)?;
+    reply
+        .send(json!({"type":"host","server":format!("efir-host://{id}")}))
+        .await
+        .map_err(|_| "Окно закрыто")?;
+    let network = listen(ep.clone(), hub.clone());
+    let health = async {
+        let mut previous = None;
+        loop {
+            let online = ep.addr().relay_urls().next().is_some();
+            if previous != Some(online) {
+                if reply
+                    .send(json!({"type":"network","online":online}))
+                    .await
+                    .is_err()
+                {
+                    break;
+                }
+                previous = Some(online)
+            }
+            tokio::time::sleep(Duration::from_secs(3)).await;
+        }
+    };
+    tokio::select! {_=network=>(),_=health=>(),_=serve(hub,auth,requests,reply.clone(),true)=>()}
+    Ok(())
+}
+#[tauri::command]
+pub async fn office_connect(
+    app: AppHandle,
+    session: String,
+    server: String,
+    auth: Value,
+    events: Channel<Value>,
+) -> Result<()> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let (tx, requests) = mpsc::channel(32);
+    let (reply, mut responses) = mpsc::channel(64);
+    let (cancel, stop) = tokio::sync::oneshot::channel();
+    let active = Active {
+        session: session.clone(),
+        tx,
+        cancel,
+    };
+    if let Some(old) = app.state::<Network>().0.lock().unwrap().replace(active) {
+        let _ = old.cancel.send(());
+    }
+    tauri::async_runtime::spawn(async move {
+        let run = run(dir, server, auth, requests, reply);
+        let forward = async {
+            while let Some(v) = responses.recv().await {
+                if events.send(v).is_err() {
+                    break;
+                }
+            }
+        };
+        tokio::select! {
+         _=stop=>{},
+         result=run=>{if let Err(msg)=result{let _=events.send(json!({"type":"failure","msg":msg}));}},
+         _=forward=>{}
+        }
+        while let Ok(v) = responses.try_recv() {
+            let _ = events.send(v);
+        }
+        let _ = events.send(json!({"type":"closed"}));
+        let net = app.state::<Network>();
+        let mut active = net.0.lock().unwrap();
+        if active.as_ref().is_some_and(|x| x.session == session) {
+            *active = None
+        }
+    });
+    Ok(())
+}
+#[tauri::command]
+pub fn office_send(app: AppHandle, session: String, value: Option<Value>) -> Result<()> {
+    let net = app.state::<Network>();
+    let mut active = net.0.lock().unwrap();
+    if let Some(a) = active.as_ref().filter(|a| a.session == session) {
+        if let Some(v) = value {
+            if (v["op"] == "rtp" || v["op"] == "music") && a.tx.capacity() <= 4 {
+                return Ok(());
+            }
+            a.tx.try_send(v).map_err(|_| "Канал занят")?
+        } else if let Some(a) = active.take() {
+            let _ = a.cancel.send(());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[tokio::test]
+    #[ignore = "requires a temporary test invitation from the desktop"]
+    async fn desktop_guest() {
+        let invitation = std::env::var("EFIR_TEST_INVITATION").unwrap();
+        let (key, path) = invitation
+            .strip_prefix("efir://")
+            .unwrap()
+            .split_once("/#")
+            .unwrap();
+        let (office, code) = path.split_once('/').unwrap();
+        let (input, requests) = mpsc::channel(16);
+        let (tx, mut rx) = mpsc::channel(16);
+        let auth = json!({"op":"join","office":office,"code":code,"name":"Test guest"});
+        let addr = target(key.parse().unwrap());
+        let client = Endpoint::builder(presets::Minimal)
+            .relay_mode(RelayMode::Default)
+            .bind()
+            .await
+            .unwrap();
+        let task = tokio::spawn(async move { dial(&client, addr, auth, requests, tx).await });
+        let first = timeout(Duration::from_secs(26), rx.recv())
+            .await
+            .unwrap()
+            .expect("guest response");
+        if std::env::var_os("EFIR_TEST_REVOKED").is_some() {
+            assert_eq!(first["type"], "denied");
+            return;
+        }
+        assert_eq!(first["type"], "welcome");
+        assert_eq!(
+            rx.recv().await.unwrap()["peers"].as_array().unwrap().len(),
+            2
+        );
+        input
+            .send(json!({"op":"add","title":"Studio"}))
+            .await
+            .unwrap();
+        timeout(Duration::from_secs(5), async {
+            while let Some(v) = rx.recv().await {
+                if v["rooms"].as_object().is_some_and(|x| x.len() == 2) {
+                    return;
+                }
+            }
+            panic!("missing room")
+        })
+        .await
+        .unwrap();
+        task.abort()
+    }
+    async fn scenario(relay: bool) {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        let h = Hub::local(db).unwrap();
+        let (owner, req) = mpsc::channel(8);
+        let (tx, mut out) = mpsc::channel(32);
+        tokio::spawn(serve(
+            h.clone(),
+            json!({"op":"create","name":"Owner","title":"Test"}),
+            req,
+            tx,
+            true,
+        ));
+        let office = out.recv().await.unwrap()["office"].clone();
+        out.recv().await.unwrap();
+        owner.send(json!({"op":"invite"})).await.unwrap();
+        let code = out.recv().await.unwrap()["code"].clone();
+        assert!(code.is_string());
+        let endpoint = || {
+            Endpoint::builder(presets::Minimal).relay_mode(if relay {
+                RelayMode::Default
+            } else {
+                RelayMode::Disabled
+            })
+        };
+        let host = endpoint().alpns(vec![ALPN.to_vec()]).bind().await.unwrap();
+        let client = endpoint().bind().await.unwrap();
+        let addr = if relay {
+            timeout(CONNECT, host.online())
+                .await
+                .expect("relay offline");
+            target(host.id())
+        } else {
+            host.addr()
+        };
+        tokio::spawn(listen(host, h));
+        let (guest, requests) = mpsc::channel(8);
+        let (reply, mut rx) = mpsc::channel(16);
+        let task = tokio::spawn(async move {
+            dial(
+                &client,
+                addr,
+                json!({"op":"join","office":office,"code":code,"name":"Guest"}),
+                requests,
+                reply,
+            )
+            .await
+        });
+        let first = timeout(Duration::from_secs(26), rx.recv())
+            .await
+            .unwrap()
+            .expect("guest connection");
+        assert_eq!(first["type"], "welcome");
+        assert_eq!(
+            rx.recv().await.unwrap()["peers"].as_array().unwrap().len(),
+            2
+        );
+        guest
+            .send(json!({"op":"state","mood":"OK","availability":"available","quiet":false}))
+            .await
+            .unwrap();
+        timeout(Duration::from_secs(5), async {
+            loop {
+                let v = out.recv().await.unwrap();
+                if v["type"]=="catVisit" { continue; }
+                if v["peers"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|p| p["mood"] == "OK")
+                {
+                    break;
+                }
+            }
+        })
+        .await
+        .unwrap();
+        guest.send(json!({"op":"studioGet"})).await.unwrap();
+        timeout(Duration::from_secs(5),async {
+            let mut room=String::new();
+            while let Some(v)=rx.recv().await {
+                if let Some(r)=v["rooms"].as_object(){room=r.keys().next().unwrap().clone();}
+                if v["type"]=="studio"{break}
+            }
+            assert!(!room.is_empty());
+            guest.send(json!({"op":"studioSave","rev":0,"data":{"library":[],"byRoom":{(room.clone()):{"left":0,"right":6,"sky":1,"objects":[{"id":2,"x":35,"y":9}]}}}})).await.unwrap();
+            let saved=out.recv().await.unwrap();
+            assert_eq!(saved["data"]["byRoom"][&room]["objects"][0]["y"],9);
+            guest.send(json!({"op":"dj","room":room,"source":"test"})).await.unwrap();
+            guest.send(json!({"op":"music","room":room,"data":"AQID"})).await.unwrap();
+            while let Some(v)=out.recv().await {
+                if v["type"]=="music" {
+                    assert_eq!(v["data"],"AQID");
+                    // Hand off to the host, then verify delivery at normal Opus cadence.
+                    owner.send(json!({"op":"dj","room":room,"source":"host-test"})).await.unwrap();
+                    let payload="AQID".repeat(90);
+                    for _ in 0..50 {
+                        owner.send(json!({"op":"music","room":room,"data":payload})).await.unwrap();
+                        let mut msg=rx.recv().await.unwrap();
+                        while msg["type"]!="music" { msg=rx.recv().await.unwrap(); }
+                        assert_eq!(msg["room"],room);
+                        assert_eq!(msg["data"],payload);
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                    return
+                }
+            }
+            panic!("missing audio packet")
+        }).await.unwrap();
+        drop(guest);
+        task.abort();
+    }
+    #[tokio::test]
+    async fn direct() {
+        scenario(false).await
+    }
+    #[tokio::test]
+    #[ignore = "uses the public iroh relay network with ephemeral test keys"]
+    async fn via_relay() {
+        scenario(true).await
+    }
+}

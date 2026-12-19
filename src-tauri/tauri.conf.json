@@ -1,0 +1,66 @@
+{
+  "productName": "Bipovo",
+  "version": "0.8.1",
+  "identifier": "app.efir.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "visible": false,
+        "title": "Бипово",
+        "backgroundColor": "#191739",
+        "width": 904,
+        "height": 680,
+        "minWidth": 340,
+        "minHeight": 460,
+        "center": true
+      }
+    ],
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "desktop",
+          "windows": [
+            "main",
+            "rest-*",
+            "ping",
+            "notice",
+            "widget"
+          ],
+          "permissions": [
+            "core:default",
+            "core:window:allow-start-dragging"
+          ]
+        }
+      ],
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https: wss: ws://localhost:* ws://127.0.0.1:*; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDBGODRFOUFERUEzNjgwN0IKUldSN2dEYnFyZW1FRHdBVXp2UDNKS1NxRlY5djM3VGc4V09JZGhRbE1JajN0bjB2OE1RSzZXMzcK",
+      "windows": {
+        "installMode": "passive"
+      },
+      "requireSignedVersion": true,
+      "endpoints": [
+        "https://github.com/latkn/bipovo/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}

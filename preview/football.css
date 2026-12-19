@@ -1,0 +1,3 @@
+button.football{position:absolute;left:62%;top:60%;width:43px;height:43px;padding:0;border:0;background:transparent;box-shadow:none;pointer-events:auto;z-index:6;cursor:pointer;filter:drop-shadow(0 4px #391f3855)}
+button.football svg{display:block;width:100%;height:100%}
+button.football:hover svg{transform:translateY(-3px) rotate(12deg)}

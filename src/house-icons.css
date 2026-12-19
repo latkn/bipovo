@@ -1,0 +1,96 @@
+#popup .houseGallery.library {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  max-height: 240px;
+  padding: 4px;
+  overflow: auto;
+}
+#popup .houseGallery button {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  width: 100%;
+  height: 44px;
+  background: #423451;
+  border: 2px solid #291c38;
+  box-shadow: inset 0 3px #64547a;
+  border-radius: 3px;
+  padding: 2px;
+}
+#popup .houseGallery button:is(:hover, :focus-visible) {
+  background: #70578b;
+}
+#popup .houseGallery button.selected {
+  background: #ffc670;
+  box-shadow: inset 0 3px #fff2aa;
+  border-color: #ad5836;
+}
+#popup svg.houseGlyph,
+#town .door svg.houseGlyph {
+  width: 26px;
+  height: 26px;
+  stroke: none;
+  flex: none;
+  pointer-events: none;
+}
+#popup .houseGallery svg.houseGlyph,
+#popup .housePreview svg.houseGlyph {
+  width: 32px;
+  height: 32px;
+}
+#popup .housePreview {
+  display: grid;
+  place-items: center;
+  width: 42px;
+}
+#popup .houseLabel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#town .door[hidden] {
+  display: none;
+}
+#town .door span {
+  max-width: 118%;
+  gap: 5px;
+  padding: 4px 8px;
+  min-width: 0;
+}
+#town .door span::before {
+  display: none;
+}
+#town .door span b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#town .door span small {
+  color: inherit;
+  white-space: nowrap;
+  flex: none;
+  font: inherit;
+}
+@media (max-width: 620px) {
+  #town .door span {
+    padding: 3px;
+    gap: 2px;
+    max-width: 124%;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  #town .door svg.houseGlyph {
+    width: 18px;
+    height: 18px;
+  }
+  #town .door span b {
+    max-width: 100%;
+  }
+  #popup .houseGallery.library {
+    gap: 3px;
+  }
+  #popup .houseGallery svg.houseGlyph {
+    width: 24px;
+    height: 24px;
+  }
+}

@@ -1,0 +1,21 @@
+node_modules/
+dist/
+target/
+.env
+*.log
+src-tauri/gen/
+release/
+.tmp*/
+.tmp*
+/public/studio/
+
+# Local environment and release secrets
+.env.*
+!.env.example
+*.key
+*.dpapi
+*.p12
+*.pfx
+*.pem
+*.db
+*.sqlite*

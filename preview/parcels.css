@@ -1,0 +1,68 @@
+.parcelDeparture,
+.parcelVisit {
+  position: fixed;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 7800;
+}
+:is(.parcelDeparture, .parcelVisit) span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 48px;
+}
+:is(.parcelDeparture, .parcelVisit) .toy {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.parcelVisit b {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 5%;
+  background: #352440;
+  color: #ffdf92;
+  border: 2px solid #8e5d60;
+  box-shadow: 0 3px #271934;
+  border-radius: 4px;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 800;
+  animation: parcelReveal 0.25s ease-out;
+}
+.waddler:after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 40%;
+  width: 17%;
+  height: 4px;
+  background: #ff9b32;
+  box-shadow: 9px 0 #ff9b32;
+  animation: duckFeet 0.175s steps(2) infinite alternate;
+  animation-delay: inherit;
+}
+@keyframes duckFeet {
+  to {
+    translate: -4px -2px;
+    box-shadow: 13px 2px #ff9b32;
+  }
+}
+@keyframes parcelReveal {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .waddler:after,
+  .parcelVisit b {
+    animation: none;
+  }
+}
+
+.crater{position:absolute;top:80%;width:82px;transform:translate(-50%,-50%);pointer-events:none;z-index:1}
+.walker:before,.walker:after{content:"";position:absolute;bottom:-6px;left:33%;width:17px;height:10px;background:#603441;border:3px solid #291c36;animation:toyStep .38s steps(2) infinite}
+.walker:after{left:52%;animation-delay:-.19s}
+@keyframes toyStep{50%{transform:translate(5px,-9px)}}
+@media(prefers-reduced-motion:reduce){.walker:before,.walker:after{animation:none}}

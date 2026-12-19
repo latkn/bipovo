@@ -1,0 +1,689 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod engine;
+mod updates;
+mod integration;
+mod peer;
+mod platform;
+mod store;
+use chrono::{Local, Timelike};
+use engine::*;
+use serde_json::{json, Value};
+use std::{
+    sync::Mutex,
+    thread,
+    time::{Duration, Instant},
+};
+use store::Store;
+use tauri::{
+    menu::MenuBuilder,
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder,
+};
+use tauri_plugin_autostart::ManagerExt;
+type Shared = Mutex<Store>;
+fn today() -> String {
+    Local::now().date_naive().to_string()
+}
+fn panel(a: &AppHandle, compact: bool) {
+    if let Some(w) = a.get_webview_window("main") {
+        let _ = w.unmaximize();
+        let size = if compact {
+            tauri::LogicalSize::new(374., 650.)
+        } else {
+            tauri::LogicalSize::new(904., 680.)
+        };
+        let _ = w.set_size(size);
+        let _ = w.center();
+    }
+}
+
+#[derive(Default)]
+struct MiniState {
+    size: Option<String>,
+    minimized: bool,
+    automatic: bool,
+}
+
+impl MiniState {
+    // Only react to transitions. Dismissing an automatic mini must not reopen it.
+    fn transition(&mut self, minimized: bool, widget_exists: bool) -> Option<bool> {
+        if self.minimized == minimized || self.size.is_none() {
+            return None;
+        }
+        self.minimized = minimized;
+        if minimized && !widget_exists {
+            self.automatic = true;
+            return Some(true);
+        }
+        if !minimized && std::mem::take(&mut self.automatic) && widget_exists {
+            return Some(false);
+        }
+        None
+    }
+}
+
+fn mini_command(app: &AppHandle, op: &str, value: &Value) -> Result<(), String> {
+    let state = app.state::<Mutex<MiniState>>();
+    let mut mini = state.lock().map_err(|_| "Ошибка мини-виджета")?;
+    if matches!(op, "widget-ready" | "widget-size") {
+        mini.size = Some(value.as_str().unwrap_or("normal").to_owned());
+    }
+    let existing = app.get_webview_window("widget");
+    let sync = matches!(op, "widget-ready" | "widget-sync");
+    let size = if sync {
+        if mini.size.is_none() {return Ok(());}
+        let Some(main) = app.get_webview_window("main") else {return Ok(())};
+        let Ok(minimized) = main.is_minimized() else { return Ok(()) };
+        if mini.transition(minimized, existing.is_some()).is_none() {
+            return Ok(());
+        }
+        mini.size.as_deref()
+    } else {
+        if op != "widget-size" { mini.automatic = false; }
+        value.as_str()
+    };
+    let (width, height) = match size {
+        Some("small") => (140., 160.),
+        Some("tiny") => (140., 70.),
+        Some(_) => (158., 198.),
+        None => (244., 68.),
+    };
+    if let Some(w) = existing {
+        if op == "widget-size" {
+            w.set_size(tauri::LogicalSize::new(width, height)).map_err(|e| e.to_string())?;
+        } else {
+            let _ = app.emit_to("main", "widget-release", ());
+            w.destroy().map_err(|e| e.to_string())?;
+        }
+    } else if op == "widget" || sync {
+        let url = if size.is_some() { "index.html?widget" } else { "index.html" };
+        WebviewWindowBuilder::new(app, "widget", WebviewUrl::App(url.into()))
+            .title("Бипово")
+            .inner_size(width, height)
+            .transparent(size.is_some())
+            .shadow(size.is_none())
+            .resizable(false)
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .focused(false)
+            .build().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod mini_tests {
+    use super::*;
+    #[test]
+    fn auto_mini_only_owns_windows_it_opened() {
+        let mut m = MiniState::default();
+        assert_eq!(m.transition(true, false), None);
+        m.size = Some("normal".into());
+        assert_eq!(m.transition(true, false), Some(true));
+        assert_eq!(m.transition(true, false), None);
+        assert_eq!(m.transition(false, true), Some(false));
+        assert_eq!(m.transition(true, true), None);
+        assert_eq!(m.transition(false, true), None);
+    }
+}
+struct Online(std::sync::atomic::AtomicBool);
+struct RadioMuted(std::sync::atomic::AtomicBool);
+struct OfficeMood(Mutex<String>);
+fn show(a: &AppHandle, page: &str) {
+    let compact = page == "compact";
+    let page = if compact { "office" } else { page };
+    if a.get_webview_window("main").is_none() {
+        let a = a.clone();
+        let init = format!("window.__EFIR_PAGE__={};", json!(page));
+        thread::spawn(move || {
+            if let Ok(b) = WebviewWindowBuilder::from_config(&a, &a.config().app.windows[0]) {
+                if let Ok(w) = b.initialization_script(init).build() {
+                    if compact {
+                        panel(&a, true)
+                    }
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+            }
+        });
+        return;
+    }
+    if compact {
+        panel(a, true)
+    }
+    if let Some(w) = a.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        let _ = w.emit("page", page);
+    }
+}
+fn change(s: &mut Store, op: &str, v: Value) -> Result<(), String> {
+    let e = &mut s.e;
+    match op {
+        "start" => e.begin(v.as_u64().unwrap_or(0) as usize),
+        "later" | "skip" if e.cfg.mode != "strict" => e.finish(op),
+        "resume" if matches!(e.cfg.mode.as_str(),"studio"|"quiet"|"paused") => e.finish("resume"),
+        "escape" => e.finish("skip"),
+        "meeting" => e.set_meeting(v.as_bool().ok_or("Неверный статус")?),
+        "hold-rest" if e.current.is_some() && matches!(e.cfg.mode.as_str(), "studio" | "quiet") => {
+            e.finish("resume");
+            e.cfg.mode = "paused".into();
+        }
+        "pause" => {
+            e.pause = v["seconds"].as_u64().unwrap_or(0).min(86400) as u32;
+            e.reason = v["reason"].as_str().unwrap_or_default().to_string()
+        }
+        "focus" => e.focus = !e.focus,
+        "clear" => s.clear().map_err(|x| x.to_string())?,
+        "config" => {
+            let c: Config = serde_json::from_value(v).map_err(|_| "Проверьте значения")?;
+            if !c.valid() {
+                return Err("Проверьте интервалы и расписание".into());
+            }
+            for i in 0..3 {
+                if !c.enabled[i] {
+                    e.used[i] = 0
+                } else if c.every[i] != e.cfg.every[i] {
+                    e.used[i] = e.used[i].min(c.every[i].saturating_sub(c.warn))
+                }
+            }
+            e.cfg = c;
+        }
+        "theme" => {
+            let theme = v.as_str().ok_or("Неизвестный режим")?;
+            if !["system", "light", "dark"].contains(&theme) { return Err("Неизвестный режим".into()); }
+            e.cfg.theme = theme.to_string();
+        }
+        "palette" => {
+            let palette = v.as_str().ok_or("Неизвестная палитра")?;
+            if !["jade", "ocean", "lavender", "rose", "amber", "forest", "sky", "coral", "slate", "midnight", "plum", "sand"].contains(&palette) { return Err("Неизвестная палитра".into()); }
+            e.cfg.palette = palette.to_string();
+        }
+        _ => return Err("Недоступно".into()),
+    }
+    s.save();
+    Ok(())
+}
+#[tauri::command]
+async fn control(app: AppHandle, op: String, value: Option<Value>) -> Result<Value, String> {
+    let v = value.unwrap_or_default();
+    match op.as_str() {
+        "compact" => {
+            panel(&app, v.as_bool().unwrap_or(false));
+            return Ok(Value::Null);
+        }
+        "session" => {
+            if v == false {
+                if let Ok(mut m) = app.state::<Mutex<MiniState>>().lock() { *m = MiniState::default(); }
+            }
+            app.state::<Online>()
+                .0
+                .store(v == true, std::sync::atomic::Ordering::Release);
+            return Ok(Value::Null);
+        }
+        "radio-state" => {
+            return Ok(Value::Bool(app.state::<RadioMuted>().0.load(std::sync::atomic::Ordering::Acquire)));
+        }
+        "toggle-radio" => {
+            let muted = app.state::<RadioMuted>().0.load(std::sync::atomic::Ordering::Acquire);
+            let _ = app.emit("toggle-radio", ());
+            return Ok(Value::Bool(muted));
+        }
+        "set-radio-state" => {
+            let muted = v.as_bool().ok_or("Некорректное состояние звука")?;
+            app.state::<RadioMuted>().0.store(muted, std::sync::atomic::Ordering::Release);
+            let _ = app.emit("radio-state", muted);
+            return Ok(Value::Bool(muted));
+        }
+        "park" => {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.hide();
+            }
+            return Ok(Value::Null);
+        }
+        "signal" => {
+            let shared = app.state::<Signal>();
+            let mut status = shared.0.lock().unwrap();
+            status.0 = v.as_str().unwrap_or("").chars().take(80).collect();
+            status.1 = Instant::now();
+            return Ok(Value::Null);
+        }
+        "office-status" => {
+            let mood = v.as_str().unwrap_or("").chars().take(80).collect::<String>();
+            *app.state::<OfficeMood>().0.lock().map_err(|_| "Ошибка статуса")? = mood.clone();
+            let _ = app.emit("office-status", mood.clone());
+            return Ok(Value::String(mood));
+        }
+        "get-office-status" => {
+            return Ok(Value::String(app.state::<OfficeMood>().0.lock().map_err(|_| "Ошибка статуса")?.clone()));
+        }
+        "auto" => {
+            let m = app.autolaunch();
+            if let Some(on) = v.as_bool() {
+                if on { m.enable() } else { m.disable() }.map_err(|x| x.to_string())?
+            }
+            return m.is_enabled().map(Value::Bool).map_err(|x| x.to_string());
+        }
+        "office" => {
+            show(&app, "office");
+            if let Some(w) = app.get_webview_window("ping") {
+                let _ = w.destroy();
+            }
+            return Ok(Value::Null);
+        }
+        "ping" => {
+            if app.get_webview_window("ping").is_none() {
+                if let Some(m) = app.primary_monitor().ok().flatten() {
+                    let area = m.work_area();
+                    let scale = m.scale_factor();
+                    let x = area.position.x + area.size.width as i32 - (374. * scale) as i32;
+                    let y = area.position.y + area.size.height as i32 - (182. * scale) as i32;
+                    let w = WebviewWindowBuilder::new(
+                        &app,
+                        "ping",
+                        WebviewUrl::App("index.html".into()),
+                    )
+                    .title("Бипово")
+                    .inner_size(350., 154.)
+                    .always_on_top(true)
+                    .skip_taskbar(true)
+                    .decorations(false)
+                    .visible(false)
+                    .focused(false)
+                    .build()
+                    .map_err(|e| e.to_string())?;
+                    let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
+                    let _ = w.show();
+                    thread::spawn(move || {
+                        thread::sleep(Duration::from_secs(8));
+                        let _ = w.destroy();
+                    });
+                }
+            }
+            return Ok(Value::Null);
+        }
+        "open" => {
+            show(&app, "day");
+            return Ok(Value::Null);
+        }
+
+        "widget-ready" | "widget-sync" | "widget" | "widget-size" | "widget-close" => {
+            mini_command(&app, &op, &v)?;
+            return Ok(Value::Null);
+        }
+        "widget-move" => {
+            // No system move loop or wireframe. The offset is relative to the glass,
+            // not an absolute position or a stored cursor sample.
+            if let Some(w) = app.get_webview_window("widget") {
+                let scale = w.scale_factor().map_err(|e| e.to_string())?;
+                let pointer = app.cursor_position().map_err(|e| e.to_string())?;
+                let dx = v["x"].as_f64().unwrap_or_default().clamp(0., 244.);
+                let dy = v["y"].as_f64().unwrap_or_default().clamp(0., 198.);
+                let target = tauri::PhysicalPosition::new(
+                    (pointer.x - scale * dx).round() as i32,
+                    (pointer.y - scale * dy).round() as i32,
+                );
+                w.set_position(target).map_err(|e| e.to_string())?;
+            }
+            return Ok(Value::Null);
+        }
+        "quit" => {
+            app.exit(0);
+            return Ok(Value::Null);
+        }
+        _ => {}
+    }
+    let shared = app.state::<Shared>();
+    let mut s = shared.lock().map_err(|_| "Ошибка таймера")?;
+    if op == "report" {
+        return Ok(s.report(v.as_i64().unwrap_or(1)));
+    }
+    if op != "get" {
+        change(&mut s, &op, v)?
+    }
+    Ok(json!({"e":s.e,"error":s.error}))
+}
+fn windows(a: &AppHandle, e: &Engine, day_end: bool) {
+    let full = e.current.is_some() && e.cfg.mode != "soft";
+    let notice = (e.warning() && e.cfg.mode!="studio") || (!full && e.current.is_some()) || day_end;
+    let mut keep = Vec::new();
+    if full || notice {
+        if let Ok(monitors) = a.available_monitors() {
+            for (i, m) in monitors.iter().enumerate() {
+                let name = if full {
+                    format!("rest-{i}")
+                } else {
+                    "notice".into()
+                };
+                let mut pos = *m.position();
+                let mut size = *m.size();
+                if !full {
+                    let area = m.work_area();
+                    size.width = (366. * m.scale_factor()) as u32;
+                    size.height = (156. * m.scale_factor()) as u32;
+                    pos.x = area.position.x + area.size.width as i32 - size.width as i32 - 18;
+                    pos.y = area.position.y + area.size.height as i32 - size.height as i32 - 18
+                }
+                let w = a.get_webview_window(&name).or_else(|| {
+                    WebviewWindowBuilder::new(a, &name, WebviewUrl::App("index.html".into()))
+                        .title("Бипово · Перерыв")
+                        .visible(false)
+                        .focused(false)
+                        .decorations(false)
+                        .skip_taskbar(true)
+                        .always_on_top(true)
+                        .resizable(false)
+                        .shadow(false)
+                        .build()
+                        .ok()
+                });
+                if let Some(w) = w {
+                    if w.outer_position().ok() != Some(pos) {
+                        let _ = w.set_position(pos);
+                    }
+                    if w.inner_size().ok() != Some(size) {
+                        let _ = w.set_size(size);
+                    }
+                    if !w.is_visible().unwrap_or(false) {
+                        let _ = w.show();
+                        if full && i == 0 {
+                            let _ = w.set_focus();
+                        }
+                    }
+                }
+                keep.push(name);
+                if !full {
+                    break;
+                }
+            }
+        }
+    }
+    for (k, w) in a.webview_windows() {
+        if (k.starts_with("rest-") || k == "notice") && !keep.contains(&k) {
+            let _ = w.destroy();
+        }
+    }
+}
+struct Signal(Mutex<(String, Instant)>);
+fn tray_icon(a: &AppHandle, color: [u8; 3]) -> tauri::image::Image<'static> {
+    let img = a.default_window_icon().unwrap();
+    let w = img.width();
+    let h = img.height();
+    let mut data = img.rgba().to_vec();
+    for (i, p) in data.chunks_exact_mut(4).enumerate() {
+        let x = i as i32 % w as i32 - (w * 3 / 4) as i32;
+        let y = i as i32 / w as i32 - (h * 3 / 4) as i32;
+        if x * x + y * y < (w as i32 / 4).pow(2) {
+            p.copy_from_slice(&[color[0], color[1], color[2], 255]);
+        }
+    }
+    tauri::image::Image::new_owned(data, w, h)
+}
+fn run(a: AppHandle) {
+    let mut hidden = 0;
+    let keep = std::env::args().any(|a| a == "--keep-ui");
+    let mut previous = 0;
+    let mut watchdog = false;
+    let mut then = Instant::now();
+    let mut saved = then;
+    let mut end = 0u32;
+    loop {
+        thread::sleep(Duration::from_secs(1));
+        let elapsed = then.elapsed().as_secs();
+        let dt = elapsed.min(86400) as u32;
+        then += Duration::from_secs(elapsed);
+        let now = Local::now();
+        let idle = platform::idle();
+        let (e, error) = {
+            let state = a.state::<Shared>();
+            let Ok(mut s) = state.lock() else {
+                a.exit(1);
+                return;
+            };
+            s.rollover(today());
+            let before = s.e.current;
+            let outside = s.e.outside;
+            s.e.step(dt, idle, now.hour() * 60 + now.minute(), platform::locked());
+            if !outside && s.e.outside && now.hour() * 60 + now.minute() == s.e.cfg.end {
+                end = 12
+            } else {
+                end = end.saturating_sub(dt)
+            }
+            if before != s.e.current || saved.elapsed().as_secs() >= 30 {
+                s.save();
+                saved = then
+            }
+            (s.e.clone(), s.error)
+        };
+        windows(&a, &e, end > 0);
+        let _ = mini_command(&a, "widget-sync", &Value::Null);
+        if !keep
+            && a.get_webview_window("widget").is_none()
+            && !a
+                .state::<Online>()
+                .0
+                .load(std::sync::atomic::Ordering::Acquire)
+        {
+            if let Some(w) = a.get_webview_window("main") {
+                if matches!(w.is_visible(), Ok(false)) {
+                    hidden += 1;
+                    if hidden >= 6 {
+                        hidden = 0;
+                        let _ = w.destroy();
+                    }
+                } else {
+                    hidden = 0
+                }
+            }
+        } else {
+            hidden = 0
+        }
+        let left = if e.current.is_some() {
+            e.left
+        } else if e.pause > 0 {
+            e.pause
+        } else {
+            e.next().map(|i| e.remaining(i)).unwrap_or_default()
+        };
+        let phase = if e.current.is_some() {
+            "Перерыв"
+        } else if e.meeting || e.pause > 0 || e.outside || e.cfg.mode == "paused" {
+            "Пауза"
+        } else if e.away {
+            "Отошёл"
+        } else if e.focus {
+            "Концентрация"
+        } else {
+            "До перерыва"
+        };
+        let (msg, age) = {
+            let sig = a.state::<Signal>();
+            let guard = sig.0.lock().unwrap();
+            (guard.0.clone(), guard.1.elapsed().as_secs())
+        };
+        let tx = msg.starts_with("🔴");
+        if tx && age >= 30 {
+            if let Some(w) = a.get_webview_window("main") {
+                let _ = w.emit("mute", ());
+            }
+            if age >= 34 && !watchdog {
+                watchdog = true;
+                if let Some(w) = a.get_webview_window("main") {
+                    let _ = w.reload();
+                    a.state::<Signal>().0.lock().unwrap().0.clear();
+                }
+            }
+        } else {
+            watchdog = false
+        }
+        if let Some(t) = a.tray_by_id("efir") {
+            let code = if tx {
+                1
+            } else if e.current.is_some() {
+                2
+            } else if e.warning() {
+                3
+            } else if e.focus {
+                4
+            } else if e.meeting || e.away || e.outside || e.pause > 0 || e.cfg.mode == "paused" {
+                5
+            } else {
+                0
+            };
+            if previous != code {
+                previous = code;
+                let icon = if code == 0 {
+                    a.default_window_icon().unwrap().clone()
+                } else {
+                    tray_icon(
+                        &a,
+                        [
+                            [0, 0, 0],
+                            [246, 53, 40],
+                            [70, 218, 162],
+                            [255, 182, 71],
+                            [123, 157, 255],
+                            [149, 170, 175],
+                        ][code],
+                    )
+                };
+                let _ = t.set_icon(Some(icon));
+            }
+            let phase = if !msg.is_empty() && (tx || age < 20) {
+                msg.as_str()
+            } else {
+                phase
+            };
+            let _ = t.set_tooltip(Some(format!(
+                "Бипово · {phase} {:02}:{:02}",
+                left / 60,
+                left % 60
+            )));
+        }
+        let _ = a.emit("tick", json!({"e":e,"error":error}));
+    }
+}
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_single_instance::init(|a, _, _| show(a, "day")))
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                // Reuse the pre-rename login entry to avoid launching two clients.
+                .app_name("EFIR")
+                .args(["--tray"])
+                .build(),
+        )
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![
+            control,
+            updates::check_update, updates::install_update,
+            integration::credential,
+            integration::shortcuts,
+            peer::office_connect,
+            peer::office_send
+        ])
+        .on_window_event(|w, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if w.label() == "main" {
+                    api.prevent_close();
+                    let _ = w.hide();
+                }
+                if w.label().starts_with("rest-") {
+                    if let Ok(mut s) = w.state::<Shared>().lock() {
+                        let action=if matches!(s.e.cfg.mode.as_str(),"studio"|"quiet"|"paused") {"resume"} else {"escape"};
+                        let _ = change(&mut s, action, Value::Null);
+                    }
+                }
+            }
+        })
+        .setup(|app| {
+            updates::background(app.handle().clone());
+            app.manage(peer::Network::default());
+            app.manage(Mutex::new(MiniState::default()));
+            app.manage(Online(std::sync::atomic::AtomicBool::new(false)));
+            app.manage(RadioMuted(std::sync::atomic::AtomicBool::new(true)));
+            app.manage(OfficeMood(Mutex::new(String::new())));
+            app.manage(Signal(Mutex::new((String::new(), Instant::now()))));
+            let path = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&path)?;
+            let mut store = Store::open(
+                rusqlite::Connection::open(path.join("efir.sqlite"))?,
+                today(),
+            )?;
+            // Process startup only. Reopening the window from the tray keeps progress.
+            store.e.used = [0; 3];
+            app.manage(Mutex::new(store));
+            let menu = MenuBuilder::new(app)
+                .text("day", concat!("Открыть Бипово · ",env!("CARGO_PKG_VERSION")))
+                .text("compact", "Быстрая панель")
+                .text("office", "Офис и статус")
+                .text("mute", "Отключить звук")
+                .text("start", "Начать перерыв")
+                .text("pause", "Пауза на 15 мин / продолжить")
+                .text("focus", "Переключить концентрацию")
+                .text("settings", "Настройки")
+                .separator()
+                .text("quit", "Завершить Бипово")
+                .build()?;
+            TrayIconBuilder::with_id("efir")
+                .icon(app.default_window_icon().unwrap().clone())
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_tray_icon_event(|t, e| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = e
+                    {
+                        show(t.app_handle(), "day")
+                    }
+                })
+                .on_menu_event(|a, event| match event.id().as_ref() {
+                    "quit" => a.exit(0),
+                    "compact" => show(a, "compact"),
+                    "mute" => {
+                        let _ = a.emit("mute-all", ());
+                    }
+                    op @ ("start" | "pause" | "focus") => {
+                        if let Ok(mut s) = a.state::<Shared>().lock() {
+                            let v = if op == "pause" {
+                                json!({"seconds":if s.e.pause==0{900}else{0}})
+                            } else {
+                                json!(0)
+                            };
+                            let _ = change(&mut s, op, v);
+                        }
+                    }
+                    page => show(a, page),
+                })
+                .build(app)?;
+            if !std::env::args().any(|a| a == "--tray") {
+                app.get_webview_window("main").unwrap().show()?
+            }
+            let a = app.handle().clone();
+            thread::spawn(move || run(a));
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("Bipovo")
+        .run(|a, e| {
+            if let tauri::RunEvent::ExitRequested {
+                code: None,
+                ref api,
+                ..
+            } = e
+            {
+                api.prevent_exit()
+            }
+            if matches!(e, tauri::RunEvent::Exit) {
+                if let Ok(mut s) = a.state::<Shared>().lock() {
+                    s.save()
+                }
+            }
+        })
+}
+

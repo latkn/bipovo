@@ -1,0 +1,249 @@
+#village {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: auto;
+  padding: 0;
+  background: none;
+  color: #ffe9ad;
+  border: none;
+  box-shadow: none;
+}
+#village img {
+  width: 50px;
+  height: 50px;
+  border-radius: 0;
+}
+#village svg {
+  width: 115px;
+  height: auto;
+  display: block;
+}
+body:has(#village) {
+  background: #151733;
+}
+body:has(#village) main {
+  width: min(980px, 100%);
+  padding-top: 12px;
+}
+#rooms button {
+  border-radius: 0 !important;
+  box-shadow: inset 0 -4px #17193077 !important;
+}
+#rooms button.active {
+  background: #ffcb77 !important;
+  color: #221c38 !important;
+}
+#rooms .active strong {
+  color: #221c38;
+}
+#rooms button.active:before {
+  content: "◆";
+  color: #b95442;
+  font-size: 12px;
+}
+body:has(#village) .studio {
+  outline: 4px solid #141429;
+}
+#village:hover img {
+  translate: 0 -3px;
+}
+#town {
+  position: fixed;
+  inset: 0;
+  z-index: 5000;
+  overflow: auto;
+  background: linear-gradient(#191739, #383865 60%, #161632);
+  color: #fff3ce;
+  text-align: center;
+  isolation: isolate;
+}
+#town[hidden] {
+  display: none;
+}
+#town > section {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 28px 12px 40px;
+}
+#town h1 {
+  margin: 0;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  color: #ffdf92;
+  filter: drop-shadow(0 5px #9a5057) drop-shadow(0 5px #151432);
+}
+#town h1 svg {
+  width: clamp(180px, 31vw, 330px);
+  height: auto;
+}
+#town h1 img {
+  width: clamp(48px, 7vw, 80px);
+}
+#town p {
+  font-size: 15px;
+  color: #ded9ff;
+  margin: 18px 0 0;
+}
+#town .bipLandscape {
+  width: min(1100px, 100%);
+  position: relative;
+  margin: 0 auto;
+}
+#town .land {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+#town .door {
+  position: absolute;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  padding: 0;
+  width: 26%;
+  height: 62%;
+  top: 18%;
+  transform: translateX(-50%);
+  overflow: visible;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+#town .door span {
+  pointer-events: none;
+  color: #fff4d2;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+  background: #211e40;
+  border: 2px solid #9187be;
+  box-shadow: 0 3px #100f28;
+  padding: 6px 12px;
+  font-size: 15px;
+}
+#town .door span:before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: #67e7b6;
+  box-shadow: 0 0 8px #6fffc4;
+}
+#town .door.selected span,
+#town .door:hover span {
+  background: #ffdb87;
+  color: #292241;
+  border-color: #fff1b6;
+  translate: 0 -4px;
+}
+#town .door.selected span:before {
+  background: #287b66;
+  box-shadow: none;
+}
+#town .door.selected:after {
+  content: "";
+  position: absolute;
+  top: calc(100% - 3px);
+  width: 14px;
+  height: 10px;
+  background: #ffe395;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  animation: bob 1s steps(3) infinite;
+}
+#town .townActions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin-top: -5px;
+  z-index: 1;
+}
+#town #enterTown {
+  padding: 14px 28px;
+  background: #ffcd76;
+  border: 3px solid #241b36;
+  box-shadow:
+    inset 0 4px #ffe6a1,
+    0 5px #a95e4a,
+    0 8px #18152e;
+  color: #29203a;
+  font-size: 19px;
+  border-radius: 4px;
+  min-width: 260px;
+}
+#town #enterTown:hover {
+  background: #ffe5a0;
+  translate: 0 -2px;
+}
+#town #alone {
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: #cac7ef;
+  font-size: 14px;
+  padding: 8px;
+}
+#town #alone:hover {
+  color: white;
+}
+#town .star {
+  animation: lit 3s steps(2) infinite;
+}
+#town .puff {
+  animation: puff 4s steps(8) infinite;
+}
+#town .fire {
+  animation: lit 2s steps(3) infinite;
+}
+#town .sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+@keyframes lit {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes puff {
+  to {
+    transform: translate(6px, -10px);
+    opacity: 0;
+  }
+}
+@keyframes bob {
+  50% {
+    translate: 0 5px;
+  }
+}
+@media (max-width: 620px) {
+  #town .door span {
+    padding: 4px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  #town .door {
+    top: 8%;
+    height: 74%;
+  }
+  #town .bipLandscape {
+    margin: 30px auto;
+  }
+  #town .door.selected:after {
+    width: 9px;
+    height: 7px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #town * {
+    animation: none !important;
+  }
+}

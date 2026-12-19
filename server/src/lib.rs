@@ -1,0 +1,1092 @@
+#[cfg(feature = "standalone")]
+mod voice;
+#[cfg(not(feature = "standalone"))]
+mod voice {
+    pub fn grant(_: &str, _: &str, _: &str) -> Option<serde_json::Value> {
+        None
+    }
+}
+mod play;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+#[cfg(feature = "standalone")]
+use std::env;
+use std::{
+    collections::BTreeMap as Map,
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
+};
+#[cfg(feature = "standalone")]
+use tokio::time::timeout;
+use tokio::{
+    sync::{mpsc, Mutex},
+    time::{interval, Duration},
+};
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+fn id() -> String {
+    uuid::Uuid::new_v4().simple().to_string()
+}
+fn hash(s: &str) -> String {
+    format!("{:x}", Sha256::digest(s.as_bytes()))
+}
+fn image(s: &str, toy: bool) -> bool {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let (png, body) = if let Some(b) = s.strip_prefix("data:image/png;base64,") {
+        (true, b)
+    } else if let Some(b) = s.strip_prefix("data:image/webp;base64,") {
+        (false, b)
+    } else {
+        return false;
+    };
+    if toy && !png || body.len() > if toy { 30000 } else { 145000 } {
+        return false;
+    }
+    STANDARD.decode(body).is_ok_and(|b| {
+        if png {
+            b.starts_with(b"\x89PNG\r\n\x1a\n")
+        } else {
+            b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP")
+        }
+    })
+}
+
+fn valid_room(d: &Value, count: u64) -> bool {
+    let point = |v: &Value| v.as_f64().is_some_and(|x| (0.0..=100.0).contains(&x));
+    d.as_object().is_some_and(|m| {
+        m.keys().all(|k| {
+            matches!(
+                k.as_str(),
+                "name"
+                    | "symbol"
+                    | "objects"
+                    | "boardStored"
+                    | "boardTable"
+                    | "slots"
+                    | "stickies"
+                    | "picture"
+                    | "sky"
+                    | "left"
+                    | "right"
+                    | "day"
+                    | "deckState"
+                    | "tapeX"
+                    | "spent" | "transfers" | "craterX"
+                    | "tapeY"
+            )
+        })
+    }) && d["sky"].as_u64().is_some_and(|x| x < 4)
+        && ["left", "right"]
+            .iter()
+            .all(|k| d[*k].as_u64().is_some_and(|x| x < 8))
+        && !(d["left"] == 6 && d["right"] == 6)
+        && d.get("spent").is_none_or(|v| v.as_array().is_some_and(|a|
+            a.len() <= 1500 && a.iter().all(|i|i.as_u64().is_some_and(|n|n<=1483))))
+        && d.get("transfers").is_none_or(|v|v.as_object().is_some_and(|a|
+            a.len()<=1500 && a.iter().all(|(k,r)|k.parse::<u64>().is_ok_and(|n|n<=1483)
+                && r.as_i64().is_some_and(|n|(-1..128).contains(&n)))))
+        && ["tapeX", "tapeY", "craterX"]
+            .iter()
+            .all(|k| d.get(*k).is_none_or(point))
+        && d.get("deckState")
+            .is_none_or(|v| v == "idle" || v == "stored")
+        && d.get("picture")
+            .is_none_or(|v| v.as_str().is_some_and(|s| image(s, false)))
+        && d.get("day")
+            .is_none_or(|v| v.as_str().is_some_and(|s| s.len() <= 32))
+        && ["boardStored", "boardTable"].iter().all(|k| d.get(*k).is_none_or(Value::is_boolean))
+        && d.get("slots").is_none_or(|v| v.as_array().is_some_and(|a| {
+            a.len() <= 8 && a.iter().enumerate().all(|(index, id)| {
+                id.is_null() || (!a[..index].contains(id) &&
+                    ((id == 6 && d["deckState"] != "stored") ||
+                    d["objects"].as_array().is_some_and(|items| items.iter().any(|o| o["id"] == *id))))
+            })
+        }))
+        && d.get("stickies").is_none_or(|v| {
+            v.as_object().is_some_and(|o| o.len() == 2) && v["day"].is_u64() &&
+            v["notes"].as_array().is_some_and(|a| a.len() <= 40 && a.iter().all(|n| {
+                n.as_object().is_some_and(|o| o.len() == 4) &&
+                n["text"].as_str().is_some_and(|s| !s.trim().is_empty() && s.chars().count() <= 160) &&
+                n["author"].as_str().is_some_and(|s| s.chars().count() <= 96) &&
+                n["color"].as_u64().is_some_and(|i| i < 4) && n["done"].is_boolean()
+            }))
+        })
+        && d.get("objects").is_none_or(|v| {
+            v.as_array().is_some_and(|a| {
+                a.len() <= 1500
+                    && a.iter().all(|o| {
+                        o["id"].as_u64().is_some_and(|i| {
+                            i < 6 || (8..8 + count).contains(&i) || (100..=1483).contains(&i)
+                        }) && point(&o["x"])
+                            && point(&o["y"])
+                            && o.as_object().unwrap().iter().all(|(k,v)| match k.as_str(){
+                                "id" | "x" | "y" => true,
+                                "magic" | "spent" => v.is_boolean(),
+                                "bites" => v.as_u64().is_some_and(|n|n<=4),
+                                "result" | "roll" => v.as_u64().is_some_and(|n|n<125),
+                                _ => false,
+                            })
+                    })
+            })
+        })
+}
+
+fn decorate(o: &Office, src: &Value, import: bool, rev: u64) -> Res<Office> {
+    let err = "Неверный формат оформления";
+    if src.to_string().len() > 850000 {
+        return Err("Слишком большой файл оформления");
+    }
+    let library = src["library"].as_array().ok_or(err)?;
+    if library.len() > 24
+        || !library.iter().all(|i| {
+            i["title"]
+                .as_str()
+                .is_some_and(|s| s.encode_utf16().count() <= 24)
+                && i["url"].as_str().is_some_and(|s| image(s, true))
+                && i.as_object().is_some_and(|obj|
+                    obj.keys().all(|k|matches!(k.as_str(),"url"|"title"|"trick")))
+                && i.get("trick").is_none_or(|v| matches!(v.as_str(),Some("jump"|"grow"|"lights"|"boo")))
+        })
+    {
+        return Err(err);
+    }
+    let mut changed = o.clone();
+    let mut decor = json!({});
+    if import {
+        let rooms = src["rooms"].as_array().ok_or(err)?;
+        let title = src["title"].as_str().ok_or(err)?.trim();
+        if src["version"] != 1
+            || title.is_empty()
+            || title.encode_utf16().count() > 60
+            || !(1..=128).contains(&rooms.len())
+        {
+            return Err(err);
+        }
+        changed.name = title.into();
+        changed.rooms.clear();
+        changed.room_icons.clear();
+        let mut names = std::collections::HashSet::new();
+        for d in rooms {
+            let name = d["name"].as_str().ok_or(err)?.trim();
+            let symbol = d["symbol"].as_str().ok_or(err)?;
+            if name.is_empty()
+                || name.encode_utf16().count() > 48
+                || symbol.encode_utf16().count() > 32
+                || !names.insert(name.to_lowercase())
+            {
+                return Err(err);
+            }
+            let k = id();
+            changed.rooms.insert(k.clone(), name.into());
+            changed.room_icons.insert(k.clone(), symbol.into());
+            decor[k] = d.clone();
+        }
+        let first = changed.rooms.keys().next().unwrap();
+        for m in changed.members.values_mut() {
+            m.home = first.clone()
+        }
+    } else {
+        let map = src["byRoom"].as_object().ok_or(err)?;
+        if map.len() != o.rooms.len() || !map.keys().all(|k| o.rooms.contains_key(k)) {
+            return Err(err);
+        }
+        decor = src["byRoom"].clone();
+    }
+    for (k, d) in decor.as_object_mut().unwrap() {
+        if !valid_room(d, library.len() as u64) {
+            return Err(err);
+        }
+        // Archives contain furnishings only. Never restore an earlier day's messages.
+        let today = std::time::UNIX_EPOCH.elapsed().unwrap_or_default().as_secs() / 86400;
+        if import || d["stickies"]["day"] != today {
+            d.as_object_mut().unwrap().remove("stickies");
+        }
+        d["name"] = json!(changed.rooms[k]);
+        d["symbol"] = json!(changed
+            .room_icons
+            .get(k)
+            .map(String::as_str)
+            .unwrap_or_default());
+    }
+    changed.studio = Some(json!({"title":changed.name,"library":library,"byRoom":decor,"rev":rev}));
+    Ok(changed)
+}
+fn field_audio(v: &Value) -> String {
+    v["data"]
+        .as_str()
+        .filter(|s| s.len() <= 3600)
+        .unwrap_or_default()
+        .to_owned()
+}
+fn field(v: &Value, k: &str) -> String {
+    v[k].as_str()
+        .unwrap_or("")
+        .trim()
+        .chars()
+        .take(100)
+        .collect()
+}
+#[derive(Serialize, Deserialize, Clone)]
+struct Member {
+    id: String,
+    name: String,
+    role: String,
+    home: String,
+}
+#[derive(Serialize, Deserialize, Clone)]
+struct Office {
+    name: String,
+    rooms: Map<String, String>,
+    #[serde(default)]
+    room_icons: Map<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    studio: Option<Value>,
+    members: Map<String, Member>,
+    invites: Map<String, u64>,
+    open: bool,
+}
+#[derive(Serialize)]
+struct Peer {
+    id: String,
+    name: String,
+    role: String,
+    room: String,
+    availability: String,
+    look: String,
+    badge: String,
+    dj: String,
+    mood: String,
+    until: u64,
+    presence: String,
+    quiet: bool,
+    radio: bool,
+    #[serde(skip)]
+    hall: bool,
+    #[serde(skip)]
+    tx: mpsc::Sender<Value>,
+    #[serde(skip)]
+    last: u64,
+    #[serde(skip)]
+    last_meow: u64,
+    #[serde(skip)]
+    knock: Option<(String, u64)>,
+}
+impl Peer {
+    fn send(&self, v: Value) {
+        let _ = self.tx.try_send(v);
+    }
+    fn accepts(&self, scope: &str, room: &str) -> bool {
+        self.radio
+            && self.presence != "break"
+            && match scope {
+                "room" => {
+                    self.room == room && matches!(self.availability.as_str(), "available" | "focus")
+                }
+                "hall" => self.hall && self.availability == "available",
+                _ => false,
+            }
+    }
+    fn receptive(&self) -> bool {
+        !self.quiet && self.availability == "available" && self.presence == "online"
+    }
+    fn hears_meow(&self, sender: &str, room: &str) -> bool {
+        self.id != sender && self.room == room && self.receptive()
+    }
+    fn expire(&mut self) -> bool {
+        if self.until != 0 && self.until <= now() {
+            self.mood.clear();
+            self.until = 0;
+            true
+        } else {
+            false
+        }
+    }
+}
+// Ephemeral, server-authoritative. Send offsets so client clock skew is irrelevant.
+struct CatVisit {
+    room: String,
+    start: u64,
+    rise: u64,
+}
+impl CatVisit {
+    fn next(peers: &Map<String, Peer>, previous: Option<&str>, t: u64) -> Self {
+        let mut rooms: Vec<_> = peers.values().map(|p| p.room.as_str()).collect();
+        rooms.sort_unstable();
+        rooms.dedup();
+        if rooms.len() > 1 {
+            rooms.retain(|r| Some(*r) != previous);
+        }
+        let seed = uuid::Uuid::new_v4().as_u128();
+        let start = t + 10 + (seed as u64 % 85);
+        Self {
+            room: rooms[seed as usize % rooms.len()].to_owned(),
+            start,
+            rise: start + 43 + ((seed >> 64) as u64 % 260),
+        }
+    }
+    fn frame(&self) -> Value {
+        let t = now() as i64;
+        json!({"room":self.room,"start": self.start as i64 - t, "rise":self.rise as i64 - t})
+    }
+}
+#[derive(Default)]
+pub struct Hub {
+    play: Map<String, play::Play>,
+    cats: Map<String, CatVisit>,
+    local: Option<rusqlite::Connection>,
+    #[cfg(feature = "standalone")]
+    db: Option<tokio_postgres::Client>,
+    offices: Map<String, Office>,
+    live: Map<String, Map<String, Peer>>,
+}
+pub type Shared = Arc<Mutex<Hub>>;
+type Res<T> = Result<T, &'static str>;
+impl Hub {
+    async fn save(&mut self, oid: &str, o: Office) -> Res<()> {
+        if let Some(db) = &self.local {
+            db.execute(
+                "REPLACE INTO office(id,data) VALUES (?1,?2)",
+                rusqlite::params![oid, json!(o).to_string()],
+            )
+            .map_err(|_| "Не удалось сохранить офис")?;
+        }
+        #[cfg(feature = "standalone")]
+        if let Some(db) = &self.db {
+            let data = json!(o).to_string();
+            timeout(Duration::from_secs(4),db.execute("INSERT INTO efir(id,data) VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET data=excluded.data",&[&oid,&data])).await.map_err(|_|"Тайм-аут базы")?.map_err(|_|"Ошибка сохранения")?;
+        }
+        self.offices.insert(oid.into(), o);
+        Ok(())
+    }
+    async fn login(&mut self, v: Value, tx: mpsc::Sender<Value>) -> Res<(String, String)> {
+        let mut oid = field(&v, "office");
+        let mut token = field(&v, "token");
+        let name = field(&v, "name");
+        let create = v["op"] == "create";
+        if create {
+            #[cfg(feature = "standalone")]
+            if self.local.is_none() {
+                if let Ok(key) = env::var("EFIR_CREATE_KEY") {
+                    if key.is_empty() || key != field(&v, "key") {
+                        return Err("Проверь ключ создания");
+                    }
+                } else if self.db.is_some() {
+                    return Err("Создание выключено");
+                }
+            }
+            oid = id();
+        }
+        let mut o = if create {
+            Office {
+                name: field(&v, "title"),
+                rooms: Map::from([(id(), "Общий".into())]),
+                room_icons: Map::new(),
+                studio: None,
+                members: Map::new(),
+                invites: Map::new(),
+                open: true,
+            }
+        } else {
+            self.offices.get(&oid).ok_or("Офис недоступен")?.clone()
+        };
+        if create || v["op"] == "join" {
+            if self.local.is_some() && o.members.len() >= 256 {
+                return Err("Лимит профилей домашнего офиса");
+            }
+            if name.is_empty() || o.name.is_empty() {
+                return Err("Заполни имя и название");
+            }
+            if !create
+                && o.invites
+                    .get(&hash(&field(&v, "code")))
+                    .copied()
+                    .unwrap_or(0)
+                    <= now()
+            {
+                return Err("Приглашение недействительно");
+            }
+            token = id() + &id();
+            o.members.insert(
+                hash(&token),
+                Member {
+                    id: id(),
+                    name,
+                    role: if create { "owner" } else { "member" }.into(),
+                    home: o.rooms.keys().next().unwrap().clone(),
+                },
+            );
+            self.save(&oid, o.clone()).await?;
+        }
+        let m = o.members.get(&hash(&token)).ok_or("Вход отклонён")?;
+        let uid = m.id.clone();
+        let peers = self.live.entry(oid.clone()).or_default();
+        if peers.contains_key(&uid) {
+            return Err("Профиль уже подключён");
+        }
+        let p = Peer {
+            id: uid.clone(),
+            name: m.name.clone(),
+            role: m.role.clone(),
+            room: m.home.clone(),
+            presence: "online".into(),
+            availability: "available".into(),
+            look: String::new(),badge:String::new(),
+            dj: String::new(),
+            mood: String::new(),
+            until: 0,
+            quiet: true,
+            tx,
+            last: 0,
+            last_meow: 0,
+            knock: None,
+            radio: false,
+            hall: false,
+        };
+        p.send(json!({"type":"welcome","id":uid,"office":oid,"token":token,"title":o.name,"home":m.home}));
+        peers.insert(uid.clone(), p);
+        self.snapshot(&oid);
+        Ok((oid, uid))
+    }
+    fn rotate_cat(&mut self, oid: &str) {
+        let peers = &self.live[oid];
+        if peers.is_empty() {
+            self.cats.remove(oid);
+            return;
+        }
+        let t = now();
+        let previous = self.cats.get(oid);
+        if let Some(cat) = previous {
+            if cat.rise + 3 > t && self.offices[oid].rooms.contains_key(&cat.room) {
+                return;
+            }
+        }
+        let next = CatVisit::next(peers, previous.map(|v| v.room.as_str()), t);
+        let frame = json!({"type":"catVisit","visit":next.frame()});
+        self.cats.insert(oid.into(), next);
+        for p in peers.values() {
+            p.send(frame.clone());
+        }
+    }
+    fn snapshot(&mut self, oid: &str) {
+        self.refresh_play(oid);
+        let o = &self.offices[oid];
+        let peers = &self.live[oid];
+        let mut frame = json!({"type":"snapshot","cat":self.cats.get(oid).map(CatVisit::frame),"title":o.name,"rooms":o.rooms,"roomIcons":o.room_icons,"open":o.open,"peers":peers.values().collect::<Vec<_>>()});
+        self.play_snapshot(oid,&mut frame);
+        for p in peers.values() {
+            p.send(frame.clone())
+        }
+    }
+    async fn handle(&mut self, oid: &str, uid: &str, v: Value) -> Res<()> {
+        let op = field(&v, "op");
+        let room = field(&v, "room");
+        let target = field(&v, "target");
+        let o = &self.offices[oid];
+        let peers = self.live.get_mut(oid).ok_or("Нет офиса")?;
+        let p = peers.get_mut(uid).ok_or("Нет доступа")?;
+        let admin = p.role != "member";
+        match op.as_str() {
+            "kick" | "party" | "toy" => {
+                self.play_event(oid,uid,&v);
+                return Ok(());
+            }
+            "ping" => {
+                p.send(json!({"type":"pong"}));
+                if !p.expire() {
+                    return Ok(());
+                }
+            }
+            "state" => {
+                p.presence = match field(&v, "presence").as_str() {
+                    "away" => "away",
+                    "break" => "break",
+                    _ => "online",
+                }
+                .into();
+                p.availability = field(&v, "availability");
+                p.quiet = v["quiet"] != false;
+                p.radio = self.local.is_some() && v["radio"] == true;
+                p.hall = v["hall"] == true;
+                p.look = field(&v, "look");
+                p.badge=v["badge"].as_str().filter(|x|x.len()<9500 && image(x,true)).unwrap_or_default().into();
+                p.mood = field(&v, "mood");
+                p.until = v["until"].as_u64().unwrap_or(0);
+                p.expire();
+            }
+            "move" if o.rooms.contains_key(&room) => {
+                p.dj.clear();
+                p.room = room
+            }
+            "catLeave" | "meow" => {
+                let Some(cat) = self.cats.get_mut(oid) else { return Ok(()) };
+                let t = now();
+                if cat.room != p.room || t < cat.start || t >= cat.rise + 3 {
+                    return Ok(());
+                }
+                if op == "catLeave" {
+                    cat.rise = 0;
+                    self.rotate_cat(oid);
+                    return Ok(());
+                }
+                let timestamp = now();
+                if p.last_meow + 4 > timestamp || !p.receptive() {
+                    return Ok(());
+                }
+                p.last_meow = timestamp;
+                let here = p.room.clone();
+                for listener in peers.values().filter(|other| other.hears_meow(uid, &here)) {
+                    listener.send(json!({"type":"meow","room":here}));
+                }
+                return Ok(());
+            }
+            "studioGet" => {
+                p.send(json!({"type":"studio","data":o.studio}));
+                return Ok(());
+            }
+            "studioSave" | "studioImport" => {
+                let import = op == "studioImport";
+                if import && p.role != "owner" {
+                    return Err("Восстановить офис может только владелец");
+                }
+                let prior = o
+                    .studio
+                    .as_ref()
+                    .and_then(|d| d["rev"].as_u64())
+                    .unwrap_or_default();
+                if !import && v["rev"].as_u64() != Some(prior) {
+                    p.send(json!({"type":"studio","data":o.studio,"conflict":true}));
+                    return Ok(());
+                }
+                let changed = decorate(o, &v["data"], import, prior + 1)?;
+                let data = changed.studio.clone();
+                self.save(oid, changed).await?;
+                if import {
+                    let first = self.offices[oid].rooms.keys().next().unwrap();
+                    for other in self.live.get_mut(oid).unwrap().values_mut() {
+                        other.room = first.clone();
+                        other.dj.clear();
+                        other.send(json!({"type":"home","room":first}));
+                    }
+                    self.snapshot(oid);
+                }
+                for other in self.live[oid].values() {
+                    other.send(json!({"type":"studio","data":data}));
+                }
+                return Ok(());
+            }
+            "dj" if self.local.is_some() && room == p.room => {
+                let source = field(&v, "source");
+                if !source.is_empty() || v["clear"] == true {
+                    for other in peers.values_mut().filter(|x| x.room == room) {
+                        other.dj.clear();
+                    }
+                }
+                peers.get_mut(uid).unwrap().dj = source;
+            }
+            "music" if self.local.is_some() => {
+                if p.dj.is_empty() || p.room != room {
+                    return Ok(());
+                }
+                let data = field_audio(&v);
+                if data.is_empty() {
+                    return Ok(());
+                }
+                let frame = json!({"type":"music","from":uid,"room":room,"data":data});
+                for other in peers
+                    .values()
+                    .filter(|x| x.room == room && x.id != uid && x.tx.capacity() > 5)
+                {
+                    other.send(frame.clone());
+                }
+                return Ok(());
+            }
+            "rtp" if self.local.is_some() => {
+                use base64::{engine::general_purpose::STANDARD, Engine};
+                let scope = field(&v, "scope");
+                let data = field_audio(&v);
+                if !p.accepts(&scope, &room) || p.room != room || data.len() > 1800 {
+                    return Ok(());
+                }
+                let Ok(bytes) = STANDARD.decode(&data) else {
+                    return Ok(());
+                };
+                if !(13..=1287).contains(&bytes.len()) || bytes[0] != 0x80 || bytes[1] & 127 != 111
+                {
+                    return Ok(());
+                }
+                let frame = json!({"type":"rtp","scope":scope,"room":room,"data":data,"from":uid});
+                for listener in peers.values() {
+                    if listener.id != uid
+                        && listener.accepts(&scope, &room)
+                        && listener.tx.capacity() > 4
+                    {
+                        listener.send(frame.clone())
+                    }
+                }
+                return Ok(());
+            }
+            "voice" => {
+                if !matches!(p.availability.as_str(), "available" | "focus") {
+                    return Err("Эфир выключен");
+                }
+                let scope = field(&v, "scope");
+                let r = match scope.as_str() {
+                    "room" => p.room.clone(),
+                    "hall" if p.availability == "available" => "hall".into(),
+                    _ => return Err("Канал недоступен"),
+                };
+                let grant = voice::grant(uid, &p.name, &format!("{oid}-{r}"))
+                    .ok_or("На сервере не настроен LiveKit")?;
+                p.send(json!({"type":"voice","scope":scope,"room":p.room,"grant":grant}));
+                return Ok(());
+            }
+            "social" => {
+                if p.last + 2 > now() {
+                    return Err("Подожди пару секунд");
+                }
+                p.last = now();
+                let kind = field(&v, "kind");
+                if ![
+                    "coffee", "knock", "later", "busy", "yes", "👋", "🙌", "🫂", "☕", "❤️", "👏",
+                    "🎉", "🛟", "😄", "✨", "🌙",
+                ]
+                .contains(&kind.as_str())
+                {
+                    return Err("Неизвестный жест");
+                }
+                if kind == "yes" && !p.receptive() {
+                    return Err("Проверь свою доступность");
+                }
+                if kind == "yes"
+                    && !p
+                        .knock
+                        .take()
+                        .is_some_and(|(who, t)| who == target && t > now())
+                {
+                    return Err("Приглашение истекло");
+                }
+                if target == uid {
+                    return Err("Выбери коллегу");
+                }
+                let name = p.name.clone();
+                let to = peers
+                    .get_mut(&target)
+                    .filter(|x| x.receptive())
+                    .ok_or("Коллега недоступен")?;
+                if kind == "knock" {
+                    to.knock = Some((uid.into(), now() + 25))
+                }
+                if kind == "yes" {
+                    let channel = format!("{oid}-private-{}", id());
+                    let g1 = voice::grant(uid, &name, &channel);
+                    let g2 = voice::grant(&target, &to.name, &channel);
+                    if let (Some(a), Some(b)) = (g1, g2) {
+                        to.send(json!({"type":"private","grant":b,"name":name}));
+                        peers[uid]
+                            .send(json!({"type":"private","grant":a,"name":peers[&target].name}));
+                        return Ok(());
+                    }
+                }
+                to.send(
+                    json!({"type":"social","kind":kind,"from":uid,"name":name,"expires":now()+25}),
+                );
+                return Ok(());
+            }
+            _ => {
+                let mut o = o.clone();
+                let title = field(&v, "title");
+                if matches!(op.as_str(), "add" | "rename")
+                    && (title.encode_utf16().count() > 48
+                        || o.rooms.iter().any(|(k, n)| {
+                            (op == "add" || k != &room) && n.to_lowercase() == title.to_lowercase()
+                        }))
+                {
+                    return Err("Выбери другое название до 48 знаков");
+                }
+                let mut reply = None;
+                match op.as_str() {
+                    "invite" if admin => {
+                        let code = id();
+                        o.invites.retain(|_, t| *t > now());
+                        if o.invites.len() >= 64 {
+                            return Err("Сначала отзови старые ссылки");
+                        }
+                        o.invites.insert(hash(&code), now() + 86400);
+                        reply = Some(json!({"type":"invite","code":code}))
+                    }
+                    "revoke" if admin => o.invites.clear(),
+                    "policy" if admin => o.open = !o.open,
+                    "role" if p.role == "owner" && target != uid => {
+                        let m = o
+                            .members
+                            .values_mut()
+                            .find(|m| m.id == target)
+                            .ok_or("Нет участника")?;
+                        m.role = if m.role == "member" {
+                            "admin"
+                        } else {
+                            "member"
+                        }
+                        .into();
+                    }
+                    "add" if (admin || o.open) && !title.is_empty() => {
+                        if o.rooms.len() >= 128 {
+                            return Err("Лимит кабинетов");
+                        }
+                        let room_id = id();
+                        o.rooms.insert(room_id.clone(), title);
+                        let icon = field(&v, "icon");
+                        if icon.chars().count() > 16 {
+                            return Err("Слишком длинный значок");
+                        }
+                        if !icon.is_empty() {
+                            o.room_icons.insert(room_id, icon);
+                        }
+                    }
+                    "rename" if admin && o.rooms.contains_key(&room) && !title.is_empty() => {
+                        o.rooms.insert(room, title);
+                    }
+                    "roomIcon" if admin && o.rooms.contains_key(&room) => {
+                        let icon = field(&v, "icon");
+                        if icon.chars().count() > 16 {
+                            return Err("Слишком длинный значок");
+                        }
+                        if icon.is_empty() {
+                            o.room_icons.remove(&room);
+                        } else {
+                            o.room_icons.insert(room, icon);
+                        }
+                    }
+                    "home" if o.rooms.contains_key(&room) => {
+                        o.members
+                            .values_mut()
+                            .find(|x| x.id == uid)
+                            .ok_or("Нет участника")?
+                            .home = room.clone();
+                        reply = Some(json!({"type":"home","room":room}))
+                    }
+                    _ => return Err("Действие недоступно"),
+                }
+                self.save(oid, o).await?;
+                if op == "role" {
+                    if let Some(p) = self.live.get_mut(oid).unwrap().get_mut(&target) {
+                        p.role = self.offices[oid]
+                            .members
+                            .values()
+                            .find(|m| m.id == target)
+                            .unwrap()
+                            .role
+                            .clone()
+                    }
+                }
+                self.live[oid][uid].send(reply.unwrap_or(json!({"type":"ok","op":op})));
+            }
+        }
+        self.snapshot(oid);
+        Ok(())
+    }
+}
+
+impl Hub {
+    pub fn local(db: rusqlite::Connection) -> Result<Shared, String> {
+        db.execute_batch("PRAGMA secure_delete=ON;CREATE TABLE IF NOT EXISTS office(id TEXT PRIMARY KEY,data TEXT NOT NULL)").map_err(|_|"Ошибка базы офиса")?;
+        let mut hub = Self::default();
+        {
+            let mut stmt = db
+                .prepare("SELECT id,data FROM office")
+                .map_err(|_| "Нет таблицы офиса")?;
+            let rows = stmt
+                .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                .map_err(|_| "Ошибка чтения")?;
+            for row in rows {
+                let (k, v) = row.map_err(|_| "Ошибка чтения")?;
+                hub.offices.insert(
+                    k,
+                    serde_json::from_str(&v).map_err(|_| "Данные офиса повреждены")?,
+                );
+            }
+        }
+        hub.local = Some(db);
+        Ok(Arc::new(Mutex::new(hub)))
+    }
+}
+pub async fn serve(
+    h: Shared,
+    auth: Value,
+    mut rx: mpsc::Receiver<Value>,
+    tx: mpsc::Sender<Value>,
+    owner: bool,
+) {
+    if !owner && !matches!(auth["op"].as_str(), Some("login" | "join")) {
+        let _ = tx.try_send(json!({"type":"denied","msg":"Вход только по приглашению"}));
+        return;
+    }
+
+    let login = h.lock().await.login(auth, tx.clone()).await;
+    let (oid, uid) = match login {
+        Ok(pair) => pair,
+        Err(msg) => {
+            let _ = tx.try_send(json!({"type":"denied","msg":msg}));
+            return;
+        }
+    };
+    let mut tick = interval(Duration::from_secs(1));
+    let mut count = 0;
+    let mut packets = 0;
+    let mut idle = 0;
+    loop {
+        tokio::select! {
+            _ = tick.tick() => {
+                count=0;
+                packets=0;
+                idle+=1;
+                if idle>40 {break}
+                let mut hub=h.lock().await;
+                hub.rotate_cat(&oid);
+                if hub.live.get_mut(&oid).and_then(|x|x.get_mut(&uid)).is_some_and(Peer::expire){
+                    hub.snapshot(&oid)
+                }
+            },
+            _ = tx.closed() => break,
+            frame = rx.recv() => {
+                let Some(s)=frame else {break};
+                idle=0;
+                if s["op"]=="rtp" || s["op"]=="music" {
+                    // 50 Opus frames/s under normal conditions. Allow small bursts.
+                    packets+=1;
+                    if packets>160 {break}
+                    if packets>130 {continue}
+                } else {
+                    count+=1;
+                    if count>15 {break}
+                }
+                let result=h.lock().await.handle(&oid,&uid,s).await;
+                if let Err(msg)=result {
+                    if tx.try_send(json!({"type":"error","msg":msg})).is_err(){break}
+                }
+            }
+        }
+    }
+    let mut hub = h.lock().await;
+    hub.live.get_mut(&oid).unwrap().remove(&uid);
+    hub.rotate_cat(&oid);
+    hub.snapshot(&oid)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn peer() -> Peer {
+        Peer {
+            id: id(),
+            name: String::new(),
+            role: "member".into(),
+            room: id(),
+            availability: "available".into(),
+            look: String::new(),badge:String::new(),
+            dj: String::new(),
+            mood: "awake".into(),
+            until: now() - 1,
+            presence: "online".into(),
+            quiet: false,
+            tx: mpsc::channel(4).0,
+            last: 0,
+            last_meow: 0,
+            knock: None,
+            radio: false,
+            hall: false,
+        }
+    }
+    #[test]
+    fn only_one_kick_and_party_update_per_revision() {
+        let a=peer();
+        let b=peer();
+        let first=a.room.clone();
+        let second=b.room.clone();
+        let peers=Map::from([(a.id.clone(),a),(b.id.clone(),b)]);
+        play::assert_kicks(&first,&second,&peers);
+    }
+    #[test]
+    fn toy_save_validation() {
+        let mut d=json!({"sky":0,"left":1,"right":6,"day":"Sat","spent":[101],"transfers":{"1100":-1},
+            "slots":[1483],"craterX":0.5,"objects":[{"id":1483,"x":33,"y":88,"magic":true,"bites":2,"roll":124}]});
+        assert!(valid_room(&d,0));
+        d["objects"][0]["photo"]=json!("not allowed");
+        assert!(!valid_room(&d,0));
+    }
+    #[test]
+    fn cat_moves_to_another_occupied_room_when_possible() {
+        let first = peer();
+        let other = peer();
+        let a = first.room.clone();
+        let b = other.room.clone();
+        let mut peers = Map::from([(first.id.clone(), first)]);
+        assert_eq!(CatVisit::next(&peers, Some(&a), 100).room, a);
+        peers.insert(other.id.clone(), other);
+        let visit = CatVisit::next(&peers, Some(&a), 100);
+        assert_eq!(visit.room, b);
+        assert!(visit.start >= 110 && visit.rise >= visit.start + 43);
+    }
+    #[test]
+    fn meow_only_reaches_available_room_neighbours() {
+        let mut p = peer();
+        assert!(p.hears_meow("neighbour", &p.room));
+        assert!(!p.hears_meow(&p.id, &p.room));
+        assert!(!p.hears_meow("neighbour", "another-room"));
+        p.quiet = true;
+        assert!(!p.hears_meow("neighbour", &p.room));
+        p.quiet = false;
+        p.presence = "break".into();
+        assert!(!p.hears_meow("neighbour", &p.room));
+    }
+    #[test]
+    fn radio_policy() {
+        let mut p = peer();
+        assert!(!p.accepts("room", &p.room));
+        p.radio = true;
+        assert!(p.accepts("room", &p.room));
+        assert!(!p.accepts("room", "other"));
+        assert!(!p.accepts("hall", "other"));
+        p.hall = true;
+        assert!(p.accepts("hall", "other"));
+        p.availability = "focus".into();
+        assert!(p.accepts("room", &p.room));
+        assert!(!p.accepts("hall", &p.room));
+        for mode in ["dnd", "meeting", "off"] {
+            p.availability = mode.into();
+            assert!(!p.accepts("room", &p.room));
+            assert!(!p.accepts("hall", &p.room))
+        }
+        p.availability = "available".into();
+        p.presence = "break".into();
+        assert!(!p.accepts("room", &p.room));
+        assert!(!p.accepts("hall", &p.room))
+    }
+    #[test]
+    fn expiry() {
+        let mut p = peer();
+        assert!(p.expire());
+        assert_eq!(p.mood, "");
+        assert!(!p.expire())
+    }
+    #[test]
+    fn quiet_takes_priority() {
+        let mut p = peer();
+        assert!(p.receptive());
+        for a in ["dnd", "focus", "meeting", "off"] {
+            p.availability = a.into();
+            assert!(!p.receptive())
+        }
+        p.availability = "available".into();
+        p.quiet = true;
+        assert!(!p.receptive())
+    }
+    #[test]
+    fn shared_board_payload() {
+        let mut room = json!({"left":0,"right":6,"sky":1,"boardTable":true,"boardStored":false,
+          "slots":[null,110,6],"objects":[{"id":110,"x":55,"y":0}],
+          "stickies":{"day":1,"notes":[{"text":"Напомнить","author":"A","color":2,"done":false}]}});
+        assert!(valid_room(&room,0));
+        room["slots"][0] = json!(110);
+        assert!(!valid_room(&room,0));
+        room["slots"] = json!([]);
+        room["stickies"]["notes"][0]["color"] = json!(4);
+        assert!(!valid_room(&room,0));
+    }
+    #[test]
+    fn archive_decorations_only() {
+        let office = Office {
+            name: "A".into(),
+            rooms: Map::new(),
+            room_icons: Map::new(),
+            studio: None,
+            members: Map::new(),
+            invites: Map::new(),
+            open: true,
+        };
+        let mut data = json!({"version":1,"title":"B","library":[],"rooms":[
+            {"name":"Room","symbol":"","sky":1,"left":1,"right":6,
+             "objects":[{"id":103,"x":33,"y":88}]}
+        ]});
+        let restored = decorate(&office, &data, true, 3).unwrap();
+        assert_eq!(restored.name, "B");
+        assert_eq!(restored.rooms.len(), 1);
+        assert_eq!(restored.studio.as_ref().unwrap()["rev"], 3);
+        assert!(decorate(&restored, restored.studio.as_ref().unwrap(), false, 4).is_ok());
+        data["rooms"][0]["picture"] = json!("https://example.com");
+        assert!(decorate(&office, &data, true, 3).is_err());
+        data["rooms"][0].as_object_mut().unwrap().remove("picture");
+        data["rooms"][0]["objects"][0]["id"] = json!(9);
+        assert!(decorate(&office, &data, true, 3).is_err());
+    }
+    #[test]
+    fn storage_schema_has_no_live_data() {
+        let o = Office {
+            name: "A".into(),
+            rooms: Map::new(),
+            room_icons: Map::new(),
+            studio: None,
+            members: Map::new(),
+            invites: Map::new(),
+            open: true,
+        };
+        let saved = json!(o);
+        assert_eq!(saved.as_object().unwrap().len(), 6);
+        for k in [
+            "mood",
+            "presence",
+            "peers",
+            "gestures",
+            "audio",
+            "availability",
+        ] {
+            assert!(saved.get(k).is_none())
+        }
+    }
+    #[test]
+    fn old_offices_load_without_room_icons() {
+        let old = r#"{"name":"Old","rooms":{"r":"General"},"members":{},"invites":{},"open":true}"#;
+        let office: Office = serde_json::from_str(old).unwrap();
+        assert!(office.room_icons.is_empty());
+    }
+    #[test]
+    fn token_hash() {
+        let token = id() + &id();
+        assert_ne!(hash(&token), token);
+        assert_eq!(hash(&token).len(), 64)
+    }
+}
+
+#[cfg(feature = "standalone")]
+pub async fn standalone() -> (String, Shared) {
+    let mut hub = Hub::default();
+    let addr = if env::args().any(|a| a == "--memory") {
+        "127.0.0.1:8787".to_string()
+    } else {
+        let (db, conn) = tokio_postgres::connect(
+            &env::var("DATABASE_URL").expect("DATABASE_URL or --memory"),
+            tokio_postgres::NoTls,
+        )
+        .await
+        .expect("PostgreSQL unavailable");
+        tokio::spawn(async move {
+            let _ = conn.await;
+        });
+        db.batch_execute("CREATE TABLE IF NOT EXISTS efir(id TEXT PRIMARY KEY,data TEXT NOT NULL)")
+            .await
+            .unwrap();
+        for row in db.query("SELECT id,data FROM efir", &[]).await.unwrap() {
+            hub.offices.insert(
+                row.get(0),
+                serde_json::from_str(row.get::<_, &str>(1)).unwrap(),
+            );
+        }
+        hub.db = Some(db);
+        env::var("LISTEN").unwrap_or("127.0.0.1:8787".into())
+    };
+    (addr, Arc::new(Mutex::new(hub)))
+}

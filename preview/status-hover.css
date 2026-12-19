@@ -1,0 +1,46 @@
+/* Reserve exactly the original speech-bubble row. Long messages grow upward. */
+#cabin #desks .seat:has(> .mood) {
+  padding-top: calc(73px + var(--rise, 0px));
+}
+#cabin #desks .seat > .mood {
+  position: absolute;
+  inset: auto auto calc(100% - 62px - var(--rise, 0px)) 50%;
+  translate: -50% 0;
+  margin: 0;
+  width: max-content;
+  max-width: 98%;
+  min-height: 39px;
+  padding-inline: 9px;
+  transform-origin: center bottom;
+}
+#cabin #desks .seat > .mood > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  line-height: 18px;
+}
+#cabin #desks .seat:not(.waved):is(:has(> :is(.waveComputer, .myDevice, .mood, .machine):is(:hover, :focus-visible)), :has(> .reading)) {
+  z-index: 4;
+}
+#cabin #desks .seat:not(:has(> :is(.waveComputer, .myDevice, .mood, .machine):is(:hover, :focus-visible), > .reading)) > .mood > span,
+#cabin #desks .seat.waved > .mood > span {
+  font-size: 0;
+  line-height: 0;
+}
+#cabin #desks .seat > .mood > span > .pixel:only-child {
+  vertical-align: middle;
+}
+#cabin #desks .seat:not(:has(> :is(.waveComputer, .myDevice, .mood, .machine):is(:hover, :focus-visible), > .reading)) > .mood > span > .pixel,
+#cabin #desks .seat.waved > .mood > span > .pixel {
+  margin: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #cabin #desks .seat:not(.waved):has(> :is(.waveComputer, .myDevice, .mood, .machine):is(:hover, :focus-visible)) > .mood {
+    animation: unfoldStatus 180ms ease-out;
+  }
+  @keyframes unfoldStatus {
+    from { scale: .8 .9; opacity: .7; }
+    75% { scale: 1.035 1.035; }
+  }
+}
+#cabin #desks .myDevice { cursor: default; }

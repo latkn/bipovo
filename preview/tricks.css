@@ -1,0 +1,97 @@
+.placed.giantToy {
+  z-index: 4;
+}
+.placed.giantToy > :is(svg, img) {
+  scale: 1.85;
+  transform-origin: 50% 95%;
+}
+.placed.glowingToy > svg {
+  filter: drop-shadow(0 0 8px #f969ac);
+}
+.placed .toyFx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.toyFx i {
+  position: absolute;
+  background: #fff2a1;
+  width: 4px;
+  height: 4px;
+  box-shadow: 0 0 5px #ffca47;
+  animation: toyTwinkle 1.6s steps(3) infinite;
+}
+.toyFx i:nth-child(2n) {
+  background: #68fff0;
+}
+.toyFx i:nth-child(3n) {
+  background: #ff778e;
+}
+.toyFx.lights i:first-child {
+  width: 7px;
+  height: 7px;
+  clip-path: polygon(
+    35% 0,
+    65% 0,
+    65% 35%,
+    100% 35%,
+    100% 65%,
+    65% 65%,
+    65% 100%,
+    35% 100%,
+    35% 65%,
+    0 65%,
+    0 35%,
+    35% 35%
+  );
+}
+.toyFx:is(.flower, .bloom) i {
+  background: #ffed75;
+  box-shadow:
+    3px 0 #ff7995,
+    -3px 0 #ff7995,
+    0 3px #ff7995,
+    0 -3px #ff7995;
+  animation: none;
+}
+.toyFx:is(.steam, .bubble, .lava) i {
+  animation: toyRise 1.7s steps(9) infinite;
+  background: #fff9da;
+  box-shadow: none;
+}
+.toyFx.bubble i {
+  background: none;
+  border: 1px solid white;
+  border-radius: 50%;
+}
+.toyFx.steam i {
+  height: 8px;
+}
+.toyFx.lava i {
+  background: #ff9e56;
+  width: 6px;
+  height: 6px;
+}
+
+@keyframes toyRise {
+  to {
+    translate: 3px -18px;
+    opacity: 0;
+  }
+}
+@keyframes toyTwinkle {
+  50% {
+    opacity: 0.3;
+    scale: 1.45;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .placed.giantToy > :is(svg, img) {
+    transition: scale 0.38s cubic-bezier(0.2, 1.8, 0.4, 1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .placed .toyFx i {
+    animation: none;
+  }
+}

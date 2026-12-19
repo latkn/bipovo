@@ -1,0 +1,609 @@
+body:has(#cabin) {
+  background: radial-gradient(ellipse at center, #543650, #1a1830 82%);
+  min-height: 100dvh;
+  display: grid;
+  align-content: center;
+}
+#cabin {
+  --edge: #24182c;
+  --plank: repeating-linear-gradient(
+    #78404a 0 3px,
+    #b96c50 3px 6px,
+    #965047 6px 23px,
+    #6c3942 23px 26px
+  );
+  padding: 0;
+  width: min(1120px, 100%);
+  box-shadow:
+    0 0 0 5px var(--edge),
+    0 15px 40px #0e1028;
+  position: relative;
+  background: var(--plank);
+  margin: auto;
+}
+#cabin header {
+  height: 74px;
+  padding: 0 18px;
+  position: relative;
+  z-index: 5;
+  margin: 0;
+  background:
+    linear-gradient(
+      #e79a60 0 4px,
+      #ac5e48 4px 10px,
+      #512d39 10px 15px,
+      transparent 15px
+    ),
+    var(--plank);
+  border-bottom: 5px solid var(--edge);
+  box-shadow:
+    inset 0 -5px #663643,
+    0 4px #311b3566;
+}
+#cabin .officeZone {
+  border: 0;
+  box-shadow: none;
+  background: none;
+  display: block;
+  overflow: visible;
+}
+#cabin #rooms {
+  display: none;
+}
+#cabin header button,
+#cabin #village {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow:
+    inset 0 3px #be7756,
+    0 3px #392438;
+  border: 3px solid #392438;
+  background: #78414a;
+  color: #ffedc3;
+  border-radius: 4px;
+  height: 38px;
+  width: auto;
+  min-width: 38px;
+  padding: 6px;
+  margin-top: 8px;
+}
+#cabin #village {
+  padding: 5px 12px;
+}
+#cabin #village svg {
+  width: 24px;
+  height: 24px;
+}
+#cabin header button:hover,
+#cabin #village:hover {
+  background: #a45649;
+  translate: 0 -2px;
+}
+#cabin .signboard {
+  position: absolute;
+  top: 17px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  border: 4px solid #332035;
+  background: #713a38;
+  box-shadow:
+    0 4px #3e2536,
+    inset 0 4px #ffcf83,
+    inset 0 -4px #a35443;
+  padding: 3px;
+  background-color: #eea65f;
+}
+#cabin .signboard:before,
+#cabin .signboard:after {
+  content: "";
+  position: absolute;
+  top: -20px;
+  background: #47263b;
+  width: 5px;
+  height: 18px;
+  left: 15%;
+  box-shadow: inset 2px 0 #f6bd6b;
+}
+#cabin .signboard:after {
+  left: 83%;
+}
+#cabin .signboard button {
+  border: none;
+  background: none;
+  color: #542b3c;
+  box-shadow: none;
+  margin: 0;
+  height: 32px;
+  font-size: 15px;
+  min-width: 30px;
+}
+#cabin #houseName {
+  min-width: 130px;
+  max-width: 28vw;
+  overflow: hidden;
+  font-weight: 900;
+}
+#houseName svg {
+  width: auto;
+  height: 16px;
+  max-width: 100%;
+}
+#cabin .studio {
+  border: 0;
+  outline: 0;
+  border-radius: 0;
+  isolation: isolate;
+  background: var(--plank);
+  --head: 76px;
+}
+#cabin .desks {
+  padding-top: var(--head);
+  gap: 8px;
+}
+#cabin .studio .seat {
+  width: clamp(130px, 18vw, 196px);
+}
+#cabin .nightView,
+#cabin .timber,
+#cabin .studio .view {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: calc(var(--desk-start) + var(--head) + var(--rise, 0px));
+  pointer-events: none;
+  z-index: -3;
+}
+#cabin .timber {
+  z-index: -1;
+}
+#cabin .studio .view {
+  background: none;
+  z-index: -2;
+}
+#cabin .studio .view:after,
+#cabin .studio .view:before {
+  display: none;
+}
+#cabin .studio .view.photo {
+  background-size: cover;
+  background-position: center;
+  border: 0;
+}
+#cabin[data-room="1"] .nightView {
+  filter: hue-rotate(-48deg);
+}
+#cabin[data-room="2"] .nightView {
+  filter: hue-rotate(43deg) brightness(1.18);
+}
+#cabin .skyEdit {
+  top: 48px;
+  right: 15%;
+  opacity: 0.65;
+}
+#cabin .studio::before,
+#cabin .studio .deskTray {
+  top: calc(var(--desk-start) + var(--head) + var(--rise, 0px));
+}
+#cabin .studio::before {
+  background:
+    linear-gradient(
+      to top,
+      #482334 0 5px,
+      #9c4e3e 5px 12px,
+      #ffd485 12px 16px,
+      transparent 16px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      #ad6048 0 3px,
+      #ffc580 3px 6px,
+      transparent 6px 32px
+    ),
+    linear-gradient(#995340, #e39b61 30%, #f5b16a);
+  border-top: 5px solid #5b313c;
+}
+#cabin .studio .seat b {
+  color: #fff3bf;
+  text-shadow: 0 2px #4e2539;
+}
+#cabin .studio .seat small {
+  color: #ffdcac;
+  font-weight: 700;
+}
+#cabin .desks {
+  background: linear-gradient(
+    to top,
+    #502c39 0 5px,
+    #733b40 5px 58px,
+    transparent 58px
+  );
+}
+#cabin .seat .mood {
+  --sheet: #fff3d4;
+  --ink: #332038;
+}
+#cabin .lowShelf {
+  display: grid;
+  grid-template-columns: 1fr minmax(390px, 56%) 1fr;
+  align-items: center;
+  justify-items: center;
+  gap: 8px;
+  background: linear-gradient(
+    #4c2835 0 10%,
+    #a65a47 10% 47%,
+    #6a3540 47% 50%,
+    #b86a4a 50% 77%,
+    #ffb875 77% 80%,
+    #893d39 80% 95%,
+    #552d37 95%
+  );
+  padding: 14px 0 26px;
+}
+#cabin .radio {
+  width: 100%;
+  margin: 0;
+  padding: 10px 14px 8px;
+  border: 5px solid #241c31;
+  border-radius: 10px;
+  background: #404258;
+  box-shadow:
+    inset 0 5px #767287,
+    inset 0 -6px #28293d,
+    0 7px #532c38;
+  color: #ffe5bd;
+  position: relative;
+}
+#cabin .radio .grille {
+  background: repeating-linear-gradient(
+    #181927 0 4px,
+    #66647b 4px 6px,
+    transparent 6px 10px
+  );
+  height: 46px;
+  opacity: 1;
+}
+#cabin .radio .rail {
+  margin: 5px 0;
+  gap: 12px;
+}
+#cabin .radio #ptt {
+  width: 72%;
+  font-size: clamp(15px, 2vw, 22px);
+  min-height: 55px;
+  height: 56px;
+  padding: 3px 8px;
+  box-shadow:
+    inset 0 5px #ffe5a0,
+    inset 0 -6px #c46b39,
+    0 3px #181527;
+  border: 3px solid #20172b;
+  background: #ffbc5f;
+  color: #452137;
+}
+#cabin .radio #ptt.active {
+  background: #ff8460;
+  transform: translateY(3px);
+}
+#cabin .radio #tuning {
+  background: #242536;
+  padding: 3px;
+}
+#cabin .radio #tuning button {
+  color: #d4ccda;
+  padding: 5px 10px;
+  font-size: 13px;
+}
+#cabin .radio #tuning button[aria-pressed="true"] {
+  color: #a2ffe0;
+  background: #305356;
+}
+#cabin .radio small,
+#cabin #audience {
+  color: #ffe7c0;
+}
+#cabin .timeGroup {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  box-shadow: none;
+  margin: 0;
+  width: 100%;
+}
+#cabin .rhythmName {
+  display: none;
+}
+#cabin #timer {
+  display: flex;
+  flex-direction: column;
+  padding: 7px 8px;
+  gap: 4px;
+  background: #252439;
+  border: 4px solid #241b2f;
+  box-shadow:
+    inset 0 4px #625266,
+    0 5px #552739;
+  color: #ffdfaa;
+  border-radius: 5px;
+}
+#cabin #timer span {
+  font-size: 12px;
+  color: #ffdcab;
+}
+#cabin #timer strong {
+  min-width: 0;
+  background: transparent;
+  color: #87ffd7;
+  padding: 2px 4px;
+}
+#cabin #timer strong svg {
+  width: 76px;
+}
+body.overdue #cabin #timer strong {
+  color: #ff8874;
+}
+#cabin #breakNow {
+  color: #fff7d4;
+  background: #67343b;
+  border: 2px solid #472434;
+  font-size: 13px;
+  padding: 4px 9px;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+#cabin #breakNow svg {
+  width: 24px;
+  height: 24px;
+}
+#cabin #breakNow:hover,
+#cabin #timer:hover {
+  translate: 0 -2px;
+}
+#kitty {
+  border: none;
+  background: none;
+  box-shadow: none;
+  display: grid;
+  justify-items: center;
+  align-self: center;
+  gap: 6px;
+  translate: 0 7px;
+  color: #ffdeaa;
+}
+#kitty svg {
+  width: clamp(86px, 14vw, 144px);
+  height: auto;
+  filter: drop-shadow(0 6px #5f3343);
+}
+#kitty span {
+  font-weight: 900;
+  letter-spacing: 3px;
+  font-size: 17px;
+  text-shadow: 2px 2px #522a38;
+}
+#kitty.purr svg {
+  translate: 0 -5px;
+}
+#kitty .tail {
+  transform-origin: 20px 11px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #kitty .tail {
+    animation: swish 3s steps(3) infinite;
+  }
+  #kitty.purr .tail {
+    animation-duration: 0.42s;
+  }
+  #kitty span,
+  #cabin .steam {
+    animation: bob 2s steps(4) infinite;
+  }
+  #cabin .glimmer {
+    animation: lit 3s steps(3) infinite;
+  }
+}
+@keyframes swish {
+  50% {
+    transform: rotate(-18deg);
+  }
+}
+@media (max-height: 700px) {
+  #cabin .studio {
+    --head: 54px;
+  }
+  #cabin .lowShelf {
+    padding: 8px 0 15px;
+  }
+  #cabin header {
+    height: 67px;
+  }
+  #cabin .signboard {
+    top: 13px;
+  }
+}
+@media (max-width: 750px) {
+  #cabin #tools {
+    gap: 3px;
+  }
+  #cabin #village {
+    font-size: 0;
+    gap: 0;
+    padding: 4px;
+  }
+  #cabin header {
+    padding: 0 5px;
+  }
+  #cabin .signboard {
+    left: 44%;
+  }
+  #cabin .lowShelf {
+    grid-template-columns: 125px 1fr;
+  }
+  #kitty {
+    display: none;
+  }
+  #cabin #houseName {
+    min-width: 70px;
+  }
+  #cabin .radio .grille {
+    display: none;
+  }
+  #cabin .radio #ptt {
+    width: 100%;
+  }
+}
+@media (max-width: 540px) {
+  #cabin header {
+    height: 105px;
+    align-items: flex-start;
+  }
+  #cabin .signboard {
+    top: 55px;
+    left: 50%;
+  }
+  #cabin .signboard:before,
+  #cabin .signboard:after {
+    display: none;
+  }
+  #cabin .lowShelf {
+    display: flex;
+    flex-direction: column-reverse;
+    padding: 8px;
+  }
+  #cabin .timeGroup {
+    flex-direction: row;
+  }
+  #cabin .desks {
+    justify-content: flex-start;
+    padding-inline: 12px;
+  }
+  #cabin .studio {
+    --head: 38px;
+  }
+  #cabin .skyEdit {
+    top: 10px;
+  }
+}
+#cabin .timeGroup {
+  grid-column: 1;
+}
+body:has(#village) #cabin {
+  padding: 0;
+}
+#cabin .radio #audience {
+  margin: 0;
+  font-size: 12px;
+}
+#cabin .radio #audience:empty {
+  display: none;
+}
+#cabin .radio .caption {
+  margin-top: 0;
+}
+@media (min-width: 751px) and (max-height: 730px) {
+  #cabin .lowShelf {
+    padding: 6px 0 16px;
+  }
+  #cabin .radio {
+    padding-block: 6px;
+  }
+  #cabin .studio {
+    --head: 54px;
+  }
+}
+#cabin .radio .rail #ptt {
+  flex: 0 1 77%;
+  min-width: 0;
+}
+#cabin .radio .rail .grille {
+  flex: 1;
+}
+#cabin .studio .timber {
+  filter: var(--timber, none);
+}
+#cabin[data-room="1"] {
+  --timber: hue-rotate(-48deg) saturate(0.78);
+}
+#cabin[data-room="2"] {
+  --timber: hue-rotate(15deg) brightness(1.13);
+}
+#cabin .nightView {
+  filter: var(--skyFilter, none) !important;
+}
+#cabin .roomThings {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: calc(var(--desk-start) + var(--head) + var(--rise, 0px));
+  pointer-events: none;
+  z-index: -1;
+  display: none;
+}
+#cabin[data-room="1"] .arcade,
+#cabin[data-room="2"] .cafe {
+  display: block;
+}
+#cabin .radio #ptt:disabled {
+  opacity: 0.68;
+}
+#cabin .timeGroup #breakNow:hover {
+  background: #83453c;
+}
+@media (min-width: 751px) and (min-height: 655px) {
+  #cabin .studio {
+    zoom: 1;
+    --head: clamp(58px, calc(100dvh - 602px), 135px);
+  }
+}
+@media (max-width: 750px) {
+  #cabin .radio .rail #ptt {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 540px) {
+  #cabin #tools {
+    margin-left: auto;
+  }
+  #cabin #timer {
+    padding: 3px;
+  }
+}
+
+body, body * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+body :is(input,textarea,select,pre,code,[contenteditable]:not([contenteditable="false"])),
+body :is(pre,code,[contenteditable]:not([contenteditable="false"])) * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+body :is(img,svg) { -webkit-user-drag: none }
+#cabin .studio .garlandSwitch {
+  position:absolute;
+  inset:0 0 auto;
+  z-index:5;
+  height:calc((var(--desk-start) + var(--head) + var(--rise, 0px)) * 20 / 92);
+  width:100%;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  transform:none;
+  cursor:pointer;
+}
+#cabin .studio .garlandSwitch:focus-visible { background:#fff1bc33 }
+#cabin .studio:has(.garlandSwitch:hover) .bulbGlass { filter:brightness(1.2) }
+#lights.unlit .bulbHalo { opacity:0 }
+#lights.unlit .bulbGlass { fill:#49374c }
+#cabin #lights.unlit .glimmer { animation:none;fill:#907276;opacity:1 }

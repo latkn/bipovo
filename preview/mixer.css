@@ -1,0 +1,301 @@
+#radioQuick,
+#popup .gameMixer {
+  --ink: #291d37;
+  --gold: #ffd978;
+  color: #fff1c8;
+  background: #393550;
+  border: 3px solid var(--ink);
+  box-shadow:
+    inset 0 3px #686180,
+    inset 0 -4px #28253f;
+  border-radius: 5px;
+  padding: 15px;
+}
+#radioQuick {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(320px, calc(100vw - 16px));
+  box-sizing: border-box;
+  box-shadow:
+    inset 0 3px #686180,
+    inset 0 -4px #28253f,
+    0 5px #20182d70;
+}
+#radioQuick .gameMixer,
+#popup .gameMixer {
+  display: grid;
+  grid-template-columns: 42px 1fr;
+  gap: 14px;
+  align-items: center;
+}
+#radioQuick .allAudio {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  color: #e4defc;
+  font-size: 13px;
+  font-weight: 750;
+  margin: 10px 0 -5px;
+  padding: 9px 0 5px;
+  border: 0;
+  border-top: 2px solid #625a78;
+  box-shadow: none;
+  background: none;
+}
+#radioQuick .allAudio span,
+#radioQuick .allAudio:hover {
+  color: #ffd978;
+}
+#popup .gameLevel,
+#radioQuick .gameLevel {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  font-size: 14px;
+  font-weight: 800;
+}
+.gameLevel output {
+  color: #91f0ca;
+  font: bold 15px monospace;
+}
+.gameRail {
+  position: relative;
+  grid-column: 1/-1;
+  display: grid;
+  align-items: center;
+  height: 32px;
+}
+.gameRail i {
+  position: absolute;
+  inset: 7px 0;
+  background: #211e33;
+  box-shadow:
+    0 2px #71678c,
+    inset 0 2px #171626;
+  padding: 4px;
+  pointer-events: none;
+}
+.gameRail i:before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    to right,
+    #89e6b3 var(--fill),
+    #585574 var(--fill)
+  );
+  mask: repeating-linear-gradient(
+    90deg,
+    black 0 calc(5% - 2px),
+    transparent calc(5% - 2px) 5%
+  );
+}
+#popup .gameRail input,
+#radioQuick .gameRail input {
+  position: relative;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  cursor: ew-resize;
+}
+.gameRail input::-webkit-slider-thumb {
+  appearance: none;
+  border: 3px solid #221a2c;
+  border-radius: 2px;
+  width: 19px;
+  height: 28px;
+  background: linear-gradient(90deg, #ffce68 38%, #b86a41 38% 62%, #ffce68 62%);
+  box-shadow:
+    inset 0 4px #fff0a1,
+    inset 0 -4px #d48741,
+    0 2px #171422;
+}
+.gameRail input:focus-visible {
+  outline: 2px dashed #fff3bd;
+  outline-offset: 3px;
+}
+#radioQuick .volumeLamp,
+#popup .deckLamp,
+#cabin .deskTray .tableLamp {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 6px;
+  width: 42px;
+  height: 40px;
+  background: #67c9a5;
+  color: #20283d;
+  border: 3px solid #20162d;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 3px #adf1bc,
+    inset 0 -4px #398379,
+    0 2px #211a2d;
+  cursor: pointer;
+}
+#radioQuick .volumeLamp[data-off="true"],
+#popup .deckLamp[data-off="true"],
+#cabin .deskTray .tableLamp[data-off="true"] {
+  background: #e98269;
+  color: #421f30;
+  box-shadow:
+    inset 0 3px #ffbaa1,
+    inset 0 -4px #aa4650,
+    0 2px #211a2d;
+}
+#radioQuick .volumeLamp svg,
+#popup .deckLamp svg,
+#cabin .tableLamp svg {
+  width: 100%;
+  height: auto;
+  color: inherit;
+  stroke: none;
+}
+#cabin .deskTray .tape {
+  anchor-name: --boombox;
+}
+#cabin .deskTray .tableLamp {
+  position: absolute;
+  position-anchor: --boombox;
+  left: anchor(right);
+  top: anchor(top);
+  transform: translate(-80%, -36%);
+  width: 29px;
+  height: 28px;
+  padding: 3px;
+  border-width: 2px;
+  pointer-events: auto;
+  z-index: 6;
+}
+#cabin .deskTray .tape.movingProp + .tableLamp {
+  visibility: hidden;
+}
+#cabin .deskTray .tape span {
+  display: none;
+}
+#cabin .tableLamp:hover,
+#popup .deckLamp:hover,
+#radioQuick .volumeLamp:hover {
+  filter: brightness(1.13);
+}
+#popup #deckPanel .gameMixer {
+  margin: 15px 0;
+}
+#popup #deckPanel .gameKey,
+#popup #deckPanel .transport button,
+#popup #deckPanel .sideChoice button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  background: #ffcb6e;
+  border: 3px solid #402038;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 4px #ffe699,
+    inset 0 -5px #de8644,
+    0 3px #45233a;
+  color: #41243a;
+  padding: 14px 10px;
+  font-size: 15px;
+  font-weight: 850;
+}
+#popup #deckPanel .gameKey {
+  width: 100%;
+}
+#popup #deckPanel .gameKey svg {
+  width: 20px;
+  stroke: none;
+}
+#popup #deckPanel .transport button:not(.primary),
+#popup #deckPanel .sideChoice button:not(.selected) {
+  background: #e5b980;
+  box-shadow:
+    inset 0 3px #ffdfa3,
+    inset 0 -4px #b27751,
+    0 3px #45233a;
+}
+#popup #deckPanel button:hover {
+  filter: brightness(1.07);
+}
+#popup #deckPanel button:active {
+  translate: 0 2px;
+}
+#popup #deckPanel .lcd {
+  color: #9df2c4;
+  background: #213542;
+  border: 3px solid #2b1d30;
+  box-shadow: inset 0 3px #152636;
+  padding: 10px;
+}
+#popup #deckPanel .lcd small {
+  color: #c6e7dc;
+}
+#popup #deckPanel .lcd b {
+  color: #ffdc89;
+}
+#deckHint:empty {
+  display: none;
+}
+#popup .gameLevel:has(#vol) {
+  color: #392239;
+  padding: 8px 0;
+}
+#popup .gameLevel:has(#vol) output {
+  color: #286358;
+}
+
+#popup #streamSource[hidden] {
+  display: none;
+}
+#popup .sourceDial {
+  display: grid;
+  grid-template-columns: 42px 1fr 42px;
+  align-items: center;
+  background: #243348;
+  border: 3px solid #342137;
+  margin: 14px 0 8px;
+  box-shadow: inset 0 4px #182330;
+}
+#popup .sourceDial button {
+  background: #494564;
+  color: #ffda80;
+  box-shadow:
+    inset 0 3px #77708c,
+    inset 0 -4px #272339;
+  border-radius: 0;
+  border: none;
+  height: 40px;
+  padding: 0;
+}
+#popup .sourceDial output {
+  color: #99edcd;
+  font-size: 15px;
+  font-weight: 800;
+  text-align: center;
+}
+@media (max-width: 440px) {
+  #popup .gameMixer {
+    padding: 10px;
+    gap: 8px;
+  }
+  #popup #deckPanel .gameKey {
+    font-size: 13px;
+  }
+}

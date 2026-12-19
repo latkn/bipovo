@@ -1,0 +1,158 @@
+(() => {
+  if (widgetOnly || restOnly || !window.AudioContext) return;
+  const settings = {
+    arrive: true,
+    room: true,
+    back: true,
+    wave: true,
+    "meow": true,
+    prepare: true,
+    breakStart: true,
+    breakEnd: true,
+    level: 35,
+  };
+  const labels = {
+    arrive: "Кто-то вошёл в деревню",
+    room: "Кто-то вошёл в мой домик",
+    back: "Кто-то вернулся с перерыва",
+    wave: "Мне помахали",
+    "meow": "Мяуканье кота",
+    prepare: "За 10 секунд до перерыва",
+    breakStart: "Начало перерыва",
+    breakEnd: "Конец перерыва",
+  };
+  if (document.querySelector("meta[name=bipovo-toys]")) {
+    settings.toys = true;
+    labels.toys = "Звуки предметов";
+  }
+  const store = "bipovo.sounds.v1";
+  try {
+    const saved = JSON.parse(localStorage.getItem(store));
+    for (const id of Object.keys(labels))
+      if (typeof saved?.[id] === "boolean") settings[id] = saved[id];
+    if (Number.isFinite(saved?.level))
+      settings.level = Math.max(0, Math.min(100, saved.level));
+  } catch {}
+  let ctx,
+    lastCue = -Infinity,
+    lastWave = -Infinity,
+    lastCat = -Infinity;
+  function play(kind, preview = false) {
+    if (!settings[kind] || !settings.level || !Object.hasOwn(labels, kind))
+      return;
+    if (
+      !preview &&
+      (performance.now() - lastCue < 1600 || me.away || me.mode !== "open")
+    )
+      return;
+    if (kind === "wave" && !preview) {
+      if (performance.now() - lastWave < 5000) return;
+      lastWave = performance.now();
+    }
+    lastCue = performance.now();
+    ctx ??= window.villageAudio?.() ?? new AudioContext();
+    if (ctx.state === "suspended") {
+      // Never replay stale notifications on a later interaction.
+      const triggered = lastCue;
+      ctx
+        .resume()
+        .then(() => {
+          if (triggered === lastCue && performance.now() - triggered < 450)
+            synth(kind);
+        })
+        .catch(() => {});
+    } else synth(kind);
+  }
+  function synth(kind) {
+    const t = ctx.currentTime + 0.01;
+    function tone(hz, at, length, level, voice = "triangle", contour) {
+      const o = ctx.createOscillator(),
+        amp = ctx.createGain(),
+        start = t + at;
+      o.type = voice;
+      o.frequency.setValueAtTime(hz, start);
+      for (const [offset, freq] of contour || [])
+        o.frequency.exponentialRampToValueAtTime(freq, start + offset);
+      amp.gain.setValueAtTime(0, start);
+      amp.gain.linearRampToValueAtTime(
+        level * settings.level * 0.001,
+        start + 0.025,
+      );
+      amp.gain.exponentialRampToValueAtTime(0.0001, start + length);
+      o.connect(amp).connect(ctx.destination);
+      o.start(start);
+      o.stop(start + length);
+    }
+    if (kind === "wave") {
+      tone(368, 0, 0.19, 0.46, "sine", [[0.048, 440], [0.15, 421]]);
+      tone(494, 0.112, 0.27, 0.42, "sine", [[0.054, 659], [0.21, 623]]);
+      return;
+    }
+    if (kind === "meow") {
+      for (const k of [1, 2, 3])
+        tone(395 * k, 0, 0.68, 1.15 / k, "sine", [
+          [0.085, 655 * k],
+          [0.18, 702 * k],
+          [0.32, 506 * k],
+          [0.54, 322 * k],
+        ]);
+      return;
+    }
+    if (kind === "toys") { tone(330, 0, 0.4, 0.22, "sine"); return; }
+    const notesByCue = {
+      prepare: [659, 880],
+      breakStart: [784, 659, 523, 392],
+      breakEnd: [523, 659, 784, 1047],
+      arrive: [523, 659, 784],
+      room: [587, 880],
+      back: [784, 659, 988],
+    }[kind];
+    const rest = kind === "prepare" || kind.startsWith("break");
+    notesByCue.forEach((f, i) => tone(f, (rest ? 0.19 : 0.11) * i, rest ? 0.55 : 0.4, 0.65));
+  }
+  window.playVillageCue = (kind, force = false) => play(kind, force);
+  $("kitty")?.addEventListener("click", () => {
+    if (!settings.meow || performance.now() - lastCat < 4000) return;
+    lastCat = performance.now();
+    bridge("meow");
+  });
+  function addSettings() {
+    const anchor = $("receiveAway")?.closest("label");
+    if (!anchor || $("villageTones")) return;
+    const block = document.createElement("details");
+    block.id = "villageTones";
+    block.className = "promptBox";
+    block.innerHTML =
+      '<summary>Звуки деревни</summary><label class="field">Громкость звуков<input type="range" min="0" max="100" data-cue="level" value="' +
+      settings.level +
+      '"></label>' +
+      Object.entries(labels)
+        .map(
+          ([k, label]) =>
+            '<label class="awayOption"><span>' +
+            label +
+            '</span><input type="checkbox" role="switch" data-cue="' +
+            k +
+            '" ' +
+            (settings[k] ? "checked" : "") +
+            "></label>",
+        )
+        .join("");
+    block.addEventListener("change", (e) => {
+      const key = e.target.dataset.cue;
+      if (!Object.hasOwn(settings, key)) return;
+      settings[key] = key === "level" ? +e.target.value : e.target.checked;
+      try {
+        localStorage.setItem(store, JSON.stringify(settings));
+      } catch {}
+      if (!tx)
+        play(
+          key === "level" ? Object.keys(labels).find((k) => settings[k]) : key,
+          true,
+        );
+    });
+    anchor.after(block);
+  }
+  new MutationObserver(addSettings).observe($("content"), { childList: true });
+  addSettings();
+})();

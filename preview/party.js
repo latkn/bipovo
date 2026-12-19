@@ -1,0 +1,797 @@
+const partyParams = new URLSearchParams(location.search);
+const lab = partyParams.has("games");
+let labType = 0,
+  role = Number(partyParams.get("player") || 0),
+  autoBots = !partyParams.has("manual");
+const partyKey = () => "bipovo.party.v1." + scope();
+let partyCache,
+  shown = null,
+  lastPanel = "",
+  lastRoom = -1;
+function games() {
+  if (!partyCache) {
+    try {
+      partyCache = JSON.parse(localStorage.getItem(partyKey()));
+    } catch {}
+  }
+  if (!partyCache || partyCache.day !== dayKey()) {
+    partyCache = { day: dayKey(), rounds: {} };
+    try {
+      localStorage.removeItem(partyKey());
+    } catch {}
+  }
+  return partyCache;
+}
+function partyStock() {
+  const result = [],
+    all = games().rounds,
+    moves = allocations();
+  for (let i = 0; i < rooms.length; i++) {
+    const id = 700 + i;
+    if ((moves[id] ?? i) === me.room && !all[id]) result.push(id);
+  }
+  if ((new Date().getDay() === 5 || (lab && labType === 10)) && !all[melonId])
+    result.unshift(melonId);
+  return result;
+}
+const actor = () => (role < 0 ? null : team[role]?.name);
+const whereGame = (id) =>
+  document.querySelector('.placed[data-prop="' + id + '"]');
+const gameLocked = (id) =>
+  isParty(id) && (!!games().rounds[id] || id === melonId);
+function partySave() {
+  try {
+    localStorage.setItem(partyKey(), JSON.stringify(games()));
+  } catch {}
+  lastPanel = "";
+  paintParty();
+}
+function partyLock(fn) {
+  const go = () => {
+    partyCache = null;
+    fn();
+  };
+  if (navigator.locks) return navigator.locks.request(partyKey(), go);
+  go();
+}
+function availableBots(room) {
+  return autoBots
+    ? team
+        .filter(
+          (p, i) =>
+            i > 0 &&
+            i !== role &&
+            p.room === room &&
+            !p.away &&
+            !p.offline &&
+            !stopped(p),
+        )
+        .map((p) => p.name)
+    : [];
+}
+function participate(id, action, x, expected) {
+  const who = actor(),
+    room = me.room;
+  partyLock(() => {
+    const state = games(),
+      all = state.rounds,
+      t = Date.now();
+    let g = all[id];
+    if (!who || !whereGame(id) || g?.phase === "spent" || g?.phase === "done")
+      return;
+    if (id === melonId) {
+      if (g?.hits.includes(who)) return;
+      g ??= all[id] = {
+        type: 10,
+        phase: "fruit",
+        hits: [],
+        limit:
+          1 +
+          randomInt(
+            Math.max(
+              1,
+              Math.min(
+                lab ? 3 : 4,
+                team.filter((p) => !p.away && !p.offline && !stopped(p)).length,
+              ),
+            ),
+          ),
+        rev: 0,
+      };
+      g.hits.push(who);
+      g.next = t + 1450;
+      if (g.hits.length >= g.limit) {
+        state.crown = who;
+        endParty(g, t, "Арбузный шлем!", [who]);
+      }
+    } else if (!g) {
+      if (action !== "join" || !whereGame(id)) return;
+      g = all[id] = makeParty(gameType(id), who, t);
+      g.room = room;
+      if (gameList[g.type][2] === 1) beginRound(g, t);
+    } else if (g.room !== room) return;
+    else if (action === "join") {
+      if (
+        g.phase !== "wait" ||
+        g.players.includes(who) ||
+        g.players.length >= gameList[g.type][2] ||
+        t >= g.until
+      )
+        return;
+      g.players.push(who);
+      g.start ??= t + 2700;
+      if (g.players.length === gameList[g.type][2]) beginRound(g, t);
+    } else if (
+      (g.rev !== expected && [0, 3, 5, 6, 7, 8, 11].includes(g.type)) ||
+      !partyMove(g, who, x, t)
+    )
+      return;
+    g.rev++;
+    partySave();
+  });
+}
+function partyDrop(id, room) {
+  const d = ensure(layout(room));
+  d.objects = d.objects.filter((o) => o.id !== id);
+  d.slots = d.slots?.map((i) => (i === id ? null : i));
+  if (room === me.room) {
+    hideChest();
+    renderDecor();
+  }
+  saveRooms();
+}
+function partyUpdate() {
+  const now = Date.now(),
+    state = games();
+  if (
+    !state.crown &&
+    !shown &&
+    !Object.keys(state.rounds).length &&
+    !$("partyPanel") &&
+    !document.querySelector(".melonHelmet")
+  )
+    return;
+  for (const [key, g] of Object.entries(state.rounds)) {
+    const id = Number(key);
+    if (g.phase === "spent") continue;
+    if (g.phase === "fruit") {
+      if (now >= g.next && autoBots)
+        partyLock(() => {
+          const h = games().rounds[id];
+          if (h?.phase !== "fruit" || now < h.next) return;
+          const bot = team.find(
+            (p, i) =>
+              i !== role &&
+              i > 0 &&
+              !p.offline &&
+              !p.away &&
+              !stopped(p) &&
+              !h.hits.includes(p.name),
+          );
+          if (!bot) {
+            h.next = now + 4000;
+            partySave();
+            return;
+          }
+          h.hits.push(bot.name);
+          h.rev++;
+          h.next = now + 1450;
+          if (h.hits.length >= h.limit) {
+            games().crown = bot.name;
+            endParty(h, now, "Арбузный шлем!", [bot.name]);
+          }
+          partySave();
+        });
+      continue;
+    }
+    if (g.phase === "done" && now < g.until) continue;
+    if (
+      g.phase !== "done" &&
+      now <
+        Math.min(
+          g.until,
+          g.start || Infinity,
+          g.next,
+          g.flip || Infinity,
+          g.shift || Infinity,
+        )
+    )
+      continue;
+    partyLock(() => {
+      const records = games().rounds,
+        round = records[id];
+      if (!round || ["spent", "fruit"].includes(round.phase)) return;
+      if (!partyTick(round, Date.now(), availableBots(round.room))) return;
+      round.rev++;
+      if (["return", "spent"].includes(round.phase)) {
+        if (round.phase === "return") delete records[id];
+        else records[id] = { phase: "spent" };
+        if (id === melonId) rooms.forEach((_, i) => partyDrop(id, i));
+        else partyDrop(id, round.room);
+        shown = shown === id ? null : shown;
+      }
+      partySave();
+    });
+  }
+  paintParty();
+}
+function armGame(el, id) {
+  const g = games().rounds[id];
+  el.classList.add("partyPiece");
+  el.classList.toggle("fruitPiece", id === melonId);
+  el.ariaLabel = gameList[gameType(id)][0];
+  el.onclick = () => {
+    if (
+      id === melonId &&
+      !games().rounds[id]?.hits?.includes(actor()) &&
+      actor()
+    ) {
+      shown = id;
+      participate(id, "move", 0);
+      return;
+    }
+    if (
+      shown === id &&
+      games().rounds[id] &&
+      games().rounds[id].phase !== "wait"
+    ) {
+      shown = null;
+      paintParty();
+      return;
+    }
+    shown = id;
+    lastPanel = "";
+    paintParty();
+    if (
+      id !== melonId &&
+      (!games().rounds[id] || games().rounds[id].phase === "wait") &&
+      actor()
+    )
+      participate(id, "join");
+  };
+  if (g?.phase === "spent") el.hidden = true;
+}
+function gameButton(x, html, disabled = false, extra = "") {
+  return (
+    '<button type="button" class="' +
+    extra +
+    '" data-move="' +
+    x +
+    '" ' +
+    (disabled ? "disabled" : "") +
+    ">" +
+    html +
+    "</button>"
+  );
+}
+const faces = ["Камень", "Ножницы", "Бумага"];
+function boardGame(g, can, t) {
+  const k = g.type,
+    who = actor(),
+    s = g.scores,
+    done = g.phase === "done";
+  const btn = (x, v, off = false, c = "") => gameButton(x, v, !can || off, c);
+  const grid = (n, items) =>
+    '<div class="gameGrid" style="--cols:' +
+    n +
+    '">' +
+    items.join("") +
+    "</div>";
+  const action = (title, off = false) => btn(0, title, off, "gameKey");
+  if (k === 11) {
+    const mask = patches[g.order[Math.min(g.fixed, 4)]];
+    let pixels = "";
+    for (let y = 0; y < 5; y++)
+      for (let x = 0; x < 7; x++) {
+        const cut =
+          x >= 2 &&
+          x <= 4 &&
+          y >= 1 &&
+          y <= 3 &&
+          mask[(y - 1) * 3 + x - 2] === "1";
+        const smile =
+          (y === 1 && (x === 1 || x === 5)) ||
+          (y === 3 && x >= 2 && x <= 4) ||
+          (y === 2 && (x === 1 || x === 5));
+        pixels +=
+          '<i class="' +
+          (g.fixed === 5 ? (smile ? "bright" : "") : cut ? "" : "bright") +
+          '"></i>';
+      }
+    const parts = g.options
+      .map((v, i) =>
+        btn(
+          i,
+          '<span class="patch">' +
+            [...patches[v]]
+              .map(
+                (bit) =>
+                  '<i class="' + (bit === "1" ? "bright" : "") + '"></i>',
+              )
+              .join("") +
+            "</span>",
+          g.miss === i,
+          g.miss === i ? "wrong" : "",
+        ),
+      )
+      .join("");
+    return (
+      '<div class="repairScreen">' +
+      pixels +
+      '</div><div class="repairInfo"><b>' +
+      g.fixed +
+      " / 5</b><span>Ошибки · " +
+      g.errors +
+      ' / 2</span></div><div class="patchKeys">' +
+      parts +
+      "</div>"
+    );
+  }
+  if (k === 0)
+    return grid(
+      3,
+      g.field.map((v, i) => btn(i, v, !!v, v === "X" ? "cross" : "circle")),
+    );
+  if (k === 1)
+    return (
+      '<div class="gameCenter">' +
+      gameArt(1, s[who] ?? Object.values(s).at(-1) ?? 5) +
+      "</div>" +
+      action(who in s ? "Кости брошены" : "Бросить кубик", who in s)
+    );
+  if (k === 2)
+    return grid(
+      3,
+      faces.map((v, i) =>
+        btn(i, v, who in s, "gesture " + (s[who] === i ? "picked" : "")),
+      ),
+    );
+  if (k === 3 || k === 5)
+    return grid(
+      g.field.length > 9 ? 5 : 3,
+      g.field.map((v, i) =>
+        btn(
+          i,
+          (v === "★" && k === 3 ? "✹" : v) ||
+            (k === 5
+              ? gameArt(5)
+              : '<i class="wire" style="background:' +
+                ["#ff727b", "#ffca64", "#60f4c2", "#bda4ff", "#5ccffa"][i % 5] +
+                '"></i>'),
+          !!v,
+        ),
+      ),
+    );
+  if (k === 4)
+    return (
+      '<div class="gameCenter pond ' +
+      (t >= g.bite ? "bite" : "") +
+      '">' +
+      gameArt(4) +
+      "</div>" +
+      action(done ? "Улов!" : t < g.bite ? "Ждём…" : "Подсекай!", t < g.bite)
+    );
+  if (k === 6)
+    return grid(
+      3,
+      Array.from({ length: 9 }, (_, i) =>
+        btn(i, i === g.hole ? gameArt(6) : "·", i !== g.hole),
+      ),
+    );
+  if (k === 7)
+    return (
+      '<div class="gameCenter balloon" style="--size:' +
+      (42 + g.turn * 5) +
+      'px">' +
+      (done ? "✦" : gameArt(7)) +
+      "</div>" +
+      action("Надуть")
+    );
+  if (k === 8)
+    return grid(
+      4,
+      g.field.map((v, i) =>
+        btn(
+          i,
+          v || g.open.includes(i)
+            ? gameArt([1, 4, 5, 6, 7, 9][g.cards[i]])
+            : "?",
+          !!v || !!g.flip || g.open.includes(i),
+          v ? "matched" : "",
+        ),
+      ),
+    );
+  if (k === 9)
+    return (
+      g.players
+        .map(
+          (p) =>
+            '<div class="frogLane"><b>' +
+            esc(p) +
+            '</b><div class="frogPath"><span style="left:' +
+            (s[p] || 0) * 17 +
+            '%">' +
+            gameArt(9) +
+            "</span></div></div>",
+        )
+        .join("") + action("Прыг!")
+    );
+  if (k === 10)
+    return (
+      '<div class="gameCenter melon">' +
+      gameArt(10) +
+      "</div>" +
+      action(
+        g.hits.includes(who) ? "Удар уже был" : "Ударить!",
+        g.hits.includes(who),
+      )
+    );
+}
+function partyMarkup(g, t) {
+  const k = g.type,
+    who = actor(),
+    players = g.players || [],
+    turn = players[g.turn % players.length],
+    done = g.phase === "done";
+  const sequential = [0, 3, 5, 7, 8].includes(k),
+    joined = players.includes(who);
+  const can =
+    !done && who && (k === 10 || (joined && (!sequential || turn === who)));
+  const names = players
+    .map((p, i) => {
+      let points = g.scores[p];
+      if (points !== undefined && k === 2)
+        points = done || p === who ? faces[points] : "✓";
+      return (
+        '<span class="' +
+        (sequential && turn === p ? "current" : "") +
+        '">' +
+        (k === 0 ? (i ? "O " : "X ") : "") +
+        esc(p) +
+        (points === undefined ? "" : " · " + points) +
+        "</span>"
+      );
+    })
+    .join("");
+  if (done && k === 10)
+    return (
+      '<strong class="partyWin">' +
+      esc(g.winners[0]) +
+      " · Арбузный шлем!</strong>"
+    );
+  const head =
+    '<div class="gameHead"><b>' +
+    gameList[k][0] +
+    '</b><time></time><button type="button" data-fold aria-label="Свернуть игру">×</button></div>';
+  const desc = done
+    ? g.message
+    : k === 10
+      ? gameList[k][1]
+      : g.phase === "wait"
+        ? gameList[k][1]
+        : !joined
+          ? "Ты наблюдаешь"
+          : sequential
+            ? turn === who
+              ? "Твой ход"
+              : "Ходит " + turn
+            : gameList[k][1];
+  let body =
+    '<div class="gameNames">' +
+    names +
+    '</div><div class="gameHint">' +
+    esc(desc) +
+    "</div>";
+  if (g.phase === "wait") {
+    if (g.start) body += "<small>Скоро начинаем</small>";
+    if (!joined && who)
+      body += gameButton(
+        -1,
+        players.length ? "Присоединиться" : "Сыграть",
+        false,
+        "gameKey",
+      );
+    else
+      body +=
+        '<div class="emptyPlayer">' +
+        (g.start ? "Ещё можно присоединиться" : "+ Ждём второго игрока") +
+        "</div>";
+  } else {
+    if (k === 10 && !done)
+      body +=
+        "<small>" +
+        (g.hits.length
+          ? "Ударили · " + g.hits.map(esc).join(", ")
+          : "Пятничная забава") +
+        "</small>";
+    if (done)
+      body +=
+        '<strong class="partyWin">' +
+        g.winners.map(esc).join(" · ") +
+        "</strong>";
+    body += boardGame(g, can, t);
+  }
+  return head + body;
+}
+function fitHelmet() {
+  const name = games().crown;
+  const seats = [
+    ...document.querySelectorAll("#desks .seat"),
+    ...document.querySelectorAll("#mini .miniMe"),
+  ];
+  const members = team.filter((p) => p.room === me.room);
+  seats.forEach((seat, i) => {
+    const svg = seat.querySelector(".machine"),
+      old = svg?.querySelector(".melonHelmet");
+    if (
+      !name ||
+      (seat.matches(".miniMe") ? me.name : members[i]?.name) !== name
+    ) {
+      old?.remove();
+      return;
+    }
+    if (!svg || old) return;
+    svg.insertAdjacentHTML(
+      "beforeend",
+      '<g class="melonHelmet" stroke="none">' +
+        '<path fill="#252036" d="M17 53V17h5v-6h7V6h9V1h12v-4h25v4h12v5h9v5h7v6h5v36H94V27H31v26z"/>' +
+        '<path fill="#288557" d="M20 50V19h5v-6h7V8h9V3h12v-4h19v4h12v5h9v5h7v6h5v31h-8V24H28v26z"/>' +
+        '<path fill="#8fda5c" d="M24 20v-6h9V9h9V5h6v5h-5v5h-6v5zm24 0v-6h4V6h4V1h5v7h-3v12zm20 0V9h-3V1h6v5h3v7h3v7zm17 0v-6h-5V8h5v3h7v4h5v5zM21 27h4v15h-4zm79 1h4v15h-4z"/>' +
+        '<path fill="#fff5c3" d="M20 20h85v4H20z"/><path fill="#fc6462" d="M24 24h77v5H24z"/>' +
+        '<path fill="#301e37" d="M30 25h3v3h-3zm16 0h3v3h-3zm15 0h3v3h-3zm15 0h3v3h-3zm15 0h3v3h-3zM28 29h69v2H28z"/>' +
+        '<path fill="#d7fcb0" d="M34 10h6v3h-6zm8-5h7v3h-7z"/></g>',
+    );
+  });
+}
+// Compare visible state so one move sounds only once, including in spectator tabs.
+const heardRounds = new Map();
+function partyAudio(id, g) {
+  if (!g || g.phase === "spent") {
+    heardRounds.delete(id);
+    return;
+  }
+  const signal = [g.phase, g.rev, g.type === 4 && Date.now() >= g.bite].join(
+    "/",
+  );
+  if (heardRounds.get(id) === signal) return;
+  heardRounds.set(id, signal);
+  if (document.hidden || !$("town")?.hidden || tx || me.onBreak) return;
+  if (g.phase === "done")
+    toySound(
+      g.type === 10
+        ? "melonSplit"
+        : g.type === 7
+          ? "balloonPop"
+          : g.type === 3
+            ? "fusePop"
+            : "roundWin",
+    );
+  else if (g.phase === "fruit") toySound("melonHit");
+  else if (g.phase === "play")
+    toySound(g.type === 11 && g.miss >= 0 ? "patchMiss" : "play" + g.type);
+  else if (g.phase === "wait") toySound("seat");
+}
+function paintParty() {
+  const records = games().rounds,
+    t = Date.now();
+  if (lastRoom !== me.room) {
+    shown = null;
+    lastRoom = me.room;
+  }
+  let el = whereGame(shown);
+  for (const item of document.querySelectorAll(".partyPiece")) {
+    const id = +item.dataset.prop,
+      g = records[id];
+    partyAudio(id, g);
+    item.hidden = g?.phase === "spent";
+    if (
+      id === melonId &&
+      g?.phase === "done" &&
+      !item.classList.contains("splitFruit")
+    ) {
+      item.classList.add("splitFruit");
+      item.innerHTML = gameArt(12) + gameArt(12);
+    }
+    item.classList.toggle("inGame", !!g && g.phase !== "spent");
+    if (
+      !item.hidden &&
+      g &&
+      item.dataset.round !== String(g.until) &&
+      (g.phase === "wait" || g.phase === "done")
+    )
+      shown = id;
+    item.dataset.round = g ? String(g.until) : "";
+  }
+  el = whereGame(shown);
+  fitHelmet();
+  let panel = $("partyPanel");
+  const active = records[shown],
+    type = isParty(shown) ? gameType(shown) : 0;
+  if (!el || el.hidden || !$("town")?.hidden) {
+    panel?.remove();
+    lastPanel = "";
+    return;
+  }
+  const g =
+    active ||
+    (type === 10
+      ? { type, phase: "fruit", hits: [], rev: 0 }
+      : { type, phase: "wait", players: [], scores: {}, rev: 0 });
+  const token = [shown, g.phase, g.rev, role, t >= g.bite].join("/");
+  if (!panel) {
+    panel = document.createElement("section");
+    panel.id = "partyPanel";
+    panel.setAttribute("aria-label", "Игра на столе");
+    document.body.append(panel);
+    lastPanel = "";
+  }
+  if (lastPanel !== token) {
+    panel.classList.toggle("fruitResult", type === 10 && g.phase === "done");
+    panel.dataset.game = String(g.type);
+    panel.innerHTML = partyMarkup(g, t);
+    panel.onclick = (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      if (b.hasAttribute("data-fold")) {
+        shown = null;
+        paintParty();
+        return;
+      }
+      participate(
+        shown,
+        +b.dataset.move === -1 ? "join" : "move",
+        +b.dataset.move,
+        g.rev,
+      );
+    };
+    if (
+      g.phase === "done" &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      for (let i = 0; i < 18; i++) {
+        const bit = document.createElement("i");
+        bit.className = "partySpark";
+        bit.style.background = ["#7ceac3", "#ffc269", "#fc858a"][i % 3];
+        panel.append(bit);
+        bit.animate(
+          [
+            { transform: "translate(0,0)" },
+            {
+              transform:
+                "translate(" +
+                (randomInt(230) - 115) +
+                "px,-" +
+                (50 + randomInt(75)) +
+                "px)",
+              opacity: 0,
+            },
+          ],
+          { duration: 760 + randomInt(520) },
+        ).onfinish = () => bit.remove();
+      }
+    }
+    lastPanel = token;
+  }
+  const timer = panel.querySelector("time"),
+    end = g.phase === "wait" && g.start ? g.start : g.until;
+  const label =
+    end && g.phase !== "done"
+      ? Math.max(0, Math.ceil((end - t) / 1000)) + " с"
+      : "";
+  if (timer && timer.textContent !== label) timer.textContent = label;
+  const r = el.getBoundingClientRect();
+  panel.style.left =
+    Math.max(
+      6,
+      Math.min(
+        innerWidth - panel.offsetWidth - 6,
+        r.x + r.width / 2 - panel.offsetWidth / 2,
+      ),
+    ) + "px";
+  panel.style.top =
+    Math.max(
+      6,
+      type === 10 && g.phase === "done"
+        ? Math.min(innerHeight - panel.offsetHeight - 6, r.bottom + 6)
+        : r.top - panel.offsetHeight - 9,
+    ) + "px";
+}
+function gameSetup() {
+  window.addEventListener("storage", (e) => {
+    if (e.key !== partyKey()) return;
+    partyCache = null;
+    if (lab && games().sample !== undefined && games().sample !== labType) {
+      labType = games().sample;
+      document.querySelector("#partyLab select").value = String(labType);
+      shown = labType === 10 ? melonId : 700;
+      const d = ensure(layout(me.room));
+      d.objects = d.objects.filter((o) => o.id === 110);
+      d.objects.push(placed(shown, 50, 68));
+      lastPanel = "";
+      renderDecor();
+    }
+    paintParty();
+  });
+  for (const type of ["pointerdown", "keydown"])
+    document.addEventListener(
+      type,
+      (e) => {
+        const item = e.target.closest(".partyPiece");
+        if (
+          item &&
+          gameLocked(+item.dataset.prop) &&
+          (type === "pointerdown" || ["Delete", "Backspace"].includes(e.key))
+        )
+          e.stopImmediatePropagation();
+      },
+      true,
+    );
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (
+        shown !== null &&
+        !e.target.closest("#partyPanel,.partyPiece,#partyLab")
+      ) {
+        shown = null;
+        paintParty();
+      }
+    },
+    true,
+  );
+  setInterval(() => {
+    partyUpdate();
+  }, 200);
+  if (!lab) return;
+  const dock = document.createElement("section");
+  dock.id = "partyLab";
+  dock.innerHTML =
+    '<select aria-label="Игра">' +
+    gameList
+      .map(([n], i) => '<option value="' + i + '">' + n + "</option>")
+      .join("") +
+    '</select><select aria-label="Роль"><option value="0">Миша</option><option value="1">Лера</option><option value="2">Саша</option><option value="-1">Зритель</option></select><label><input type="checkbox" checked> Автоигроки</label><button type="button">Заново</button>';
+  document.body.append(dock);
+  const [type, player] = dock.querySelectorAll("select"),
+    bots = dock.querySelector("input");
+  player.value = String(role);
+  bots.checked = autoBots;
+  player.onchange = () => {
+    role = +player.value;
+    paintParty();
+  };
+  bots.onchange = () => {
+    autoBots = bots.checked;
+  };
+  const reset = () => {
+    heardRounds.clear();
+    labType = +type.value;
+    const id = labType === 10 ? melonId : 700;
+    const d = ensure(layout(me.room));
+    partyCache = { day: dayKey(), rounds: {}, sample: labType };
+    d.objects = d.objects.filter((o) => o.id === 110);
+    d.slots = [];
+    d.objects.push(placed(id, 50, 68));
+    hideChest();
+    renderDecor();
+    shown = id;
+    lastRoom = me.room;
+    partySave();
+  };
+  if (partyParams.has("repair")) type.value = "11";
+  if (partyParams.has("melon")) type.value = "10";
+  type.onchange = reset;
+  dock.querySelector("button").onclick = reset;
+  if (partyParams.has("player") && localStorage.getItem(partyKey())) {
+    type.value = String(games().sample || 0);
+    labType = +type.value;
+    const d = ensure(layout(me.room));
+    shown = labType === 10 ? melonId : 700;
+    d.objects = d.objects.filter((o) => o.id === 110);
+    d.objects.push(placed(shown, 50, 68));
+    lastRoom = me.room;
+    renderDecor();
+    paintParty();
+  } else reset();
+}
+window.addEventListener("DOMContentLoaded", gameSetup, { once: true });

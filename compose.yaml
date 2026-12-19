@@ -1,0 +1,65 @@
+name: efir
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: efir
+      POSTGRES_USER: efir
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set database password}
+    volumes:
+      - pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U efir -d efir"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  backend:
+    build: ./server
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://efir:${POSTGRES_PASSWORD}@db:5432/efir
+      LISTEN: 0.0.0.0:8787
+      EFIR_CREATE_KEY: ${EFIR_CREATE_KEY:?set creation key}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?set API key}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set secret}
+      LIVEKIT_URL: wss://${VOICE_DOMAIN:?set voice domain}
+    ports:
+      - "127.0.0.1:8787:8787"
+  livekit:
+    image: livekit/livekit-server:v1.14.0
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+      LIVEKIT_CONFIG: |
+        port: 7880
+        bind_addresses: ["127.0.0.1"]
+        rtc:
+          use_external_ip: true
+          tcp_port: 7881
+          udp_port: 7882
+        logging:
+          level: error
+    logging:
+      driver: "none"
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      EFIR_DOMAIN: ${EFIR_DOMAIN:?set office domain}
+      VOICE_DOMAIN: ${VOICE_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certs:/data
+      - settings:/config
+    logging:
+      driver: "none"
+volumes:
+  pg:
+  certs:
+  settings:

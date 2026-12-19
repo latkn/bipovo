@@ -1,0 +1,367 @@
+#partyPanel,
+#partyLab {
+  position: fixed;
+  z-index: 7900;
+  color: #ffefcd;
+  background: #342441;
+  border: 3px solid #21192f;
+  box-shadow:
+    inset 0 0 0 2px #9a6467,
+    0 4px #21192f,
+    0 9px 18px #24122555;
+  border-radius: 6px;
+  padding: 13px;
+  font-size: 13px;
+  text-align: center;
+  line-height: 1.35;
+  font-weight: 700;
+}
+#partyPanel {
+  width: min(252px, calc(100vw - 12px));
+  max-height: 87dvh;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#partyPanel button,
+#partyLab :is(select, button) {
+  border: 2px solid #241b37;
+  border-radius: 5px;
+  background: #ffda90;
+  color: #3c2334;
+  padding: 6px 9px;
+  box-shadow: inset 0 -3px #cf8457;
+  cursor: pointer;
+  font: inherit;
+}
+#partyPanel button:enabled:hover,
+#partyLab button:hover {
+  background: #ffefbd;
+}
+#partyPanel button:disabled {
+  cursor: default;
+}
+#partyPanel .gameHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 7px;
+  border-bottom: 2px dashed #7e5563;
+}
+#partyPanel .gameHead b {
+  color: #ffda90;
+  text-align: left;
+  flex: 1;
+  font-size: 14px;
+}
+#partyPanel .gameHead time {
+  color: #96ecc8;
+  font-variant-numeric: tabular-nums;
+}
+#partyPanel .gameHead button {
+  padding: 0 6px;
+  font-size: 17px;
+  box-shadow: none;
+  background: #624260;
+  color: #ffe9ac;
+}
+#partyPanel .gameNames {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+.gameNames span,
+.emptyPlayer {
+  padding: 4px 7px;
+  background: #523956;
+  border-radius: 4px;
+}
+.gameNames span.current {
+  background: #86e2bf;
+  color: #2e2837;
+}
+.emptyPlayer {
+  border: 2px dashed #967187;
+  margin-top: 7px;
+  font-size: 12px;
+}
+.gameHint {
+  margin: 7px 0;
+  color: #ffe4c7;
+}
+#partyPanel .gameGrid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), 1fr);
+  gap: 3px;
+  max-width: 180px;
+  margin: auto;
+}
+#partyPanel .gameGrid button {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 2px;
+  font: bold 24px monospace;
+  background: #ffde9c;
+}
+#partyPanel .gameGrid:has(.gesture) {
+  max-width: none;
+  gap: 1px;
+}
+#partyPanel .gameGrid button.gesture {
+  font: 800 11px sans-serif;
+  aspect-ratio: auto;
+  padding: 12px 1px;
+}
+#partyPanel .gameGrid .picked,
+#partyPanel .gameGrid .matched {
+  background: #8ad9b7;
+}
+#partyPanel .gameGrid .circle {
+  color: #26736c;
+}
+#partyPanel .gameGrid .cross {
+  color: #b43b50;
+}
+#partyPanel .gameKey {
+  width: 100%;
+  margin-top: 5px;
+}
+#partyPanel .gameKey:disabled {
+  background: #8c7284;
+  box-shadow: none;
+  color: white;
+}
+#partyPanel .gameArt {
+  height: auto;
+  width: 88%;
+  max-width: 42px;
+}
+#partyPanel .gameCenter .gameArt {
+  width: var(--size, 64px);
+  max-width: 96px;
+}
+#partyPanel .gameCenter {
+  display: grid;
+  place-items: center;
+  min-height: 72px;
+}
+#partyPanel .pond {
+  background: #3a6686;
+  border-bottom: 5px solid #548fa6;
+}
+#partyPanel .bite .gameArt {
+  transform: translateY(12px) rotate(25deg);
+}
+#partyPanel .wire {
+  display: block;
+  width: 75%;
+  height: 8px;
+  border: 2px solid #35263b;
+}
+#partyPanel .frogPath {
+  height: 30px;
+  position: relative;
+  background: #26454c;
+  border-bottom: 2px dashed #5e9484;
+  border-right: 4px solid #ffce77;
+}
+#partyPanel .frogPath span {
+  position: absolute;
+  width: 15%;
+  top: -2px;
+  transition: left 0.2s;
+}
+#partyPanel .partyWin {
+  display: block;
+  color: #a1ffc2;
+  margin: 5px;
+}
+.partySpark {
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  width: 5px;
+  height: 7px;
+  pointer-events: none;
+}
+#partyLab {
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: 98vw;
+  flex-wrap: wrap;
+  padding: 7px 12px;
+}
+#partyLab select {
+  max-width: 42vw;
+}
+#partyLab label {
+  cursor: pointer;
+  white-space: nowrap;
+}
+#partyLab input {
+  accent-color: #74d7ba;
+  vertical-align: middle;
+}
+#cabin .partyPiece.inGame {
+  cursor: pointer;
+  filter: drop-shadow(0 0 5px #ffdb74);
+}
+#cabin .fruitPiece .gameArt {
+  scale: 1.45;
+  transform-origin: 50% 90%;
+}
+#cabin .machine:has(.melonHelmet) {
+  overflow: visible;
+}
+#partyPanel.fruitResult {
+  overflow: visible;
+  padding: 8px 10px;
+  pointer-events: none;
+}
+#cabin .partyPiece.splitFruit .gameArt {
+  position: absolute;
+  width: 52px;
+  height: 52px;
+  top: -6px;
+  left: 4px;
+  scale: 1.15;
+  transform: translateX(19px) rotate(19deg);
+}
+#cabin .partyPiece.splitFruit .gameArt:first-child {
+  scale: -1.15 1.15;
+}
+#cabin .partyPiece.splitFruit {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #cabin .partyPiece.splitFruit .gameArt {
+    animation: melonPop 0.48s ease-out;
+  }
+  .melonHelmet {
+    animation: helmetDrop 0.55s ease-out;
+  }
+}
+@keyframes melonPop {
+  from {
+    transform: translateX(-4px);
+  }
+  50% {
+    transform: translate(11px, -23px) rotate(10deg);
+  }
+}
+@keyframes helmetDrop {
+  from {
+    transform: translateY(-42px);
+  }
+  65% {
+    transform: translateY(0);
+  }
+  85% {
+    transform: translateY(-6px);
+  }
+}
+#partyPanel .frogLane {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 4px;
+  align-items: center;
+}
+#partyPanel .frogLane b {
+  font-size: 11px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #partyPanel[data-game="1"] .gameCenter svg {
+    animation: rollDice 0.34s steps(6);
+  }
+  #partyPanel[data-game="6"] .gameGrid svg {
+    animation: moleUp 0.18s steps(4);
+  }
+  #partyPanel[data-game="9"] .frogPath svg {
+    animation: frogUp 0.32s ease-out;
+  }
+}
+@keyframes rollDice {
+  from {
+    transform: rotate(-180deg) scale(0.8);
+  }
+}
+@keyframes moleUp {
+  from {
+    transform: translateY(8px) scale(0.5);
+  }
+}
+@keyframes frogUp {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+#partyPanel .repairScreen,
+#partyPanel .patch {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+#partyPanel .repairScreen {
+  background: #152535;
+  box-shadow:
+    0 3px #20182d,
+    inset 0 0 0 2px #4d3445;
+  border: 4px solid #df9762;
+  border-radius: 4px;
+  padding: 8px;
+  max-width: 164px;
+  margin: auto;
+}
+#partyPanel .repairScreen i,
+#partyPanel .patch i {
+  aspect-ratio: 1;
+  display: block;
+}
+#partyPanel .repairScreen i.bright {
+  background: #75e3c2;
+  box-shadow:
+    inset 0 -3px #49a396,
+    inset 0 2px #acfbd7;
+}
+#partyPanel .patch {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+}
+#partyPanel .patch i.bright {
+  background: #51364b;
+  box-shadow: inset 0 -2px #301c33;
+}
+#partyPanel .patchKeys {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 0 6px;
+}
+#partyPanel .patchKeys button {
+  padding: 7px 7px 10px;
+}
+#partyPanel .patchKeys .wrong {
+  background: #df797a;
+  opacity: 0.65;
+}
+#partyPanel .repairInfo {
+  display: flex;
+  justify-content: space-between;
+  margin: 9px 10px;
+  font-size: 12px;
+}
+#partyPanel .repairInfo b {
+  color: #8dfbd5;
+}
+#partyPanel .patchKeys .patch { width:39px;height:39px;grid-template-rows:repeat(3,1fr);margin:auto }
+#partyPanel .patchKeys button {display:grid;place-items:center;min-height:60px}

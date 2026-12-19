@@ -1,0 +1,184 @@
+#cabin .rackGuides {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: calc(var(--desk-start) + var(--head) + var(--rise, 0px));
+  z-index: 5;
+  pointer-events: none;
+}
+.rackGuides i {
+  width: 6.875%;
+  height: 26%;
+  position: absolute;
+}
+#cabin .studio .deskTray button.onRack:not(.movingProp) {
+  left: var(--rack-x) !important;
+  top: var(--rack-y) !important;
+  right: auto;
+  bottom: auto;
+  width: var(--rack-w);
+  height: auto;
+  transform: translate(-50%, -96%) !important;
+  z-index: 4;
+  cursor: grab;
+}
+#cabin .studio .onRack img {
+  height: auto;
+  max-height: var(--rack-w);
+}
+#cabin .onRack.tape span {
+  font-size: 10px;
+  bottom: 92%;
+  right: auto;
+}
+#cabin .studio .deskTray button.movingProp {
+  z-index: 8;
+  pointer-events: none;
+}
+#cabin .studio .skyEdit {
+  background: #944945;
+  box-shadow:
+    inset 0 3px #ffd284,
+    0 3px #502534;
+  border: 3px solid #382136;
+  border-radius: 3px;
+  opacity: 1;
+  top: 9px;
+  right: 14.5%;
+  width: 35px;
+  height: 34px;
+  padding: 2px;
+}
+#cabin .skyEdit svg {
+  width: 100%;
+  height: 100%;
+}
+#cabin .skyEdit:hover {
+  translate: 0 -2px;
+  filter: brightness(1.2);
+}
+#townExtras {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+#cabin .tableTrack {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  position: relative;
+  max-width: 100%;
+  isolation: isolate;
+}
+.tableTrack::-webkit-scrollbar {
+  display: none;
+}
+#cabin .tableTrack .studio {
+  max-width: none;
+  zoom: 1;
+}
+#cabin .tableTrack .desks {
+  display: flex;
+  flex-flow: row nowrap;
+  justify-content: center;
+  overflow: visible;
+  margin-inline: 0;
+  padding-inline: 0;
+  gap: 0;
+  scroll-snap-type: none;
+}
+#cabin .tableTrack .seat {
+  width: var(--stride);
+}
+#cabin .tableTrack.long {
+  touch-action: pan-x pan-y;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#cabin .tableTrack.panning,
+#cabin .tableTrack.panning * {
+  cursor: grabbing !important;
+}
+#cabin .tableTrack .studio .skyEdit {
+  left: calc(var(--edgeWidth) + 10px);
+  right: auto;
+}
+#cabin .tableTrack .studio:after {
+  inset-inline: var(--edgeWidth);
+}
+#cabin .rackGuides {
+  visibility: hidden;
+}
+#cabin .rackGuides i:nth-child(odd) {
+  left: 0 !important;
+}
+#cabin .rackGuides i:nth-child(even) {
+  left: calc(var(--edgeWidth) / 2) !important;
+}
+#cabin .rackGuides i:nth-child(n + 5):nth-child(odd) {
+  left: calc(100% - var(--edgeWidth)) !important;
+}
+#cabin .rackGuides i:nth-child(n + 5):nth-child(even) {
+  left: calc(100% - var(--edgeWidth) / 2) !important;
+}
+#cabin .rackGuides i {
+  width: calc(var(--edgeWidth) / 2);
+}
+
+#townExtras {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#townExtras #fullHouse,
+#prologue #tryCrowd {
+  background: #473d72;
+  color: #ffe7a4;
+  box-shadow: inset 0 0 0 2px #8772b6;
+  border-radius: 4px;
+}
+#townExtras #fullHouse:hover,
+#prologue #tryCrowd:hover {
+  background: #615092;
+}
+
+@media (max-width: 600px) {
+  #cabin .tableTrack .studio .skyEdit {
+    left: calc(var(--edgeWidth) + 4px);
+  }
+}
+
+#cabin .studio .seat small {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+#cabin
+  .studio
+  .deskTray
+  .boardProp:not(.movingProp):not(.onRack):not(.onTable) {
+  --wall-height: calc(var(--desk-start) + var(--head) + var(--rise, 0px));
+  left: calc(var(--edgeWidth) / 2 - var(--deck-min)) !important;
+  right: auto;
+  top: calc(-1 * var(--mat-top) - var(--wall-height) * 15 / 92) !important;
+  width: min(calc(var(--edgeWidth) - 6px), calc(var(--wall-height) * 0.34));
+  transform: translate(-50%, -96%);
+}
+#cabin .tableTrack.long .glimmer {
+  animation: none;
+}
+#cabin .tableTrack.long :is(.nightView, .timber) {
+  will-change: transform;
+}
+
+#cabin .studio .deskTray {
+  --mat-top: 42px;
+}
+#cabin .studio .deskTray .boardProp:is(.movingProp, .onTable):not(.onRack) {
+  width: 66px;
+  height: auto;
+  cursor: grab;
+  transform: translate(-50%, -50%);
+}

@@ -1,0 +1,74 @@
+body {
+  visibility: hidden;
+}
+#ptt.active {
+  background: linear-gradient(
+    to right,
+    #ff9567 var(--voice, 0%),
+    #ffbc87 var(--voice, 0%)
+  );
+}
+.nativeMini main {
+  display: none;
+}
+html:has(.nativeMini),
+body.nativeMini {
+  background: transparent !important;
+  overflow: hidden;
+}
+body.nativeMini #mini {
+  position: fixed;
+  left: 50% !important;
+  top: auto !important;
+  bottom: 5px !important;
+  translate: -50% 0;
+}
+
+#toast {
+  z-index: 20000;
+}
+body.nativeMini #mini[data-size="small"] {
+  transform-origin: center bottom;
+}
+body.nativeMini #mini {
+  right: auto !important;
+  margin: 0;
+}
+body.nativeMini {
+  min-width: 0 !important;
+}
+html:not(:has(.nativeMini)) {background:#191739}
+#town .door[hidden],#town .villagePages[hidden],body.nativeMini #cabin {display:none!important}
+#town .villagePages{display:flex;gap:12px;align-items:center;justify-content:center;color:#ffdf92;margin:10px}
+#town .villagePages button{background:#473d72;color:inherit}
+#town .door span,#cabin #houseName{max-width:25vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+body.solo :is([data-act="invite"],[data-act="network"]){display:none!important}
+#faultList{width:100%;resize:vertical;font:13px/1.5 monospace;padding:10px;background:#fff9e6;color:#352038}
+#popup [data-act="network"] small[role="status"]{font-weight:800;color:#346146}
+body.nativeMini #mini:not([data-size=tiny]),body.nativeMini #mini.dragging:not([data-size=tiny]) {
+  user-select:none;
+  touch-action:none;
+  outline:none!important;
+  border:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+}
+body.nativeMini #mini img { -webkit-user-drag:none }
+
+/* The native window has a reserved strip above the widget, no room below. */
+body.nativeMini #mini:not([data-size="tiny"]) .speakerTag {
+  top: auto;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 10px);
+  width: max-content;
+  height: 26px;
+  padding: 2px 7px;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 5px), transparent);
+}
+body.nativeMini #mini .speakerTag .miniBars { flex: none; }

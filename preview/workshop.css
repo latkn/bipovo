@@ -1,0 +1,175 @@
+.studio .prop,.atelierView .prop{position:absolute;top:calc(132px + var(--rise,0px));width:82px;height:66px;display:block;padding:0;border:0;background:transparent;box-shadow:none;z-index:1;transition:translate .18s}
+.prop.left{left:4px}.prop.right{right:4px}
+.toy{display:block;width:100%;height:auto;filter:drop-shadow(0 3px 0 #25213b20)}
+.studio .prop:hover{translate:0 -4px;filter:brightness(1.09)}
+.notes{opacity:0}
+.onAirMusic .notes{opacity:1;animation:musical 1.4s infinite ease-in-out}
+@keyframes musical{50%{transform:translateY(-3px)}}
+#rooms .active strong:after{content:" ✎";margin-left:3px}
+#rooms .active:hover strong:after{color:#ffd27c}
+.studio .desks{padding-inline:76px}
+.studio .seat{width:clamp(145px,calc((100vw - 210px)/4),165px)}
+@media(max-width:780px){
+  .studio .desks{padding-inline:54px}
+  .studio .prop{width:54px;height:46px;top:calc(153px + var(--rise,0px))}
+  .studio .seat{width:148px}
+}
+@media(max-width:700px){
+  .studio .desks{margin-inline:46px;padding-inline:0}
+  .studio .prop{width:46px}
+  .prop.left{left:0}.prop.right{right:0}
+}
+.atelierView,.deckArt{height:138px;position:relative;isolation:isolate;overflow:hidden;border-radius:5px;display:grid;place-items:end center}
+.atelierView .view{height:100%}
+.atelierView .prop{width:24%;height:auto;top:auto;bottom:15px}
+.atelierView .left{left:6%}.atelierView .right{right:6%}
+#content .atelierView .machine{width:132px;height:110px;margin:0 0 7px}
+.bench,.sideChoice,.transport,.volumeLine,.skies{display:flex;align-items:center;gap:6px;margin:12px 0}
+.bench{justify-content:space-between;margin-bottom:5px}
+.bench small{color:var(--dim)}
+.skies{margin-top:0}
+.skies button,.sideChoice button{flex:1;padding:9px 3px;font-size:12px}
+.toys{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.toys button{display:grid;justify-items:center;gap:2px;padding:4px 0 7px;min-width:0;background:var(--mix)}
+.toys .toy,.toys b{width:59px;height:48px;font-size:30px}
+.toys small{font-size:11px}
+.toys .picked{background:var(--pale);box-shadow:inset 0 0 0 2px var(--accent)}
+.atelier .selected{background:var(--accent);color:white}
+.deckArt{background:radial-gradient(ellipse at bottom,#538780,#152f39);height:155px}
+.deckArt .toy{width:185px;margin-bottom:6px}
+.lcd{display:grid;gap:4px;justify-items:center;background:#142b31;color:#a1f2c8;padding:14px;overflow-wrap:anywhere;text-align:center}
+.lcd small{color:#9acbc2}
+.transport button,.volumeLine input{flex:1;min-width:0}
+.transport .primary{flex:3}
+.volumeLine output{min-width:44px;text-align:right}
+.loadSong{display:block;background:var(--mix);text-align:center;padding:12px;cursor:pointer;font-size:14px;font-weight:700}
+.loadSong:hover{background:var(--pale)}
+@media(max-width:420px){.toys small{font-size:9px}.skies button{font-size:10px}}
+@media(prefers-reduced-motion:reduce){.onAirMusic .notes{animation:none}}
+.volumeLine svg{flex:0 0 22px;width:22px;height:22px}.volumeLine input{width:100%;accent-color:var(--accent)}.volumeLine{gap:12px;margin:18px 0}.loadSong input[hidden]{display:none}
+.studio .seat b{margin-top:99px}
+.studio .view{filter:none}
+.deskTray{position:absolute;inset:calc(193px + var(--rise,0px)) 0 auto;height:89px;background:linear-gradient(180deg,transparent 0 11px,#f9d79e 11px,#ffdfa8 15px,#f4c38e 16px,#ffdfa8 18px,#ffdda3 43px,#edbe8b 44px,#ffe1ac 46px,#ffd59a 80px,#cc8459 80px,#b87153 86px,#995144 86px);z-index:2;pointer-events:none}
+.deskTray button{pointer-events:auto;background:none;border:0;padding:0;box-shadow:none;position:absolute;display:grid;place-items:center;touch-action:none}
+.deskTray .chest,.deskTray .tape{width:72px;bottom:15px}
+.chest{left:8px}.tape{right:8px}
+.deskTray button:hover .toy,.placed:hover img{transform:translateY(-3px)}
+.playmat{position:absolute;inset:26px 114px 37px}
+.playmat .placed{width:60px;height:48px;transform:translate(-50%,-50%);cursor:grab}
+.placed:active{cursor:grabbing}
+.placed img,.toys img,.inspectToy img,#toyPreview canvas{image-rendering:pixelated;max-width:100%;height:48px;object-fit:contain}
+.tape span{position:absolute;bottom:100%;white-space:nowrap;letter-spacing:0;font-size:11px;background:#213846;color:#a6ffd4;padding:3px 6px;border-radius:4px}
+.liveDeck .notes{opacity:1;animation:musical 1.4s infinite ease-in-out}
+.songMark{font-size:17px;font-style:normal;color:inherit}
+.chestLine,.sweep{display:flex;align-items:center;gap:14px;margin:12px 0}
+.chestLine svg{width:70px}
+.chestLine small,.sweep small{display:block;color:var(--dim);margin-top:3px;font-size:12px}
+.sweep{font-size:14px;background:var(--mix);padding:11px}
+.sweep input{accent-color:var(--accent);width:18px;height:18px;flex:none}
+.promptBox{margin:14px 0}
+.promptBox summary{cursor:pointer;font-weight:700}
+.promptBox textarea{width:100%;resize:vertical;font:inherit;font-size:13px;background:var(--mix);color:var(--ink);border:none;padding:8px}
+.inspectToy,#toyPreview{display:grid;justify-items:center;gap:10px}
+.inspectToy .toy,.inspectToy img,#toyPreview canvas{width:126px;height:112px}
+.toys small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:600px){.deskTray .chest,.deskTray .tape{width:48px}.playmat{inset-inline:79px}.placed img,.playmat .placed{width:45px;height:36px}.tape span{right:0}}
+@media(max-height:700px) and (min-width:611px){.officeZone .studio{zoom:.8}.studio .seat{width:clamp(148px,23vw,192px)}}
+@media(min-width:611px) and (max-height:855px){
+ main{padding-block:10px}
+ header{margin-bottom:10px}
+ .timeGroup{margin-top:20px;padding-block:6px}
+}
+@media(min-width:611px) and (min-height:701px) and (max-height:790px){
+ .officeZone .radio{padding-block:9px}
+ .officeZone .rail{margin:6px 0}
+ .officeZone .ptt{min-height:67px}
+}
+@media(min-width:611px) and (max-height:650px){
+ .timeGroup{margin-top:12px;padding-block:3px}
+ .officeZone .radio{padding-block:5px}
+}
+@media(max-width:700px){.studio .desks{margin-inline:0;padding-inline:5px}}
+#rooms button{display:flex;align-items:center;justify-content:center;flex:1 0 110px;padding:10px 12px;border-radius:0;box-shadow:inset 0 -3px #162c3826;clip-path:polygon(0 6px,3px 6px,3px 3px,6px 3px,6px 0,calc(100% - 6px) 0,calc(100% - 6px) 3px,calc(100% - 3px) 3px,calc(100% - 3px) 6px,100% 6px,100% calc(100% - 3px),calc(100% - 3px) calc(100% - 3px),calc(100% - 3px) 100%,3px 100%,3px calc(100% - 3px),0 calc(100% - 3px))}
+#rooms button strong{align-self:center;line-height:22px}
+#rooms .active strong:after{content:none}
+#rooms .roomScene{display:none}
+#rooms .songMark{color:inherit;margin-left:4px}
+.studio .view.photo,.panorama{background-position:center;background-size:cover;background-repeat:no-repeat;image-rendering:pixelated}
+.studio .view.photo{height:calc(191px + var(--rise,0px));border-bottom:8px solid #ffd79a}
+.studio .view.photo:after{display:none}
+.panorama{height:105px;background-color:#94d1df;margin:8px 0}
+.chest .opened,.chest:is(:hover,:focus-visible,.target) .toy:first-child{display:none}
+.chest:is(:hover,:focus-visible,.target) .opened{display:block}
+.chest.target .opened{filter:drop-shadow(0 0 6px #fff68d);transform:scale(1.15)}
+.deskTray .tape{touch-action:none}
+.deskTray .tape[style]{right:auto;z-index:3}
+.deskTray .tape:active{cursor:grabbing}
+.sideChoice button{font-size:14px}
+@media(max-width:440px){#rooms button{padding-inline:3px;flex-basis:94px}#rooms button strong{font-size:13px}}
+.studio .skyEdit{position:absolute;top:8px;right:8px;z-index:3;display:grid;place-items:center;width:30px;height:30px;padding:5px;border-radius:6px;color:white;background:#19384492;box-shadow:none}
+.studio .skyEdit:hover,.studio .skyEdit:focus-visible{background:#193844}
+.skyEdit svg,.copyIcon svg{width:18px;height:18px;pointer-events:none}
+#skyList{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis}
+.skyField{margin:12px 0}
+.copyBox{position:relative;margin:10px 0}
+.copyBox textarea{display:block;box-sizing:border-box;padding:12px 54px 12px 12px;line-height:1.55;border-radius:6px}
+.copyBox .copyIcon{display:grid;place-items:center;position:absolute;right:15px;top:8px;padding:7px;color:var(--ink);background:var(--sheet);border-radius:5px}
+.copyBox .copyIcon:hover{color:white;background:var(--accent)}
+.copyBox span:not(:empty){position:absolute;right:14px;top:45px;padding:4px 8px;font-size:12px;background:var(--ink);color:var(--sheet)}
+.seat .waveComputer .pixel{bottom:auto;top:-11px;right:6px;background-color:transparent;filter:drop-shadow(0 1px 2px #172f4255);transform:rotate(12deg)}
+@media(max-width:600px){.studio .skyEdit{top:3px;right:3px;width:25px;height:25px;padding:3px}}
+.deskTray .chest.target[data-tip]::after{content:attr(data-tip);position:absolute;bottom:100%;left:0;white-space:nowrap;font-size:12px;padding:4px 8px;background:#253846;color:white;border-radius:4px}.deskTray .chest.target{z-index:6}
+#deckPanel .sideChoice button[aria-pressed=true]{background:var(--accent);color:white}
+#streamSource{width:100%;margin:0;max-width:100%}
+#deckPanel .disconnect{background:#863f3e;color:#fff}
+.outputRisk{font-size:13px;font-weight:650;padding:10px 12px;color:#69390a;background:#ffe4b9;border-radius:4px}
+#deckPanel .transport button{padding:12px}
+#deckPanel .signal{display:flex;align-items:center;justify-content:center;gap:4px;height:40px;margin-top:12px}
+#deckPanel .signal i{width:6px;height:24px;background:var(--accent);animation:deckSignal .55s infinite alternate}
+@keyframes deckSignal{from{transform:scaleY(.18)}to{transform:scaleY(1.15)}}
+@media(prefers-reduced-motion:reduce){#deckPanel .signal i{animation:none}}
+#chestBox{position:fixed;z-index:12000;background:var(--sheet);color:var(--ink);border:2px solid var(--console);width:min(270px,calc(100vw - 12px));border-radius:8px;box-shadow:0 6px 16px #13283640;padding:7px;box-sizing:border-box}
+#chestBox:after{content:"";position:absolute;left:var(--tail);bottom:-8px;width:12px;height:12px;background:var(--sheet);border:solid var(--console);border-width:0 2px 2px 0;transform:translateX(-50%) rotate(45deg)}
+#chestBox .toys{overflow-y:auto;overscroll-behavior:contain;grid-template-columns:repeat(4,minmax(0,1fr));scrollbar-width:thin}
+#chestBox .toys button{touch-action:none;padding:4px;cursor:grab;height:52px;place-items:center;user-select:none}
+#chestBox .toys button:hover{background:var(--pale);box-shadow:inset 0 0 0 1px var(--accent)}
+#chestBox .toys :is(.toy,img){height:42px;width:100%;pointer-events:none}
+.chestHead{display:flex;align-items:center;font-size:14px;gap:6px;margin-bottom:6px}
+.chestHead b{flex:1;padding-left:4px}
+.chestHead button{padding:5px;display:flex;align-items:center;gap:4px;font-size:11px;background:var(--pale)}
+.chestHead svg{width:15px;height:15px}
+.chestHead .foldChest{background:none}
+.deskTray .chest[aria-expanded=true] .toy:first-child,.deskTray .chest[aria-expanded=true]:hover:after{display:none}
+.deskTray .chest[aria-expanded=true] .opened{display:block}
+#chestBox.pulling{opacity:0;pointer-events:none}
+#toyGhost{position:fixed;z-index:12500;pointer-events:none;width:60px;height:48px;display:grid;place-items:center;transform:translate(-50%,-50%);filter:drop-shadow(0 6px 4px #10253650);opacity:.7}
+#toyGhost img{width:48px;image-rendering:pixelated}
+#toyGhost.valid{opacity:1}
+.deskTray.readyDrop{box-shadow:inset 0 -5px #519c72}
+@media(max-width:600px){#toyGhost{width:45px;height:36px}}
+#deckPanel .takeDeck{width:100%;padding:11px;background:var(--pale);color:var(--ink);margin-bottom:10px}#deckPanel .demoTake{font-size:12px;color:var(--dim);background:transparent;text-decoration:underline;padding:6px 0}
+/* The tabletop sits behind the keyboards. Objects float above it. */
+.studio{--desk-start:164px;--desk-size:139px}
+.studio::before{content:"";position:absolute;z-index:-1;pointer-events:none;inset:calc(var(--desk-start) + var(--rise,0px)) 0 auto;height:var(--desk-size);
+background:linear-gradient(to top,#995144 0 3px,#be8051 3px 8px,#ffe7b9 8px 10px,transparent 10px),
+repeating-linear-gradient(0deg,transparent 0 30px,#d69b614d 30px 32px,#fff2ce88 32px 34px),
+linear-gradient(#dd9c62 0 3px,#f9c68d 3px 7px,#ffe3b4 7px,#ffda9d 100%)}
+.studio .seat b{margin-top:120px}
+.studio .deskTray{top:calc(var(--desk-start) + var(--rise,0px));height:var(--desk-size);background:none}
+.deskTray .playmat{top:28px;bottom:39px}
+.deskTray .tape{right:15px}
+.tape .toy,.deckArt .toy{overflow:visible}
+.vibes{opacity:0;pointer-events:none;color:#71482e}
+.deckArt .vibes{color:#93ffe1}
+.woofer{transform-box:fill-box;transform-origin:center}
+@keyframes bassHit{0%,32%,100%{transform:scale(1)}9%{transform:scale(1.19)}18%{transform:scale(.94)}23%{transform:scale(1.08)}64%{transform:scale(1)}72%{transform:scale(1.12)}}
+@keyframes rippleOut{0%,8%{opacity:0}12%,32%{opacity:1}55%,100%{opacity:0}}
+@keyframes rattle{0%,14%,28%,100%{translate:0 0}7%{translate:0 -1px}20%{translate:1px 0}}
+@media(prefers-reduced-motion:no-preference){
+ .deckBeat :is(.tape,.deckArt) .woofer{animation:bassHit 1.04s steps(3) infinite}
+ .deckBeat :is(.tape,.deckArt) .vibes{opacity:1}
+ .deckBeat :is(.tape,.deckArt) .vibes path{animation:rippleOut 1.04s steps(4) infinite}
+ .deckBeat :is(.tape,.deckArt) .vibes path+path{animation-delay:.13s}
+ .deckBeat :is(.tape,.deckArt) .toy{animation:rattle 1.04s steps(2) infinite}
+}
+@media(max-height:680px) and (min-width:611px){.studio{--desk-size:128px}.studio .seat b{margin-top:109px}}
