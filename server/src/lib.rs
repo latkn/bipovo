@@ -801,6 +801,14 @@ impl Hub {
 }
 
 impl Hub {
+    /// Local tray summary. Do not copy user details or credentials into the UI.
+    pub fn local_summary(&self) -> Option<(String, usize)> {
+        let (oid, office) = self.offices.iter().next()?;
+        let guests = self.live.get(oid).into_iter().flat_map(|live| live.values())
+            .filter(|p| p.role != "owner").count();
+        Some((office.name.clone(), guests))
+    }
+
     pub fn local(db: rusqlite::Connection) -> Result<Shared, String> {
         db.execute_batch("PRAGMA secure_delete=ON;CREATE TABLE IF NOT EXISTS office(id TEXT PRIMARY KEY,data TEXT NOT NULL)").map_err(|_|"Ошибка базы офиса")?;
         let mut hub = Self::default();

@@ -12,7 +12,12 @@ try{
     if(parent!==window)return;
     const profiles=["efir-host://","efir://"].map((server,i)=>({server:server+"a".repeat(64),office:"b".repeat(32),id:"c".repeat(32),name:"Миша",title:["Рабочий бор","Семья"][i]}));
     localStorage.setItem("profiles",JSON.stringify(profiles));
-    window.__TAURI_INTERNALS__={metadata:{currentWindow:{label:"main"}},transformCallback:()=>1,invoke:async(op)=>{
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener(){}};
+    let running=false;
+    window.__TAURI_INTERNALS__={metadata:{currentWindow:{label:"main"}},transformCallback:()=>1,invoke:async(op,args)=>{
+      if(op==="village_hosts")return [{...profiles[0],running,online:running,active:false,guests:0}];
+      if(op==="village_host"){running=args.running;return}
+      if(op==="village_roster" && args.server===profiles[0].server)return {rooms:[["Лера"]],title:"Рабочий бор"};
       if(op==="village_roster")return {rooms:[["Мама"],[],["Папа"]],title:"Семья"};
       return {e:{current:null,cfg:{mode:"studio",every:[60,900,60],enabled:[false,true,false],duration:[60,60,60],start:540,end:1080,idle:30,idle_reset:120},used:[0,0,0],day:{}}};
     }};
@@ -21,6 +26,17 @@ try{
   await p.getByText("Мама · Папа").waitFor();
   assert.equal(await p.locator(".warmPane").count(),8);
   await p.screenshot({path:".tmp-090atlas.png"});
+  for(const [width,height] of [[640,460],[904,680]]){
+    await p.setViewportSize({width,height});
+    assert.ok(await p.evaluate(()=>prologue.scrollHeight<=prologue.clientHeight+1));
+  }
+  await p.locator(".vEdit").first().click();
+  await p.getByText("Запустить без входа").click();
+  await p.getByText("Лера",{exact:true}).waitFor();
+  await p.locator(".vEdit").first().click();
+  assert.equal(await p.locator(".atlasEdit input").count(),0);
+  await p.getByText("Остановить сервер",{exact:true}).click();
+  await p.getByText("Сервер остановлен").waitFor();
   await p.locator(".vEdit").first().click();
   await p.fill(".atlasEdit input","Работа");
   await p.click(".atlasEdit .mainKey");

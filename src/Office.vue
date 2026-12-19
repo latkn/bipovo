@@ -705,7 +705,15 @@ const host = computed(() => {
     return "";
   }
 });
-onMounted(() => {
+function leaveForAtlas(){
+  auto.value="";
+  localStorage.removeItem("rejoin");
+  leave();
+}
+onMounted(async () => {
+  await listen<string>("village-stopping",({payload})=>{
+    if(account.value?.server===payload || (!account.value && base===payload)) leaveForAtlas();
+  });
   void listen("toggle-radio", () => panel()?notifyPanel("mute"):toggleHome(!muted.value));
   bindKeys();
   if(auto.value==="solo"){enterSolo();return}
@@ -829,7 +837,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
     case "invite":send("invite");break;
     case "desktop":page.value="settings";void call("widget-close");break;
     case "office":void call("office");break;
-    case "leave":if(hosting.value && peers.value.length>1 && !window.confirm("Выйти из деревни? Пока ты в другой деревне, сервер на этом компьютере будет недоступен для соседей."))return;auto.value="";localStorage.removeItem("rejoin");leave();break;
+    case "leave":leaveForAtlas();break;
     case "rest":void act("start",1);break;
     case "rhythm":await rhythm(v);break;
     case "widget":void call("widget",localStorage.getItem("efir.widgetSize")||"normal");break;

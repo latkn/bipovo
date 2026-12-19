@@ -182,6 +182,7 @@ function furnish(){
     if(!pull||pull.p!==e.pointerId)return;
     const {id,ghost}=pull;
     if(!ghost){pull=null;return}
+    suppressDropClick(e);
     const point=dropPoint(e);
     hideChest();
     if(point)addToy(id,point);
@@ -304,10 +305,21 @@ function customToy(){
   $("keepToy").onclick=()=>{if(!url||library.length>=24){$("toyHint").textContent="В сундуке уже 24 своих предмета.";return}
     library.push({title:$("toyName").value.trim()||"Мой предмет",url});saveRooms();furnish()};
 }
+// Pointer capture may synthesize a click on the original item after pointerup.
+// Only consume the click of that gesture, including when a redraw retargets it.
+let dropPointer=null;
+function suppressDropClick(e){dropPointer=e.pointerId}
+window.addEventListener("pointerdown",()=>{dropPointer=null},true);
+window.addEventListener("click",e=>{
+  if(dropPointer===null||!e.detail||(e.pointerId!=null&&e.pointerId!==dropPointer))return;
+  dropPointer=null;
+  e.preventDefault();e.stopImmediatePropagation();
+},true);
 document.addEventListener("pointerdown",e=>{
   const el=e.target.closest(".placed,.tape");if(!el||e.button!==0||dragging)return;
   el.setPointerCapture(e.pointerId);
-  dragging={tape:el.matches(".tape"),el,p:e.pointerId,x:e.clientX,y:e.clientY,idx:+el.dataset.object,area:el.parentNode.getBoundingClientRect()};
+  const idx=+el.dataset.object;
+  dragging={room:me.room,item:layout(me.room).objects[idx],tape:el.matches(".tape"),el,p:e.pointerId,x:e.clientX,y:e.clientY,idx,area:el.parentNode.getBoundingClientRect()};
 });
 document.addEventListener("pointermove",e=>{
   const g=dragging;if(!g||g.p!==e.pointerId)return;
@@ -339,17 +351,27 @@ function returnToChest(idx){
 }
 document.addEventListener("pointerup",e=>{
   const g=dragging;if(!g||g.p!==e.pointerId)return;
-  dragging=null;if(!g.el.isConnected||!g.moved)return;
+  dragging=null;
+  const stale=!g.el.isConnected||g.room!==me.room||(!g.tape&&layout(me.room).objects[g.idx]!==g.item);
+  if(!g.moved&&!stale)return;
+  suppressDropClick(e);
+  if(stale){window.racks?.clear();document.getElementById("carryDoor")?.remove();return}
   if(g.drop){if(g.tape)storeDeck();else returnToChest(g.idx);return}
   if(g.tape){
     Object.assign(layout(me.room),{tapeX:g.nx,tapeY:g.ny});
-    g.el.addEventListener("click",event=>event.stopImmediatePropagation(),{once:true});
   }else{
     const arr=layout(me.room).objects;arr.push(placed(arr.splice(g.idx,1)[0].id,g.nx,g.ny));
   }
   saveRooms();renderDecor();
 });
-document.addEventListener("pointercancel",()=>{if(dragging){dragging=null;renderDecor()}});
+function cancelItemDrag(e){
+  if(!dragging||(e.pointerId!=null&&dragging.p!==e.pointerId))return;
+  dropPointer=dragging.p;dragging=null;
+  window.racks?.clear();document.getElementById("carryDoor")?.remove();
+  renderDecor();
+}
+document.addEventListener("pointercancel",cancelItemDrag);
+window.addEventListener("blur",cancelItemDrag);
 document.addEventListener("keydown",e=>{if(e.target.matches(".placed,.tape")&&["Delete","Backspace"].includes(e.key)){e.preventDefault();if(e.target.matches(".tape"))storeDeck();else returnToChest(+e.target.dataset.object)}});
 function cleanup(){
   if(!furniture.some(d=>d&&d.day!==dayKey()))return;

@@ -58,12 +58,15 @@ function shuffled(n) {
   }
   return a;
 }
+// games() rotates the whole set at the village day boundary.
+const dayRound = Number.MAX_SAFE_INTEGER;
+const takesTurns = type => [0, 3, 5, 7, 8].includes(type);
 function makeParty(type, first, now) {
   return {
     type,
     players: [first],
     phase: "wait",
-    until: now + 12000,
+    until: dayRound,
     turn: 0,
     rev: 0,
     field: [],
@@ -73,7 +76,11 @@ function makeParty(type, first, now) {
 }
 function beginRound(g, t) {
   g.phase = "play";
-  g.until = t + 60000;
+  delete g.start;
+  g.until = dayRound;
+  // The host can close the panel. The arriving player need not wait for them.
+  if (takesTurns(g.type) && g.players.length > 1)
+    [g.players[0],g.players[1]] = [g.players[1],g.players[0]];
   g.next = t + 950;
   const n = g.players.length;
   if (g.type === 11) {
@@ -131,7 +138,7 @@ function partyMove(g, who, x, t) {
     !Number.isInteger(x)
   )
     return false;
-  if ([0, 3, 5, 7, 8].includes(k) && idx !== g.turn % ps.length) return false;
+  if (takesTurns(k) && idx !== g.turn % ps.length) return false;
   const advance = () => {
     g.turn++;
     g.next = t + 1050;
@@ -207,7 +214,7 @@ function partyMove(g, who, x, t) {
       win("Есть улов!");
       break;
     case 6:
-      if (x !== g.hole) return false;
+      if (x !== molePosition(g,t)) return false;
       win("Пойман!");
       break;
     case 7:
@@ -245,6 +252,10 @@ function partyMove(g, who, x, t) {
   }
   return true;
 }
+function molePosition(g,t) {
+  const steps = Math.max(0, 1 + Math.floor((t - g.shift) / 1050));
+  return (g.hole + steps * 5) % 9;
+}
 function partyTick(g, t, bots) {
   if (t >= g.until) {
     if (g.phase === "wait") g.phase = "return";
@@ -280,12 +291,7 @@ function partyTick(g, t, bots) {
     g.next = t + 850;
     return true;
   }
-  if (g.type === 6 && t >= g.shift) {
-    g.hole = (g.hole + 1 + randomInt(8)) % 9;
-    g.shift = t + 1050;
-    return true;
-  }
-  if (t < g.next) return false;
+  if (!bots.length || t < g.next) return false;
   g.next = t + 350;
   for (const b of bots) {
     let x = 0;
@@ -297,8 +303,8 @@ function partyTick(g, t, bots) {
     } else if (g.type === 2) x = randomInt(3);
     else if (g.type === 4 && t < g.bite + 1200) return false;
     else if (g.type === 6) {
-      if (t < g.until - 54000) return false;
-      x = g.hole;
+      if (t < g.shift + 4950) return false;
+      x = molePosition(g,t);
     }
     if (partyMove(g, b, x, t)) {
       g.next = t + (g.type === 9 ? 520 : 930);

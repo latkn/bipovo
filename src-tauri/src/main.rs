@@ -3,6 +3,7 @@ mod engine;
 mod updates;
 mod integration;
 mod peer;
+mod village_tray;
 mod platform;
 mod store;
 use chrono::{Local, Timelike};
@@ -42,16 +43,36 @@ struct MiniState {
     size: Option<String>,
     minimized: bool,
     automatic: bool,
+    dismissed: bool,
 }
 
 impl MiniState {
+    fn preference(app: &AppHandle) -> std::path::PathBuf {
+        app.path().app_data_dir().expect("app data").join("mini-dismissed")
+    }
+
+    fn remember(&mut self, app: &AppHandle, dismissed: bool) {
+        if self.dismissed == dismissed { return; }
+        self.dismissed = dismissed;
+        let file = Self::preference(app);
+        if dismissed {
+            let _ = std::fs::write(file, b"1");
+        } else {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+
+    fn end_session(&mut self) {
+        *self = Self { dismissed: self.dismissed, ..Self::default() };
+    }
+
     // Only react to transitions. Dismissing an automatic mini must not reopen it.
     fn transition(&mut self, minimized: bool, widget_exists: bool) -> Option<bool> {
         if self.minimized == minimized || self.size.is_none() {
             return None;
         }
         self.minimized = minimized;
-        if minimized && !widget_exists {
+        if minimized && !widget_exists && !self.dismissed {
             self.automatic = true;
             return Some(true);
         }
@@ -94,6 +115,7 @@ fn mini_command(app: &AppHandle, op: &str, value: &Value) -> Result<(), String> 
         } else {
             let _ = app.emit_to("main", "widget-release", ());
             w.destroy().map_err(|e| e.to_string())?;
+            if op == "widget" { mini.remember(app, true); }
         }
     } else if op == "widget" || sync {
         let url = if size.is_some() { "index.html?widget" } else { "index.html" };
@@ -108,6 +130,7 @@ fn mini_command(app: &AppHandle, op: &str, value: &Value) -> Result<(), String> 
             .skip_taskbar(true)
             .focused(false)
             .build().map_err(|e| e.to_string())?;
+        if op == "widget" { mini.remember(app, false); }
     }
     Ok(())
 }
@@ -115,6 +138,21 @@ fn mini_command(app: &AppHandle, op: &str, value: &Value) -> Result<(), String> 
 #[cfg(test)]
 mod mini_tests {
     use super::*;
+    #[test]
+    fn dismissed_until_manual_reopen() {
+        let mut m = MiniState { size: Some("small".into()), ..MiniState::default() };
+        assert_eq!(m.transition(true,false),Some(true));
+        m.dismissed = true;
+        m.automatic = false;
+        assert_eq!(m.transition(false,false),None);
+        assert_eq!(m.transition(true,false),None);
+        m.end_session();
+        m.size = Some("normal".into());
+        assert_eq!(m.transition(true,false),None);
+        m.dismissed = false;
+        assert_eq!(m.transition(false,true),None);
+        assert_eq!(m.transition(true,false),Some(true));
+    }
     #[test]
     fn auto_mini_only_owns_windows_it_opened() {
         let mut m = MiniState::default();
@@ -216,7 +254,7 @@ async fn control(app: AppHandle, op: String, value: Option<Value>) -> Result<Val
         }
         "session" => {
             if v == false {
-                if let Ok(mut m) = app.state::<Mutex<MiniState>>().lock() { *m = MiniState::default(); }
+                if let Ok(mut m) = app.state::<Mutex<MiniState>>().lock() { m.end_session(); }
             }
             app.state::<Online>()
                 .0
@@ -583,10 +621,18 @@ fn main() {
             integration::credential,
             integration::shortcuts,
             peer::village_edit, peer::village_roster, peer::office_connect,
+            peer::village_hosts, peer::village_host,
             peer::office_send
         ])
         .on_window_event(|w, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if w.label() == "widget" {
+                    if let Ok(mut mini) = w.state::<Mutex<MiniState>>().lock() {
+                        mini.automatic = false;
+                        mini.remember(w.app_handle(), true);
+                    }
+                    let _ = w.emit_to("main", "widget-release", ());
+                }
                 if w.label() == "main" {
                     api.prevent_close();
                     let _ = w.hide();
@@ -602,7 +648,10 @@ fn main() {
         .setup(|app| {
             updates::background(app.handle().clone());
             app.manage(peer::Network::default());
-            app.manage(Mutex::new(MiniState::default()));
+            app.manage(Mutex::new(MiniState {
+                dismissed: MiniState::preference(app.handle()).exists(),
+                ..MiniState::default()
+            }));
             app.manage(Online(std::sync::atomic::AtomicBool::new(false)));
             app.manage(RadioMuted(std::sync::atomic::AtomicBool::new(true)));
             app.manage(OfficeMood(Mutex::new(String::new())));
@@ -616,10 +665,12 @@ fn main() {
             // Process startup only. Reopening the window from the tray keeps progress.
             store.e.used = [0; 3];
             app.manage(Mutex::new(store));
+            let villages = village_tray::install(app.handle())?;
+            peer::restore_hosts(app.handle().clone());
             let menu = MenuBuilder::new(app)
                 .text("day", concat!("Открыть Бипово · ",env!("CARGO_PKG_VERSION")))
-                .text("compact", "Быстрая панель")
-                .text("office", "Офис и статус")
+                .item(&villages)
+                .text("mini-toggle", "Мини-виджет")
                 .text("mute", "Отключить звук")
                 .text("start", "Начать перерыв")
                 .text("pause", "Пауза на 15 мин / продолжить")
@@ -644,7 +695,15 @@ fn main() {
                 })
                 .on_menu_event(|a, event| match event.id().as_ref() {
                     "quit" => a.exit(0),
-                    "compact" => show(a, "compact"),
+                    "mini-toggle" => {
+                        let a = a.clone();
+                        thread::spawn(move || {
+                            let size = a.state::<Mutex<MiniState>>().lock().ok().and_then(|m|m.size.clone());
+                            if let Some(size) = size { let _ = mini_command(&a, "widget", &json!(size)); }
+                            else { show(&a, "office"); }
+                        });
+                    }
+                    id if id.starts_with("host-") => village_tray::handle(a, id),
                     "mute" => {
                         let _ = a.emit("mute-all", ());
                     }

@@ -65,12 +65,19 @@ impl Ball {
 impl Hub {
     pub(super) fn refresh_play(&mut self, oid: &str) {
         let peers = &self.live[oid];
+        let day = now() / 86400;
+        if let Some(play) = self.play.get_mut(oid) {
+            if play.ball.as_ref().is_some_and(|b| b.day != day) {
+                play.ball = None;
+                play.party.data = None;
+                play.party.rev += 1;
+            }
+        }
+        // A quiet village still owns the day's games. Keep them in memory only.
         if peers.is_empty() {
-            self.play.remove(oid);
             return;
         }
         let play = self.play.entry(oid.into()).or_default();
-        let day = now() / 86400;
         if play
             .ball
             .as_ref()

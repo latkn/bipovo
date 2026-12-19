@@ -41,4 +41,69 @@ watchPostEffect(dispose=>{
 #prologue .loadingTown button{margin-left:10px}
 #prologue #menuTune{color:#ffdf92;background:#373259}
 #prologue #menuTune svg{width:100%;height:auto}
+/* Keep the action row on screen even when the village list grows. */
+#prologue[data-stage] .gameStage {
+  min-height: 100dvh;
+  padding: clamp(14px, 3vh, 32px) clamp(12px, 3vw, 32px);
+}
+#prologue[data-stage] .gameStage h1 svg.bitmap {
+  width: min(60vw, clamp(184px, 44vh, 370px));
+}
+#prologue[data-stage=menu] .gameStage .townArt {
+  width: min(980px, 100%, 112vh);
+  margin: clamp(-34px, -3vw, -4px) auto 0;
+}
+#prologue[data-stage=atlas] .islands {
+  margin: clamp(14px, 4vh, 40px) auto;
+  max-height: max(172px, calc(100dvh - 322px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  align-content: flex-start;
+  padding: 10px 6px;
+  row-gap: 22px;
+}
+#prologue[data-stage=atlas] .island {
+  width: min(335px, 100%, max(215px, 43vw));
+  min-width: 0;
+}
+#prologue[data-stage=atlas] .travel small { overflow-wrap: anywhere }
+#prologue .gameStage .join.quest {
+  width: min(540px,100%);
+  min-width: 0;
+  padding: 0;
+}
+#prologue .join .questBody { padding: 16px 21px 21px; gap: 11px }
+#prologue .join .questBody > * { min-width: 0; margin: 0 }
+#prologue .join .questBody :is(input, select) { margin: 0; min-width: 0 }
+#prologue .join .questBody small { font-size: 13px; overflow-wrap: anywhere }
+#prologue .join .questBody .mainKey { margin: 2px 0 0; min-height: 44px }
+@media (max-height: 620px) {
+  #prologue[data-stage=atlas] .islands { max-height: max(172px, calc(100dvh - 253px)); margin-block: 12px }
+  #prologue[data-stage=atlas] .island { width: min(220px,100%) }
+  #prologue[data-stage=atlas] .hamlet { margin: 0 }
+  #prologue[data-stage=atlas] .travel b { padding: 5px 8px; font-size: 15px }
+  #prologue[data-stage=atlas] .island .neighbors { height: 22px; margin-top: 8px; font-size: 13px }
+  #prologue[data-stage=atlas] .island .vEdit { bottom: 30px; padding-block: 5px }
+  #prologue .join.quest header { padding-block: 6px }
+  #prologue .join .questBody { padding: 10px 14px 15px; gap: 7px }
+  #prologue .join .questBody :is(input, select) { padding: 5px 8px }
+  #prologue .gameStage .startButtons { gap: 12px }
+  #prologue .gameStage .startButtons button { min-height: 44px; padding-block: 4px }
+  #prologue .gameStage .bareKey { margin-top: 12px }
+  #prologue[data-stage=menu] .gameStage .townArt { width: min(96vw, 95vh) }
+}
+@media (max-width: 600px) {
+  #prologue[data-stage=atlas] .islands { max-height: max(156px, calc(100dvh - 334px)) }
+  #prologue[data-stage] .gameStage h1 svg.bitmap { width: min(49vw,230px) }
+  #prologue[data-stage] .gameStage h1 { gap: 7px }
+  #prologue[data-stage] #menuTune { width: 32px; height: 32px; padding: 5px; inset: 9px 9px auto auto }
+  #prologue[data-stage=form] .gameStage { justify-content: flex-start }
+  #prologue[data-stage=form] .join.quest { margin: auto }
+}
+@media (max-height: 620px) and (min-width: 590px) {
+  #prologue .gameStage .join.quest { width: min(680px,100%) }
+  #prologue .join .questBody { grid-template-columns: repeat(2, minmax(0,1fr)); column-gap: 16px }
+  #prologue .join .questBody > :is(p,small,button,label:last-of-type:nth-of-type(odd)) { grid-column: 1 / -1 }
+}
 </style>

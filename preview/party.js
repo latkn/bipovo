@@ -69,14 +69,22 @@ function availableBots(room) {
         .map((p) => p.name)
     : [];
 }
+function seatName(g) {
+  const name = actor(), key = team[role]?.id;
+  if (!name || !key || !g?.seats) return name;
+  if (g.seats["id_"+key]) return g.seats["id_"+key];
+  let label = name;
+  for (let i=2; g.players.includes(label); i++) label = name+" ("+i+")";
+  return label;
+}
 function participate(id, action, x, expected) {
-  const who = actor(),
-    room = me.room;
+  const room = me.room, key = team[role]?.id;
   partyLock(() => {
     const state = games(),
       all = state.rounds,
       t = Date.now();
     let g = all[id];
+    const who = seatName(g);
     if (!who || !whereGame(id) || g?.phase === "spent" || g?.phase === "done")
       return;
     if (id === melonId) {
@@ -108,6 +116,7 @@ function participate(id, action, x, expected) {
       if (action !== "join" || !whereGame(id)) return;
       g = all[id] = makeParty(gameType(id), who, t);
       g.room = room;
+      if (key) g.seats = { ["id_"+key]: who };
       if (gameList[g.type][2] === 1) beginRound(g, t);
     } else if (g.room !== room) return;
     else if (action === "join") {
@@ -119,6 +128,7 @@ function participate(id, action, x, expected) {
       )
         return;
       g.players.push(who);
+      if (key && g.seats) g.seats["id_"+key] = who;
       g.start ??= t + 2700;
       if (g.players.length === gameList[g.type][2]) beginRound(g, t);
     } else if (
@@ -191,9 +201,8 @@ function partyUpdate() {
         Math.min(
           g.until,
           g.start || Infinity,
-          g.next,
+          autoBots ? g.next : Infinity,
           g.flip || Infinity,
-          g.shift || Infinity,
         )
     )
       continue;
@@ -221,6 +230,7 @@ function armGame(el, id) {
   el.classList.toggle("fruitPiece", id === melonId);
   el.ariaLabel = gameList[gameType(id)][0];
   el.onclick = () => {
+    lastRoom = me.room;
     if (
       id === melonId &&
       !games().rounds[id]?.hits?.includes(actor()) &&
@@ -267,7 +277,7 @@ function gameButton(x, html, disabled = false, extra = "") {
 const faces = ["Камень", "Ножницы", "Бумага"];
 function boardGame(g, can, t) {
   const k = g.type,
-    who = actor(),
+    who = seatName(g),
     s = g.scores,
     done = g.phase === "done";
   const btn = (x, v, off = false, c = "") => gameButton(x, v, !can || off, c);
@@ -375,7 +385,7 @@ function boardGame(g, can, t) {
     return grid(
       3,
       Array.from({ length: 9 }, (_, i) =>
-        btn(i, i === g.hole ? gameArt(6) : "·", i !== g.hole),
+        btn(i, i === molePosition(g, t) ? gameArt(6) : "·", i !== molePosition(g, t)),
       ),
     );
   if (k === 7)
@@ -429,11 +439,11 @@ function boardGame(g, can, t) {
 }
 function partyMarkup(g, t) {
   const k = g.type,
-    who = actor(),
+    who = seatName(g),
     players = g.players || [],
     turn = players[g.turn % players.length],
     done = g.phase === "done";
-  const sequential = [0, 3, 5, 7, 8].includes(k),
+  const sequential = g.phase === "play" && takesTurns(k),
     joined = players.includes(who);
   const can =
     !done && who && (k === 10 || (joined && (!sequential || turn === who)));
@@ -446,7 +456,7 @@ function partyMarkup(g, t) {
         '<span class="' +
         (sequential && turn === p ? "current" : "") +
         '">' +
-        (k === 0 ? (i ? "O " : "X ") : "") +
+        (k === 0 && g.phase !== "wait" ? (i ? "O " : "X ") : "") +
         esc(p) +
         (points === undefined ? "" : " · " + points) +
         "</span>"
@@ -468,7 +478,7 @@ function partyMarkup(g, t) {
     : k === 10
       ? gameList[k][1]
       : g.phase === "wait"
-        ? gameList[k][1]
+        ? joined ? "Место за тобой до конца дня. Игру можно свернуть." : gameList[k][1]
         : !joined
           ? "Ты наблюдаешь"
           : sequential
@@ -593,14 +603,8 @@ function paintParty() {
       item.innerHTML = gameArt(12) + gameArt(12);
     }
     item.classList.toggle("inGame", !!g && g.phase !== "spent");
-    if (
-      !item.hidden &&
-      g &&
-      item.dataset.round !== String(g.until) &&
-      (g.phase === "wait" || g.phase === "done")
-    )
-      shown = id;
-    item.dataset.round = g ? String(g.until) : "";
+    item.classList.toggle("myMove", g?.phase === "play" && takesTurns(g.type) && g.players[g.turn % g.players.length] === seatName(g));
+    item.classList.toggle("openSeat", g?.phase === "wait" && !g.players.includes(seatName(g)));
   }
   el = whereGame(shown);
   fitHelmet();
@@ -617,7 +621,7 @@ function paintParty() {
     (type === 10
       ? { type, phase: "fruit", hits: [], rev: 0 }
       : { type, phase: "wait", players: [], scores: {}, rev: 0 });
-  const token = [shown, g.phase, g.rev, role, t >= g.bite].join("/");
+  const token = [shown, g.phase, g.rev, role, t >= g.bite, g.type === 6 && g.phase === "play" && molePosition(g,t)].join("/");
   if (!panel) {
     panel = document.createElement("section");
     panel.id = "partyPanel";
@@ -675,7 +679,7 @@ function paintParty() {
   const timer = panel.querySelector("time"),
     end = g.phase === "wait" && g.start ? g.start : g.until;
   const label =
-    end && g.phase !== "done"
+    end && end !== dayRound && g.phase !== "done"
       ? Math.max(0, Math.ceil((end - t) / 1000)) + " с"
       : "";
   if (timer && timer.textContent !== label) timer.textContent = label;

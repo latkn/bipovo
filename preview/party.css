@@ -365,3 +365,9 @@
 }
 #partyPanel .patchKeys .patch { width:39px;height:39px;grid-template-rows:repeat(3,1fr);margin:auto }
 #partyPanel .patchKeys button {display:grid;place-items:center;min-height:60px}
+
+#cabin .partyPiece.myMove::after, #cabin .partyPiece.openSeat::after {content:"▼";position:absolute;top:-18px;left:50%;transform:translateX(-50%);color:#ffdc76;text-shadow:1px 2px #402440;pointer-events:none}
+#cabin .partyPiece.openSeat::after {content:"+";font:bold 18px monospace;color:#91ffbc}
+
+#cabin #desks .seat {pointer-events:none}
+#cabin #desks .seat :is(button,.machine,.mood,.waveComputer,.myDevice) {pointer-events:auto}

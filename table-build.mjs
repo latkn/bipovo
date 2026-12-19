@@ -104,7 +104,7 @@ export function installTable(out){
  .replace(/if \(hostRoom === from\) \{[^}]*\}/,'if(me.room===from){emitDeck({op:"dj",source:"",clear:true});stopTrack();}')
  .replace('if (playing === from) stopTrack();','')
  .replace('  if (m.kind === "bite") {\n      eatDonut(m.room, true);','  if (m.kind === "bite") {\n      if(m.room===me.room)ding("bite");')
- .replace('run("room:" + to);','')
+ .replace('run("room:" + to);','renderDecor();')
  .replace('  if(m.parcel===0) storeCrater(m.to);','')
  .replace('  const d = layout(from);','  if(m.parcel===0)ensure(layout(to)).craterX=0.5;\n  const d = layout(from);')
  .replace(/function storeCrater[\s\S]*?  const hole=document/, 'function paintCrater(){const table=document.querySelector(".tableTrack .studio");if(!table)return;table.querySelector(".crater")?.remove();const mark={x:layout(me.room).craterX};if(!Number.isFinite(mark.x))return;const hole=document')

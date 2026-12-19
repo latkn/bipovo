@@ -150,7 +150,11 @@ function reminder() {
     .map((n) => String(n).padStart(2, "0"))
     .join(":");
   $("what").value = old?.text || "";
+  const form = $("reminderForm");
+  const current = () => form.isConnected && $("popup").open &&
+    me.room === room && layout(room).objects.some(o => o.id === 109);
   function apply(a) {
+    if (!current()) return;
     if (a) alarms.set(key, a);
     else alarms.delete(key);
     emit("alarm", { room, a });
@@ -158,8 +162,9 @@ function reminder() {
     close();
   }
   if (old) $("unsetAlarm").onclick = () => apply(null);
-  $("reminderForm").onsubmit = (e) => {
+  form.onsubmit = (e) => {
     e.preventDefault();
+    if (!current()) return;
     const d = new Date();
     const [h, m] = $("when").value.split(":").map(Number);
     d.setHours(h, m, 0, 0);
@@ -283,7 +288,8 @@ function camera() {
   start.onclick = async () => {
     stop();
     const token = attempt;
-    const valid = () => alive && dialog.open && token === attempt;
+    const valid = () => alive && dialog.open && panel.isConnected && token === attempt &&
+      me.room === room && layout(room).objects.some(o => o.id === 106);
     start.disabled = true;
     device.disabled = true;
     publish.hidden = true;
@@ -358,7 +364,8 @@ function camera() {
       "Камера выключена. Положить снимок на общий стол до полуночи?";
   };
   publish.onclick = () => {
-    if (!alive || day !== dayKey() || me.room !== room || canvas.hidden) return;
+    if (!alive || !panel.isConnected || day !== dayKey() || me.room !== room ||
+        !layout(room).objects.some(o => o.id === 106) || canvas.hidden) return;
     const point = freeSpot(ensure(layout(room)), room);
     const photo = {
       id: crypto.randomUUID(),
@@ -553,6 +560,7 @@ function eatDonut(room, remote = false) {
     ding("bite");
   }
   if (eaten === 4) {
+    if (!(d.spent ??= []).includes(104)) d.spent.push(104);
     d.objects.splice(index, 1);
     if (d.slots) d.slots = d.slots.map((id) => (id === 104 ? null : id));
     if (room === me.room) renderDecor();
@@ -566,6 +574,18 @@ function eatDonut(room, remote = false) {
   }
 }
 function decorateProps() {
+  const here = layout(me.room);
+  const missing = id => !here.objects.some(o => o.id === id);
+  // A scene update may come from another player while a dialog is open.
+  if ($("popup").open && (
+    ($("reminderForm") && (lastHouse !== me.room || missing(109))) ||
+    ($("openLens") && (lastHouse !== me.room || missing(106))) ||
+    ($("deckPanel") && (lastHouse !== me.room || here.deckState === "stored")) ||
+    ($("board") && (lastHouse !== me.room || missing(110)))
+  )) {
+    if ($("openLens")) stopCamera?.();
+    close();
+  }
   paintCrater();
   if (lastHouse !== me.room) {
     lastHouse = me.room;
@@ -754,6 +774,7 @@ window.demoProps = () => {
     [104, 85, 55],
   ]) {
     d.objects = d.objects.filter((o) => o.id !== id);
+    if (d.spent?.includes(id)) continue;
     d.objects.push(placed(id, x, y));
     window.racks?.put(id, null);
   }

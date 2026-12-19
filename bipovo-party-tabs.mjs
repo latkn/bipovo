@@ -23,19 +23,19 @@ try {
   const move = (page, n) =>
     page.locator('#partyPanel [data-move="' + n + '"]').click();
   await move(p, -1);
+  await p.locator("[data-fold]").click();
+  await p.waitForTimeout(12500);
   const q = await ctx.newPage();
   await q.goto(url + "?games&manual&player=1#music");
   await move(q, -1);
   for (const [page, x] of [
-    [p, 0],
-    [q, 3],
-    [p, 1],
-    [q, 4],
-    [p, 2],
-  ])
+    [q, 0], [p, 3], [q, 1], [p, 4], [q, 2],
+  ]) {
+    if(x===3) await p.locator(".partyPiece.myMove").click();
     await move(page, x);
+  }
   await q.locator(".partyWin").waitFor();
-  assert.equal(await q.locator(".partyWin").innerText(), "Миша");
+  assert.equal(await q.locator(".partyWin").innerText(), "Лера");
   await q.close();
   await p.locator(".partyPiece").waitFor({ state: "detached" });
   await p.locator("#partyLab input").check();

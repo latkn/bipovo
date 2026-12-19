@@ -1,20 +1,49 @@
 <script setup lang="ts">
 import {ref,onMounted,onUnmounted} from "vue";
 import {invoke} from "@tauri-apps/api/core";
+import {listen,type UnlistenFn} from "@tauri-apps/api/event";
 import {landSVG} from "./village.js";
 import {isHost} from "./peer";
 import "../preview/atlas.css";
 type Profile={server:string;office:string;name:string;title:string;id:string};
 type Presence={rooms:string[][];title:string};
+type Host={server:string;title:string;running:boolean;active:boolean;online:boolean;guests:number};
+const hosts=ref<Host[]>([]);
+const local=(a:Profile)=>hosts.value.find(h=>h.server===a.server);
 const props=defineProps<{profiles:Profile[]}>();
 const emit=defineEmits<{enter:[p:Profile];forget:[p:Profile];rename:[p:Profile,name:string]}>();
 const presence=ref<Record<string,Presence|null>>({});
 const editing=ref<Profile>(), box=ref<HTMLDialogElement>(), title=ref(""), removing=ref(false), busy=ref(false), message=ref("");
 const key=(a:Profile)=>[a.server,a.office,a.id].join("|");
 const params=(a:Profile)=>({server:a.server,office:a.office,member:a.id});
-let ended=false, timer=0;
+let ended=false, timer=0, revision=0, unlisten:UnlistenFn|undefined;
+async function localRefresh(){
+  const rev=++revision;
+  const rows=await invoke<Host[]>("village_hosts").catch(()=>[]);
+  if(ended || rev!==revision || !Array.isArray(rows))return;
+  hosts.value=rows;
+  for(const a of props.profiles.filter(p=>isHost(p.server))){
+    const host=local(a);
+    if(!host?.running){delete presence.value[key(a)];continue}
+    const data=await invoke<Presence>("village_roster",params(a)).catch(()=>null);
+    if(ended || rev!==revision)return;
+    presence.value[key(a)]=data;
+  }
+}
+async function toggleServer(a:Profile){
+  if(busy.value)return;
+  busy.value=true;
+  message.value="";
+  try{
+    await invoke("village_host",{server:a.server,running:!local(a)?.running});
+    await localRefresh();
+    box.value?.close();
+  }catch(e){message.value=String(e)}
+  finally{busy.value=false}
+}
 async function refresh(){
   if(!document.hidden){
+    void localRefresh();
     const pending=props.profiles.filter(a=>a.server.startsWith("efir://"));
     async function worker(){
       while(!ended && pending.length){
@@ -30,10 +59,18 @@ async function refresh(){
   }
   if(!ended)timer=window.setTimeout(refresh,20000);
 }
-onMounted(refresh);
-onUnmounted(()=>{ended=true;clearTimeout(timer)});
+onMounted(async()=>{
+  refresh();
+  const off=await listen("village-hosts",()=>void localRefresh());
+  if(ended)off();else unlisten=off;
+});
+onUnmounted(()=>{ended=true;clearTimeout(timer);unlisten?.()});
 function neighbors(a:Profile){
-  if(isHost(a.server))return "Запустить здесь";
+  if(isHost(a.server)){
+    const host=local(a);
+    if(!host?.running)return "Сервер остановлен";
+    return presence.value[key(a)]?.rooms.flat().join(" · ") || (host.guests?"Гостей · "+host.guests:"Никого онлайн");
+  }
   if(!a.server.startsWith("efir://"))return "Внешний сервер";
   const v=presence.value[key(a)];
   if(v===undefined)return "Проверяем связь…";
@@ -76,7 +113,7 @@ async function save(){
 <div class="islands">
   <div class="island" v-for="(a,i) in profiles" :key="key(a)">
     <button class="travel" @click="emit('enter',a)">
-      <small>{{isHost(a.server)?"Своя деревня":"В гостях"}} · {{a.name}}</small>
+      <small>{{isHost(a.server)?(local(a)?.running?"● Сервер работает":"Своя деревня"):"В гостях"}} · {{a.name}}</small>
       <div class="hamlet" :class="'tone'+i%3" v-html="scene(a)"/>
       <b>{{presence[key(a)]?.title || a.title}}</b>
     </button>
@@ -88,12 +125,17 @@ async function save(){
   <form v-if="editing" @submit.prevent="save">
     <header><h2>{{editing.title}}</h2></header>
     <div class="questBody">
-      <template v-if="removing">
+      <template v-if="isHost(editing.server) && local(editing)?.running">
+        <p>Сервер работает. Остановка отключит всех, кто сейчас в деревне.</p>
+        <button type="button" class="danger" :disabled="busy" @click="toggleServer(editing)">Остановить сервер</button>
+      </template>
+      <template v-else-if="removing">
         <p>{{isHost(editing.server)?"Удалить деревню вместе с комнатами и приглашениями с этого компьютера? Это нельзя отменить.":"Убрать деревню из списка? Для нового входа понадобится приглашение."}}</p>
         <button class="mainKey" :disabled="busy">{{isHost(editing.server)?"Удалить деревню":"Убрать из списка"}}</button>
       </template>
       <template v-else>
         <template v-if="isHost(editing.server)">
+          <button type="button" class="aquaKey" :disabled="busy" @click="toggleServer(editing)">Запустить без входа</button>
           <label>Название деревни<input required maxlength="30" v-model="title"/></label>
           <button class="mainKey" :disabled="!title.trim()||busy">Сохранить</button>
         </template>

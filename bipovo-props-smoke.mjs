@@ -59,6 +59,7 @@ try {
   await donut.click();
   await donut.waitFor({ state: "detached" });
   await other.waitFor({ state: "detached" });
+  for (const page of [p,q]) assert.equal(await page.evaluate(() => { furnish(); const found = !!document.querySelector('[data-act="toy:104"]'); document.querySelector(".foldChest")?.click(); return found; }),false);
   await p.click('[data-prop="106"]');
   await p.click("#openLens");
   await p.click("#snap");

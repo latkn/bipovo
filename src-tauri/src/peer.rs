@@ -1,4 +1,4 @@
-//! One authoritative office on the owner's machine. No HTTP listener or public DNS entry.
+//! Concurrent local village servers and one foreground profile. No HTTP listener or public DNS entry.
 use efir_server::{serve, Hub, Shared};
 use iroh::{
     endpoint::{presets, RecvStream, SendStream},
@@ -13,13 +13,42 @@ const CONNECT: Duration = Duration::from_secs(22);
 type Tx = mpsc::Sender<Value>;
 type Rx = mpsc::Receiver<Value>;
 type Result<T> = std::result::Result<T, String>;
+mod hosts;
 struct Active {
+    server: String,
     session: String,
     tx: Tx,
     cancel: tokio::sync::oneshot::Sender<()>,
 }
 #[derive(Default)]
-pub struct Network(Mutex<Option<Active>>);
+pub struct Network(
+    Mutex<Option<Active>>,
+    Mutex<hosts::Hosts>,
+    tokio::sync::Mutex<()>,
+);
+
+pub fn restore_hosts(app: AppHandle) {
+    hosts::restore(app)
+}
+
+#[tauri::command]
+pub fn village_hosts(app: AppHandle) -> Vec<Value> {
+    hosts::list(&app)
+}
+
+#[tauri::command]
+pub async fn village_host(app: AppHandle, server: String, running: bool) -> Result<()> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let id = hosts::host_id(&server)?;
+    let net = app.state::<Network>();
+    let _guard = net.2.lock().await;
+    if running {
+        hosts::start(&app, &dir, id, None).await?;
+    } else {
+        hosts::stop(&app, &dir, &server).await?;
+    }
+    Ok(())
+}
 
 async fn read(rx: &mut RecvStream, max: usize) -> Option<Value> {
     let mut header = [0; 4];
@@ -50,8 +79,12 @@ async fn pump(
     let reading = async {
         while let Some(v) = read(&mut wire_rx, max).await {
             // Leave room for state changes when audio arrives in bursts.
-            if (v["op"] == "rtp" || v["type"] == "rtp" || v["op"] == "music" || v["type"] == "music")
-                && inbound.capacity() <= 4 {
+            if (v["op"] == "rtp"
+                || v["type"] == "rtp"
+                || v["op"] == "music"
+                || v["type"] == "music")
+                && inbound.capacity() <= 4
+            {
                 continue;
             }
             if inbound.try_send(v).is_err() {
@@ -137,7 +170,15 @@ fn host_key(id: &str) -> Result<SecretKey> {
     }
     Ok(key)
 }
-async fn run(dir: PathBuf, server: String, auth: Value, requests: Rx, reply: Tx) -> Result<()> {
+async fn run(
+    app: &AppHandle,
+    session: &str,
+    dir: PathBuf,
+    server: String,
+    auth: Value,
+    requests: Rx,
+    reply: Tx,
+) -> Result<()> {
     let builder = Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Default);
     if let Some(id) = server.strip_prefix("efir://") {
         let id = id
@@ -155,32 +196,45 @@ async fn run(dir: PathBuf, server: String, auth: Value, requests: Rx, reply: Tx)
     if existing.is_empty() != (auth["op"] == "create") {
         return Err("Проверьте профиль владельца".into());
     }
-    let builder = if existing.is_empty() {
-        builder
-    } else {
-        builder.secret_key(host_key(existing)?)
-    };
-    let ep = builder
-        .alpns(vec![ALPN.to_vec()])
-        .bind()
-        .await
-        .map_err(|_| "Не удалось запустить домашний офис")?;
-    let id = ep.id().to_string();
-    if existing.is_empty() {
-        crate::integration::credential(
-            format!("host:{id}"),
-            Some(json!(ep.secret_key().to_bytes()).to_string()),
-        )
-        .map_err(|_| "Нет доступа к системному хранилищу. Ключ офиса не сохранён.")?;
+    let net = app.state::<Network>();
+    let guard = net.2.lock().await;
+    if !net
+        .0
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|a| a.session == session)
+    {
+        return Ok(());
     }
-    let db = rusqlite::Connection::open(dir.join(format!("office-{id}.sqlite")))
-        .map_err(|_| "Не удалось открыть базу офиса")?;
-    let hub = Hub::local(db)?;
+    let title = if existing.is_empty() {
+        if auth["name"].as_str().unwrap_or("").trim().is_empty()
+            || auth["title"].as_str().unwrap_or("").trim().is_empty()
+        {
+            return Err("Заполни имя и название".into());
+        }
+        Some(auth["title"].as_str().unwrap().trim().into())
+    } else {
+        hosts::host_id(&server)?;
+        None
+    };
+    let (ep, hub) = hosts::start(app, &dir, existing, title).await?;
+    let server = format!("efir-host://{}", ep.id());
+    {
+        let mut active = net.0.lock().unwrap();
+        let Some(a) = active.as_mut().filter(|a| a.session == session) else {
+            return Ok(());
+        };
+        a.server = server.clone();
+    }
+    drop(guard);
+    hosts::changed(app);
     reply
-        .send(json!({"type":"host","server":format!("efir-host://{id}")}))
+        .send(json!({"type":"host","server":server}))
         .await
         .map_err(|_| "Окно закрыто")?;
-    let network = listen(ep.clone(), hub.clone());
+    // Dropping the foreground future must not interrupt serve's presence cleanup.
+    let owner = tokio::spawn(serve(hub, auth, requests, reply.clone(), true));
     let health = async {
         let mut previous = None;
         loop {
@@ -198,7 +252,7 @@ async fn run(dir: PathBuf, server: String, auth: Value, requests: Rx, reply: Tx)
             tokio::time::sleep(Duration::from_secs(3)).await;
         }
     };
-    tokio::select! {_=network=>(),_=health=>(),_=serve(hub,auth,requests,reply.clone(),true)=>()}
+    tokio::select! {_=health=>(),_=owner=>()}
     Ok(())
 }
 #[tauri::command]
@@ -214,6 +268,7 @@ pub async fn office_connect(
     let (reply, mut responses) = mpsc::channel(64);
     let (cancel, stop) = tokio::sync::oneshot::channel();
     let active = Active {
+        server: server.clone(),
         session: session.clone(),
         tx,
         cancel,
@@ -222,7 +277,7 @@ pub async fn office_connect(
         let _ = old.cancel.send(());
     }
     tauri::async_runtime::spawn(async move {
-        let run = run(dir, server, auth, requests, reply);
+        let run = run(&app, &session, dir, server, auth, requests, reply);
         let forward = async {
             while let Some(v) = responses.recv().await {
                 if events.send(v).is_err() {
@@ -244,6 +299,8 @@ pub async fn office_connect(
         if active.as_ref().is_some_and(|x| x.session == session) {
             *active = None
         }
+        drop(active);
+        hosts::changed(&app);
     });
     Ok(())
 }
@@ -378,11 +435,17 @@ mod tests {
             write(&mut tx, &request).await.unwrap();
             let frame = read(&mut rx, 65536).await.unwrap();
             assert_eq!(frame["type"], "roster");
-            let names: Vec<_> = frame["rooms"].as_array().unwrap().iter()
-                .flat_map(|group| group.as_array().unwrap()).collect();
+            let names: Vec<_> = frame["rooms"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|group| group.as_array().unwrap())
+                .collect();
             assert_eq!(names.len(), 1);
             assert_eq!(names[0], "Owner");
-        }).await.unwrap();
+        })
+        .await
+        .unwrap();
         assert_eq!(
             rx.recv().await.unwrap()["peers"].as_array().unwrap().len(),
             2
@@ -394,7 +457,9 @@ mod tests {
         timeout(Duration::from_secs(5), async {
             loop {
                 let v = out.recv().await.unwrap();
-                if v["type"]=="catVisit" { continue; }
+                if v["type"] == "catVisit" {
+                    continue;
+                }
                 if v["peers"]
                     .as_array()
                     .unwrap()
@@ -454,48 +519,107 @@ mod tests {
 }
 
 fn profile_token(server: &str, office: &str, member: &str) -> Result<String> {
-    if ![office,member].iter().all(|s| s.len()==32 && s.bytes().all(|b|b.is_ascii_hexdigit())) {
+    if ![office, member]
+        .iter()
+        .all(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
         return Err("Неверный профиль".into());
     }
-    crate::integration::credential(format!("{server}|{office}|{member}"),None)
-        .map_err(|_|"Профиль недоступен".into())
+    crate::integration::credential(format!("{server}|{office}|{member}"), None)
+        .map_err(|_| "Профиль недоступен".into())
 }
 
 #[tauri::command]
-pub async fn village_roster(server:String, office:String, member:String)->Result<Value>{
-    let id=server.strip_prefix("efir://").and_then(|s|s.parse::<EndpointId>().ok())
+pub async fn village_roster(
+    app: AppHandle,
+    server: String,
+    office: String,
+    member: String,
+) -> Result<Value> {
+    if server.starts_with(hosts::PREFIX) {
+        let host = hosts::host_id(&server)?;
+        let token = profile_token(&server, &office, &member)?;
+        let (_, hub) = hosts::running(&app, host).ok_or("Сервер остановлен")?;
+        let (tx, mut rx) = mpsc::channel(1);
+        let (_, requests) = mpsc::channel(1);
+        serve(
+            hub,
+            json!({"op":"roster","office":office,"token":token}),
+            requests,
+            tx,
+            false,
+        )
+        .await;
+        return rx
+            .recv()
+            .await
+            .filter(|v| v["type"] == "roster")
+            .ok_or("Нет доступа".into());
+    }
+    let id = server
+        .strip_prefix("efir://")
+        .and_then(|s| s.parse::<EndpointId>().ok())
         .ok_or("Неверный адрес")?;
-    let token=profile_token(&server,&office,&member)?;
-    let probe=async {
-        let ep=Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Default).bind().await.ok()?;
-        let conn=ep.connect(target(id),ALPN).await.ok()?;
-        let (mut tx,mut rx)=conn.open_bi().await.ok()?;
-        write(&mut tx,&json!({"op":"roster","office":office,"token":token})).await?;
-        let data=read(&mut rx,65536).await?;
-        (data["type"]=="roster").then_some(data)
+    let token = profile_token(&server, &office, &member)?;
+    let probe = async {
+        let ep = Endpoint::builder(presets::Minimal)
+            .relay_mode(RelayMode::Default)
+            .bind()
+            .await
+            .ok()?;
+        let conn = ep.connect(target(id), ALPN).await.ok()?;
+        let (mut tx, mut rx) = conn.open_bi().await.ok()?;
+        write(
+            &mut tx,
+            &json!({"op":"roster","office":office,"token":token}),
+        )
+        .await?;
+        let data = read(&mut rx, 65536).await?;
+        (data["type"] == "roster").then_some(data)
     };
-    timeout(Duration::from_secs(10),probe).await.ok().flatten().ok_or("Нет связи".into())
+    timeout(Duration::from_secs(10), probe)
+        .await
+        .ok()
+        .flatten()
+        .ok_or("Нет связи".into())
 }
 
 #[tauri::command]
-pub async fn village_edit(app:AppHandle, server:String, office:String, member:String, action:String, title:String)->Result<()> {
-    let host=server.strip_prefix("efir-host://").ok_or("Только локальная деревня")?;
-    if host.len()!=64 || !host.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Неверный адрес".into())}
-    let name=match action.as_str(){
-        "rename"=>Some(title),
-        "delete"=>None,
-        _=>return Err("Неизвестная операция".into())
+pub async fn village_edit(
+    app: AppHandle,
+    server: String,
+    office: String,
+    member: String,
+    action: String,
+    title: String,
+) -> Result<()> {
+    let host = server
+        .strip_prefix("efir-host://")
+        .ok_or("Только локальная деревня")?;
+    if host.len() != 64 || !host.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Неверный адрес".into());
+    }
+    let name = match action.as_str() {
+        "rename" => Some(title),
+        "delete" => None,
+        _ => return Err("Неизвестная операция".into()),
     };
-    let token=profile_token(&server,&office,&member)?;
-    let dir=app.path().app_data_dir().map_err(|e|e.to_string())?;
-    let network=app.state::<Network>();
-    let active=network.0.lock().unwrap();
-    if active.is_some(){return Err("Сначала выйди из деревни".into())}
-    let mut db=rusqlite::Connection::open_with_flags(dir.join(format!("office-{host}.sqlite")),rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
-        .map_err(|_|"Деревня недоступна")?;
-    efir_server::edit_local(&mut db,&office,&token,name)?;
-    if action=="delete"{
-        let _=crate::integration::credential(format!("host:{host}"),Some(String::new()));
+    let token = profile_token(&server, &office, &member)?;
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let network = app.state::<Network>();
+    let _guard = network.2.lock().await;
+    if hosts::running(&app, host).is_some() {
+        return Err("Сначала останови сервер этой деревни".into());
+    }
+    let mut db = rusqlite::Connection::open_with_flags(
+        dir.join(format!("office-{host}.sqlite")),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+    )
+    .map_err(|_| "Деревня недоступна")?;
+    efir_server::edit_local(&mut db, &office, &token, name.clone())?;
+    hosts::edited(&app, host, name);
+    if action == "delete" {
+        let _ = crate::integration::credential(format!("host:{host}"), Some(String::new()));
     }
     Ok(())
 }
