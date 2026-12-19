@@ -70,6 +70,13 @@ try {
   });
   await p.waitForTimeout(500);
 
+  await p.evaluate(() => window.addEventListener("bipovo-check", () => window.checkedUpdate = true));
+  await p.locator('[data-act="settings"]:visible').first().click();
+  const check = p.locator('#popup [data-act="checkUpdates"]');
+  assert((await check.innerText()).includes(JSON.parse(fs.readFileSync("package.json")).version));
+  await check.click();
+  assert(await p.evaluate(() => window.checkedUpdate));
+  await p.keyboard.press("Escape");
   await p.locator("#desks .myDevice").click();
   assert.equal(await p.locator("#popup[open]").count(),0);
   await p.locator('#desks .mood[data-act="person:0"]').click();

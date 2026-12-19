@@ -35,6 +35,7 @@ function buildStudio() {
       .replace(/  const listeners = team\.filter\(listening\);\s+const names = listeners\.map.*?;\n/,"")
       .replace(/        : names\s+\? ""[\s\S]*?\$\("ptt"\)\.disabled = silent\(me\) \|\| !!me\.away \|\| !names;/,'        : "";\n  $("ptt").disabled = silent(me) || !!me.away;')
       .replace(/: !names\s+\? "Передача недоступна"\s+: hall/,": hall")
+      .replace('"<h3>Личные</h3>" + caseEditor()', 'action("checkUpdates","downloadGrid","Проверить обновления","Сейчас установлено Бипово ' + JSON.parse(fs.readFileSync("package.json","utf8")).version + '") + "<h3>Личные</h3>" + caseEditor()')
       .replace(/tool\("mute", silent\(me\).*?\+\s+tool\("mini"(?=, "widget")/,'tool("quickAudio",silent(me)?"mute":"audio","Настройки звука")+tool("mini"')
       .replace('case "sound":','case "quickAudio": window.openQuickAudio();break;case "sound":')
       .replace("  box.innerHTML =",'  const waveNode=box.querySelector(".visitorWave");box.innerHTML =').replace("  positionSignal(box);","  if(waveNode)box.append(waveNode);positionSignal(box);")
@@ -241,7 +242,7 @@ function buildStudio() {
   const shelf=read("preview/shelves.js").split("  const map = window.bipMap;")[0]+"\n})();";
   fs.writeFileSync(out+"village.js",[map,read("preview/cabin.js"),read("preview/inventory.js"),shelf].join("\n;\n"));
 
-  fs.writeFileSync(out+"extras.js", [read("src/diagnostics.js").replaceAll("__VERSION__",JSON.parse(fs.readFileSync("package.json","utf8")).version),read("src/updates.js").replaceAll("__VERSION__",JSON.parse(read("package.json")).version),read("src/house-icons.js")].join("\n;\n"));
+  fs.writeFileSync(out+"extras.js", [read("src/diagnostics.js").replaceAll("__VERSION__",JSON.parse(fs.readFileSync("package.json","utf8")).version),read("src/house-icons.js")].join("\n;\n"));
   fs.writeFileSync(out+"sounds.js",read("src/village-sounds.js").replace("!settings.meow || ",""));
   fs.copyFileSync("src/studio-runtime.js", out + "runtime.js");
   const additions=["src/no-tooltips.js","preview/output.js","src/desktop-mixer.js","preview/controls.js","src/desktop-greeting.js","src/desktop-rest.js","src/desktop-visits.js"];

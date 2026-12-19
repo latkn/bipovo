@@ -440,6 +440,10 @@ function nativeAction(op, n) {
     return true;
   }
 
+  if (op === "checkUpdates") {
+    parent.dispatchEvent(new CustomEvent("bipovo-check"));
+    return true;
+  }
   if(op==="diagnostics"){window.openDiagnostics();return true}
   if(op==="network"){
     const label=model.online?"Связь установлена":"Внешнее соединение не подтверждено";
