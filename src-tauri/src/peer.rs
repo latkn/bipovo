@@ -351,6 +351,7 @@ mod tests {
             host.addr()
         };
         tokio::spawn(listen(host, h));
+        let probe_addr = addr.clone();
         let (guest, requests) = mpsc::channel(8);
         let (reply, mut rx) = mpsc::channel(16);
         let task = tokio::spawn(async move {
@@ -368,6 +369,20 @@ mod tests {
             .unwrap()
             .expect("guest connection");
         assert_eq!(first["type"], "welcome");
+        // A map lookup uses a fresh connection, without claiming the guest's seat.
+        timeout(CONNECT, async {
+            let probe = endpoint().bind().await.unwrap();
+            let conn = probe.connect(probe_addr, ALPN).await.unwrap();
+            let (mut tx, mut rx) = conn.open_bi().await.unwrap();
+            let request = json!({"op":"roster","office":first["office"],"token":first["token"]});
+            write(&mut tx, &request).await.unwrap();
+            let frame = read(&mut rx, 65536).await.unwrap();
+            assert_eq!(frame["type"], "roster");
+            let names: Vec<_> = frame["rooms"].as_array().unwrap().iter()
+                .flat_map(|group| group.as_array().unwrap()).collect();
+            assert_eq!(names.len(), 1);
+            assert_eq!(names[0], "Owner");
+        }).await.unwrap();
         assert_eq!(
             rx.recv().await.unwrap()["peers"].as_array().unwrap().len(),
             2

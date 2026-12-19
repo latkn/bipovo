@@ -187,7 +187,7 @@ try {
     close();
     run("sound");
   });
-  assert.equal(await host.locator("#villageTones input").count(), 8);
+  assert.deepEqual(await host.locator("#villageTones input").evaluateAll(inputs=>inputs.map(el=>el.dataset.cue).sort()),["arrive","room","back","wave","meow","prepare","breakStart","breakEnd","toys","level"].sort());
   assert.deepEqual(errors, []);
   console.log(
     "Music, automatic reception, voice gain, ducking, local mute and village controls OK",
