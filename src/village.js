@@ -343,7 +343,7 @@ const ink = "#171831",
   }
   
 export const starsSVG=svg(stars,"sky","450 280",'preserveAspectRatio="xMidYMid slice"'),landSVG=svg(land,"land","400 150");
-export const brand=heading("Бипово"),subtitle=heading("Деревня удалёнщиков");
+export const atlasTitle=heading("Мои деревни"),brand=heading("Бипово"),subtitle=heading("Деревня удалёнщиков");
 const art = {
     home: [
       "      y   ",

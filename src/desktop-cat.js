@@ -24,7 +24,7 @@
     current,
     local;
   function update() {
-    if (!model || !window.efirReady) return paint("gone");
+    if (!model || !window.efirReady || !$("town")?.hidden) return paint("gone");
     const now = Date.now();
     if (model.solo && (!local || now >= local.rise + 2160)) {
       const start = now + 10000 + Math.random() * 85000;
@@ -56,6 +56,7 @@
               : "nap",
     );
   }
+  document.addEventListener("visibilitychange",update);
   setInterval(update, 200);
   paint("gone");
   function paint(state) {
@@ -77,6 +78,11 @@
       if (suppress && e.detail) {
         e.stopImmediatePropagation();
         e.preventDefault();
+      } else if (!current || current.petted || Date.now() >= current.rise) {
+        e.stopImmediatePropagation();
+      } else if (model.solo) {
+        current.petted = true;
+        current.rise = Math.min(current.rise, Math.max(current.start + 2380, Date.now() + 440));
       }
       suppress = false;
     },

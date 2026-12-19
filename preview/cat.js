@@ -85,8 +85,8 @@
       const here = v.room === me.room && $("town").hidden && now >= v.start;
       if (here && action && v.start === action.start) {
         if (action.kind === "remove") save((v = visit(v.room)));
-        else if (now - v.last >= 4000) {
-          save((v = { ...v, last: now }));
+        else if (now < v.rise && now - v.last >= 4000) {
+          save((v = { ...v, last: now, rise: Math.min(v.rise, Math.max(v.start+2380, now+440)) }));
           window.playVillageCue?.("meow", true);
           bus?.postMessage({ id, room: v.room, start: v.start, at: now });
         }
@@ -119,6 +119,7 @@
   }
   function paint(state) {
     if (drag || cat.dataset.visit === state) return;
+    if(state==="rise")cat.classList.remove("purr");
     cat.dataset.visit = state;
     cat.inert = state === "gone";
     cat.style.animationDelay =

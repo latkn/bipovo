@@ -1,0 +1,34 @@
+body[data-rest=paused] :is(#timer,#mini .miniClock) {
+  display:flex!important;
+  align-items:center;
+  justify-content:center;
+  gap:5px!important;
+  color:#a0f4cc!important;
+  background:#27253d!important;
+  cursor:pointer;
+  animation:none!important;
+  white-space:nowrap;
+}
+body[data-rest=paused] :is(#timer,#mini .miniClock)>* {display:none!important}
+body[data-rest=paused] :is(#timer,#mini .miniClock)::before {
+  content:""!important;
+  position:static!important;
+  width:8px!important;
+  height:12px!important;
+  padding:0!important;
+  background:currentColor!important;
+  clip-path:polygon(0 0,25% 0,25% 16%,50% 16%,50% 33%,75% 33%,75% 42%,100% 42%,100% 58%,75% 58%,75% 67%,50% 67%,50% 84%,25% 84%,25% 100%,0 100%);
+}
+body[data-rest=paused] :is(#timer,#mini .miniClock)::after {
+  content:"Продолжить"!important;
+  position:static!important;
+  display:block!important;
+  background:none!important;
+  width:auto!important;
+  height:auto!important;
+  font:700 14px/1.2 system-ui;
+}
+body[data-rest=paused] #mini .miniClock {padding:0!important}
+body[data-rest=paused] #mini .miniClock::after {font-size:11px}
+body[data-rest=paused] #mini[data-size=tiny] .miniClock::after {display:none!important}
+body[data-rest=paused] :is(#timer,#mini .miniClock):hover {background:#354454!important;color:#fff4bb!important}

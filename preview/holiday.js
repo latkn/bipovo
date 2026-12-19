@@ -46,3 +46,47 @@
     }, 350);
   }
 })();
+
+;(() => {
+  const sample = new URLSearchParams(location.search).has("paused");
+  let previous = "normal";
+  try {
+    if (localStorage.getItem("efir.resumeMode") === "quiet") previous = "quiet";
+  } catch {}
+  const change = setMode;
+  setMode = (mode, persist = true) => {
+    if (mode === "paused" && restMode !== mode) {
+      previous = restMode;
+      if (persist && !sample) try {localStorage.setItem("efir.resumeMode",previous)} catch {}
+    }
+    change(mode, persist && !sample);
+  };
+  const timer = $("timer");
+  const label = "Продолжить таймер";
+  function update() {
+    if (restMode !== "paused") return;
+    for (const button of [timer, mini.querySelector(".miniClock")]) {
+      if (!button) continue;
+      button.removeAttribute("title");
+      if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label",label);
+    }
+  }
+  const observer = new MutationObserver(update);
+  observer.observe(timer,{attributes:true,attributeFilter:["aria-label"],childList:true});
+  observer.observe(mini,{childList:true,subtree:true});
+  document.addEventListener("click", event => {
+    if (restMode !== "paused" || !event.target.closest("#timer,#mini .miniClock")) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    setMode(previous, me.mode !== "meeting");
+    if (!due) {
+      const [m,s] = clock().split(":").map(Number);
+      startDue(m*60+s);
+    }
+  },true);
+  if (sample) {
+    setMode("paused",false);
+    startDue(754);
+  }
+  update();
+})();

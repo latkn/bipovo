@@ -1,0 +1,32 @@
+import {chromium} from "@playwright/test";
+import {pathToFileURL} from "node:url";
+import assert from "node:assert/strict";
+const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+try {
+const p=await browser.newPage({viewport:{width:1100,height:760}});
+p.setDefaultTimeout(2300);
+p.on("pageerror",e=>console.log(e.message));
+await p.goto(pathToFileURL("release/preview/Bipovo-online.html").href);
+await p.waitForTimeout(500);
+await p.screenshot({path:"release/preview/atlas.png"});
+assert.deepEqual(await p.locator(".neighbors").allTextContents(),["Лера · Саша · Аня","Мама · Папа","Никого онлайн"]);
+assert.deepEqual(await p.locator(".hamlet").evaluateAll(nodes=>nodes.map(el=>el.querySelectorAll(".warmPane").length)),[8,8,0]);
+const click=id=>p.click("#"+id);
+await click("edit2");
+await p.fill("#renameVillage","Проверка");
+await p.click("#editVillage .mainKey");
+await click("edit2");await click("removeVillage");await p.click("#editVillage .mainKey");
+await p.reload();
+assert.equal(await p.locator(".travel").count(),2);
+await click("travel1");
+assert.deepEqual(await p.evaluate(()=>team.slice(1).map(p=>p.name)),["Мама","Папа"]);
+await click("village");
+await click("menuMap");
+await click("travel0");
+await click("village");await click("menuMap");await click("logOut");
+await p.reload();
+await p.waitForSelector("#travel1");
+await p.setViewportSize({width:375,height:660});
+await p.screenshot({path:"release/preview/atlas-small.png"});
+assert.ok(await p.evaluate(()=>prologue.scrollWidth<=375));
+}finally{await browser.close()}

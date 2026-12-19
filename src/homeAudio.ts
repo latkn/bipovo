@@ -1,9 +1,37 @@
 import capture from "./capture.js?url&no-inline";
 const format = { codec: "opus", sampleRate: 48000, numberOfChannels: 1 };
+// Seconds on the AudioContext clock. One controller per remote speaker.
+export class VoicePlayout {
+  next = 0;
+  target = 0.08;
+  private lastDip = -Infinity;
+
+  schedule(now: number, duration: number) {
+    if (!this.next) this.next = now + this.target;
+    const ahead = this.next - now;
+    // Bound latency even after the renderer has been stalled for seconds.
+    if (ahead > 0.36) return;
+    if (ahead < 0.03) {
+      if (now - this.lastDip > 0.4)
+        this.target = Math.min(0.2, this.target + Math.max(0.02, 0.035 - ahead));
+      this.lastDip = now;
+    } else if (now - this.lastDip > 5) {
+      this.target = Math.max(0.08, this.target - duration * 0.005);
+    }
+    // A delayed batch usually contains the missing interval. Don't insert
+    // a whole new startup buffer on top of it. Ease back to target instead.
+    const start = ahead < 0.003 ? now + 0.012 : this.next;
+    const drift = start - now - this.target;
+    const rate = Math.abs(drift) < 0.012 ? 1 :
+      1 + Math.max(-0.015, Math.min(0.015, drift * 0.4));
+    this.next = start + duration / rate;
+    return { start, rate };
+  }
+}
 type Listener = {
   decoder: AudioDecoder;
   gain: GainNode;
-  next: number;
+  playout: VoicePlayout;
   seq: number;
   ssrc: number;
   expires: number;
@@ -13,6 +41,7 @@ export class HomeAudio {
   private outputLimiter = this.ctx.createDynamicsCompressor();
   private ready = this.ctx.audioWorklet.addModule(capture);
   private streams = new Map<string, Listener>();
+  private recent = new Map<string, { target: number; until: number }>();
   private disconnect?: () => void;
   constructor(
     private level: (id: string) => number,
@@ -123,9 +152,13 @@ export class HomeAudio {
       ssrc = header.getUint32(8);
     let s = this.streams.get(id);
     if (!s || s.ssrc !== ssrc) {
-      this.remove(id);
+      this.remove(id, true);
       const ctx = this.ctx,
         gain = ctx.createGain();
+      const playout = new VoicePlayout();
+      for (const [peer, hint] of this.recent)
+        if (hint.until <= ctx.currentTime) this.recent.delete(peer);
+      playout.target = this.recent.get(id)?.target ?? playout.target;
       gain.gain.value = this.level(id);
       gain.connect(this.outputLimiter);
       const decoder = new AudioDecoder({
@@ -137,10 +170,11 @@ export class HomeAudio {
             const live = this.streams.get(id);
             if (
               live?.decoder !== decoder ||
-              ctx.state !== "running" ||
-              live.next > ctx.currentTime + 0.25
+              ctx.state !== "running"
             )
               return;
+            const timing = playout.schedule(ctx.currentTime, frame.numberOfFrames / frame.sampleRate);
+            if (!timing) return;
             const buffer = ctx.createBuffer(
               1,
               frame.numberOfFrames,
@@ -157,17 +191,15 @@ export class HomeAudio {
             const player = ctx.createBufferSource();
             player.buffer = buffer;
             player.connect(gain);
-            if (live.next < ctx.currentTime + 0.005)
-              live.next = ctx.currentTime + 0.08;
-            player.start(live.next);
-            live.next += buffer.duration;
+            player.playbackRate.value = timing.rate;
+            player.start(timing.start);
           } finally {
             frame.close();
           }
         },
       });
       decoder.configure(format);
-      s = { decoder, gain, seq: seq - 1, ssrc, next: 0, expires: 0 };
+      s = { decoder, gain, seq: seq - 1, ssrc, playout, expires: 0 };
       this.streams.set(id, s);
       this.active(id, true);
     }
@@ -176,7 +208,7 @@ export class HomeAudio {
     s.seq = seq;
     clearTimeout(s.expires);
     s.expires = window.setTimeout(() => this.remove(id), 500);
-    if (s.decoder.decodeQueueSize < 8)
+    if (s.decoder.decodeQueueSize < 18)
       s.decoder.decode(
         new EncodedAudioChunk({
           type: "key",
@@ -185,18 +217,22 @@ export class HomeAudio {
         }),
       );
   }
-  private remove(id: string) {
+  private remove(id: string, replacing = false) {
     const s = this.streams.get(id);
     if (!s) return;
     clearTimeout(s.expires);
     if (s.decoder.state !== "closed") s.decoder.close();
     s.gain.disconnect();
     this.streams.delete(id);
-    this.active(id, false);
+    if (s.playout.target > 0.08)
+      this.recent.set(id, { target: s.playout.target, until: this.ctx.currentTime + 30 });
+    else this.recent.delete(id);
+    if (!replacing) this.active(id, false);
     this.meter(id, 0);
   }
   reset() {
     for (const id of this.streams.keys()) this.remove(id);
+    this.recent.clear();
   }
   close() {
     this.stop();

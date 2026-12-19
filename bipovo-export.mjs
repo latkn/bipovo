@@ -59,7 +59,7 @@ const page = simplifySettings(villagePage(workshop(html)))
       read("pocket.css") +
       read("greeting.css") +
       read("output.css") +
-      read("holiday.css") +
+      read("holiday.css") + read("resume.css") + read("atlas.css") +
       "</style>",
   )
   .replace(
@@ -129,7 +129,7 @@ const page = simplifySettings(villagePage(workshop(html)))
       ";" +
       read("inventory.js") +
       ";" +
-      read("start.js").replace(
+      read("start.js").replace("  function remember() {", () => read("atlas.js") + "\n  function remember() {").replace(
         'location.hash === "#map" ||',
         'location.hash === "#music" || location.hash === "#map" ||',
       ) +
@@ -152,7 +152,7 @@ const page = simplifySettings(villagePage(workshop(html)))
       ";" +
       read("holiday.js") +
       ";" +
-      read("greeting.js") +
+      read("greeting.js") + ";" + read("visits.js") +
       ";if(location.hash==='#music'){ $('prologue').hidden=true; $('town').inert=false; bipMap.home();bipMap.select(new URLSearchParams(location.search).has('rest')||new URLSearchParams(location.search).has('play')||new URLSearchParams(location.search).has('games')?0:1);bipMap.enter(false);if(new URLSearchParams(location.search).has('widget')){const opt=new URLSearchParams(location.search);sizeMode=['tiny','small'].includes(opt.get('widget'))?opt.get('widget'):'normal';mini.hidden=false;renderMini();if(opt.has('pause')){restMode='normal';syncMode();startDue(10);}}}" +
       "</script><template>" +
       fs
@@ -202,7 +202,8 @@ const page = simplifySettings(villagePage(workshop(html)))
   .replaceAll("обычную комнату", "обычную избу")
   .replaceAll("всей комнаты", "всей избы");
 const routed = tableFeatures(page
-  .replace("</style>", () => read("props.css") + read("daily.css") + read("tricks.css") + read("party.css") + read("parcels.css") + read("status-hover.css") + read("football.css") + "</style>")
+  .replace("Выбери другой режим, чтобы продолжить.", "Нажми на таймер, чтобы продолжить.")
+  .replace("</style>", () => read("props.css") + read("daily.css") + read("tricks.css") + read("party.css") + read("parcels.css") + read("status-hover.css") + read("football.css") + read("visits.css") + "</style>")
   .replace(
     "Object.assign(window,{workshopReady:true,",
     () =>
@@ -214,14 +215,25 @@ const routed = tableFeatures(page
       "\n" +
       read("arcade.js") +
       "\n" +
-      read("toy-sounds.js") + "\n" + read("tricks.js") + "\n" + read("party-engine.js") + "\n" + read("party-art.js") + "\n" + read("party.js") + "\n" + read("parcels.js") + "\n" + read("football.js") +
+      read("toy-sounds.js") + "\n" + read("tricks.js") + "\n" + read("party-engine.js") + "\n" + read("party-art.js") + "\n" + read("party.js") + "\n" + read("mushroom.js") + "\n" + read("parcels.js") + "\n" + read("football.js") +
       "\nObject.assign(window,{workshopReady:true,",
   )
 )
+  .replace('inventoryKey=new URLSearchParams(location.search).has("post")?', 'inventoryKey=new URLSearchParams(location.search).has("visits")?"bipovo.visit.lab":new URLSearchParams(location.search).has("post")?')
+  .replace('if(id===101) m.pos=freeSpot(ensure(layout(to)),to);',`
+    if(id===101){
+      const shoe=el.querySelector("svg").getBoundingClientRect();
+      m.origin={x:shoe.left+shoe.width/2-table.left,bottom:shoe.bottom-table.top,width:shoe.width,large:el.classList.contains("giantToy")};
+      m.pos=freeSpot(ensure(layout(to)),to);
+      if(!silent(me)){fx??=window.villageAudio();if(fx.state==="suspended")void fx.resume()}
+    }`)
+  .replace('  if (!tx) toySound(k===3', '  if(k===3)return walkMushroom(m,incoming,area,track);\n  if (!tx) toySound(k===3')
+  .replace('  if (postLab)\n    setTimeout', '  if (postLab || (id===101&&new URLSearchParams(location.search).has("visits")))\n    setTimeout')
+  .replace('filter(id=>id!==102&&!taken.has(id)', 'filter(id=>id!==102&&(id!==101||!furniture.some(o=>o?.day===dayKey()&&o.objects?.some(t=>t.id===101)))&&!taken.has(id)')
   .replace("bipMap.enter(false);", "bipMap.enter(false);window.demoProps();")
   .replace(
     "window.demoProps();",
-    "window.demoProps();window.presentGold();window.playTable();window.trickTable();if(new URLSearchParams(location.search).has('presence')){bipMap.select(0);bipMap.enter(false);Object.assign(team[1],{away:true,onBreak:false,receiveAway:false});Object.assign(team[2],{away:true,onBreak:true,mode:'open'});Object.assign(team[3],{away:true,onBreak:false,mode:'open',receiveAway:true});draw();}if(new URLSearchParams(location.search).has('daily')||new URLSearchParams(location.search).has('post'))setTimeout(()=>window.furnish(),400);",
+    "window.demoProps();window.prepareVisit?.();window.presentGold();window.playTable();window.trickTable();if(new URLSearchParams(location.search).has('presence')){bipMap.select(0);bipMap.enter(false);Object.assign(team[1],{away:true,onBreak:false,receiveAway:false});Object.assign(team[2],{away:true,onBreak:true,mode:'open'});Object.assign(team[3],{away:true,onBreak:false,mode:'open',receiveAway:true});draw();}if(new URLSearchParams(location.search).has('daily')||new URLSearchParams(location.search).has('post'))setTimeout(()=>window.furnish(),400);",
   )
   .replace('"В эфир · «" + esc(rooms[me.room]) + "»"', '"В эфир"')
   .replace('"Говорю · " + esc(rooms[me.room])', '"Говорю"')
@@ -242,3 +254,8 @@ for (const name of ["Bipovo"]) {
   fs.writeFileSync(out + name + "-15.html", crowd);
   fs.writeFileSync(out + name + ".svg", icon);
 }
+fs.writeFileSync(out + "Bipovo-pause.html", '<!doctype html><meta charset="utf-8"><script>location.replace("Bipovo.html?widget=normal&paused#music")</script>');
+
+fs.writeFileSync(out + "Bipovo-villages.html", routed);
+
+fs.writeFileSync(out+"Bipovo-online.html",routed.replaceAll("Bipovo-villages.html","Bipovo-online.html").replaceAll("bipovo.preview.","bipovo.onlineSample.").replaceAll("bipovo.lastDoor.v1","bipovo.onlineDoor.v1"));

@@ -27,6 +27,14 @@ jobs:
       - run: npm run build
       - run: cargo test --locked --release --manifest-path src-tauri/Cargo.toml
       - run: npm run tauri build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundle }}
+      - name: Archive portable Windows client
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $release = 'src-tauri/target/x86_64-pc-windows-msvc/release'
+          Copy-Item -LiteralPath "$release/efir.exe" -Destination "$release/Bipovo.exe"
+          Compress-Archive -LiteralPath "$release/Bipovo.exe" -DestinationPath "$release/bundle/Bipovo-$version-Windows-x64.zip"
       - name: Archive Mac updater bundle
         if: runner.os == 'macOS'
         working-directory: src-tauri/target/${{ matrix.target }}/release/bundle/macos
@@ -37,6 +45,7 @@ jobs:
           name: Bipovo-${{ matrix.target }}
           path: |
             src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
+            src-tauri/target/${{ matrix.target }}/release/bundle/*.zip
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
             src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz
           if-no-files-found: error

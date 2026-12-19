@@ -312,6 +312,7 @@ struct CatVisit {
     room: String,
     start: u64,
     rise: u64,
+    petted: bool,
 }
 impl CatVisit {
     fn next(peers: &Map<String, Peer>, previous: Option<&str>, t: u64) -> Self {
@@ -326,6 +327,7 @@ impl CatVisit {
         Self {
             room: rooms[seed as usize % rooms.len()].to_owned(),
             start,
+            petted: false,
             rise: start + 43 + ((seed >> 64) as u64 % 260),
         }
     }
@@ -534,12 +536,18 @@ impl Hub {
                     return Ok(());
                 }
                 let timestamp = now();
-                if p.last_meow + 4 > timestamp || !p.receptive() {
+                if cat.petted || t >= cat.rise || p.last_meow + 4 > timestamp || !p.receptive() {
                     return Ok(());
                 }
                 p.last_meow = timestamp;
+                // Everyone sees the same cat wake up, including muted visitors.
+                cat.petted = true;
+                cat.rise = cat.rise.min((cat.start + 3).max(t + 1));
+                let frame = json!({"type":"catVisit","visit":cat.frame()});
                 let here = p.room.clone();
-                for listener in peers.values().filter(|other| other.hears_meow(uid, &here)) {
+                for listener in peers.values() {
+                    listener.send(frame.clone());
+                    if !listener.hears_meow(uid, &here) { continue; }
                     listener.send(json!({"type":"meow","room":here}));
                 }
                 return Ok(());
@@ -815,6 +823,40 @@ impl Hub {
         Ok(Arc::new(Mutex::new(hub)))
     }
 }
+// Read-only presence for existing members. Never registers a listener or sends a join event.
+fn village_roster(hub: &Hub, auth: &Value) -> Option<Value> {
+    let oid = field(auth, "office");
+    let o = hub.offices.get(&oid)?;
+    let member = o.members.get(&hash(&field(auth, "token")))?;
+    let mut rooms = vec![Vec::<&str>::new(); o.rooms.len()];
+    for p in hub.live.get(&oid).into_iter().flat_map(|live| live.values()) {
+        if p.id != member.id {
+            if let Some(i) = o.rooms.keys().position(|k| k == &p.room) {
+                rooms[i].push(&p.name);
+            }
+        }
+    }
+    Some(json!({"type":"roster","rooms":rooms,"title":o.name}))
+}
+
+pub fn edit_local(db: &mut rusqlite::Connection, oid: &str, token: &str, title: Option<String>) -> Res<()> {
+    let tx=db.transaction().map_err(|_|"Деревня занята")?;
+    let raw:String=tx.query_row("SELECT data FROM office WHERE id=?1",[oid],|row|row.get(0))
+        .map_err(|_|"Деревня не найдена")?;
+    let mut office:Value=serde_json::from_str(&raw).map_err(|_|"Ошибка чтения деревни")?;
+    if office["members"][hash(token)]["role"]!="owner" {return Err("Нужен профиль владельца")}
+    if let Some(name)=title {
+        let name=name.trim();
+        if name.is_empty() || name.chars().count()>30 {return Err("Проверь название")}
+        office["name"]=json!(name);
+        if office["studio"].is_object(){office["studio"]["title"]=json!(name);}
+        tx.execute("UPDATE office SET data=?1 WHERE id=?2",[office.to_string(),oid.to_string()])
+    }else{
+        tx.execute("DELETE FROM office WHERE id=?1",[oid])
+    }.map_err(|_|"Не удалось сохранить изменения")?;
+    tx.commit().map_err(|_|"Не удалось сохранить изменения")
+}
+
 pub async fn serve(
     h: Shared,
     auth: Value,
@@ -822,6 +864,11 @@ pub async fn serve(
     tx: mpsc::Sender<Value>,
     owner: bool,
 ) {
+    if auth["op"] == "roster" {
+        let result = village_roster(&*h.lock().await, &auth).unwrap_or_else(||json!({"type":"denied"}));
+        let _ = tx.try_send(result);
+        return;
+    }
     if !owner && !matches!(auth["op"].as_str(), Some("login" | "join")) {
         let _ = tx.try_send(json!({"type":"denied","msg":"Вход только по приглашению"}));
         return;
@@ -880,6 +927,81 @@ pub async fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn village_fixture() -> Office {
+        let mut members = Map::new();
+        for role in ["member", "owner"] {
+            members.insert(hash(role), Member {
+                id: role.into(), name: role.into(), role: role.into(), home: "a".into(),
+            });
+        }
+        Office {
+            name: "Oak".into(),
+            rooms: Map::from([("a".into(), "First".into()), ("b".into(), "Second".into())]),
+            room_icons: Map::new(), studio: None, members, invites: Map::new(), open: true,
+        }
+    }
+
+    #[tokio::test]
+    async fn village_roster_requires_membership_without_joining() {
+        let mut hub = Hub::default();
+        hub.offices.insert("v".into(), village_fixture());
+        let mut owner = peer();
+        owner.id = "owner".into();
+        owner.name = "Pat".into();
+        owner.room = "b".into();
+        let (notify, events) = mpsc::channel(8);
+        owner.tx = notify;
+        hub.live.insert("v".into(), Map::from([(owner.id.clone(), owner)]));
+        let shared = Arc::new(Mutex::new(hub));
+        for (office, token, expected) in [
+            ("v", "invalid", json!({"type":"denied"})),
+            ("missing", "member", json!({"type":"denied"})),
+            ("v", "member", json!({"type":"roster","rooms":[[],["Pat"]],"title":"Oak"})),
+            ("v", "owner", json!({"type":"roster","rooms":[[],[]],"title":"Oak"})),
+        ] {
+            let (tx, mut replies) = mpsc::channel(8);
+            let (_, rx) = mpsc::channel(1);
+            serve(shared.clone(), json!({"op":"roster","office":office,"token":token}), rx, tx, false).await;
+            assert_eq!(replies.recv().await, Some(expected));
+            assert!(replies.recv().await.is_none());
+            assert!(events.is_empty());
+            let h = shared.lock().await;
+            assert_eq!(h.live["v"].len(), 1);
+            assert!(h.live["v"].contains_key("owner"));
+            assert_eq!(h.offices["v"].members.len(), 2);
+        }
+    }
+
+    #[tokio::test]
+    async fn edit_local_is_owner_only_and_persists_changes() {
+        let shared = Hub::local(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+        let mut h = shared.lock().await;
+        h.save("v", village_fixture()).await.unwrap();
+        h.save("other", village_fixture()).await.unwrap();
+        let db = h.local.as_mut().unwrap();
+        let read = |db: &rusqlite::Connection, oid: &str| {
+            let raw: String = db.query_row("SELECT data FROM office WHERE id=?1", [oid], |r| r.get(0)).unwrap();
+            serde_json::from_str::<Value>(&raw).unwrap()
+        };
+        let original = read(db, "v");
+        for token in ["member", "unknown"] {
+            assert!(edit_local(db, "v", token, Some("Forbidden".into())).is_err());
+            assert!(edit_local(db, "v", token, None).is_err());
+        }
+        for title in ["  ".into(), "x".repeat(31)] {
+            assert!(edit_local(db, "v", "owner", Some(title)).is_err());
+        }
+        assert_eq!(read(db, "v"), original);
+        edit_local(db, "v", "owner", Some("  Maple  ".into())).unwrap();
+        let mut renamed = original.clone();
+        renamed["name"] = json!("Maple");
+        assert_eq!(read(db, "v"), renamed);
+        edit_local(db, "v", "owner", None).unwrap();
+        assert_eq!(db.query_row("SELECT COUNT(*) FROM office WHERE id='v'", [], |r| r.get::<_, u64>(0)).unwrap(), 0);
+        assert!(edit_local(db, "v", "owner", None).is_err());
+        assert_eq!(read(db, "other"), original);
+    }
+
     fn peer() -> Peer {
         Peer {
             id: id(),

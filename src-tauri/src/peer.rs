@@ -437,3 +437,50 @@ mod tests {
         scenario(true).await
     }
 }
+
+fn profile_token(server: &str, office: &str, member: &str) -> Result<String> {
+    if ![office,member].iter().all(|s| s.len()==32 && s.bytes().all(|b|b.is_ascii_hexdigit())) {
+        return Err("Неверный профиль".into());
+    }
+    crate::integration::credential(format!("{server}|{office}|{member}"),None)
+        .map_err(|_|"Профиль недоступен".into())
+}
+
+#[tauri::command]
+pub async fn village_roster(server:String, office:String, member:String)->Result<Value>{
+    let id=server.strip_prefix("efir://").and_then(|s|s.parse::<EndpointId>().ok())
+        .ok_or("Неверный адрес")?;
+    let token=profile_token(&server,&office,&member)?;
+    let probe=async {
+        let ep=Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Default).bind().await.ok()?;
+        let conn=ep.connect(target(id),ALPN).await.ok()?;
+        let (mut tx,mut rx)=conn.open_bi().await.ok()?;
+        write(&mut tx,&json!({"op":"roster","office":office,"token":token})).await?;
+        let data=read(&mut rx,65536).await?;
+        (data["type"]=="roster").then_some(data)
+    };
+    timeout(Duration::from_secs(10),probe).await.ok().flatten().ok_or("Нет связи".into())
+}
+
+#[tauri::command]
+pub async fn village_edit(app:AppHandle, server:String, office:String, member:String, action:String, title:String)->Result<()> {
+    let host=server.strip_prefix("efir-host://").ok_or("Только локальная деревня")?;
+    if host.len()!=64 || !host.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Неверный адрес".into())}
+    let name=match action.as_str(){
+        "rename"=>Some(title),
+        "delete"=>None,
+        _=>return Err("Неизвестная операция".into())
+    };
+    let token=profile_token(&server,&office,&member)?;
+    let dir=app.path().app_data_dir().map_err(|e|e.to_string())?;
+    let network=app.state::<Network>();
+    let active=network.0.lock().unwrap();
+    if active.is_some(){return Err("Сначала выйди из деревни".into())}
+    let mut db=rusqlite::Connection::open_with_flags(dir.join(format!("office-{host}.sqlite")),rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .map_err(|_|"Деревня недоступна")?;
+    efir_server::edit_local(&mut db,&office,&token,name)?;
+    if action=="delete"{
+        let _=crate::integration::credential(format!("host:{host}"),Some(String::new()));
+    }
+    Ok(())
+}

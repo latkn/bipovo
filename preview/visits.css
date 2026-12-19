@@ -1,0 +1,39 @@
+#cabin #desks .seat {
+  transform-origin: 50% 77%;
+}
+.visitSpark {
+  position: fixed;
+  z-index: 7801;
+  pointer-events: none;
+  width: 6px;
+  height: 6px;
+  background: #ffe4a9;
+  box-shadow: 3px 0 #f8c276;
+  opacity: 0;
+}
+.parcelDeparture .walker.bootWalk::before,
+.parcelDeparture .walker.bootWalk::after,
+.parcelVisit .walker.bootWalk::before,
+.parcelVisit .walker.bootWalk::after {
+  content: none;
+}
+.bootWalk .cap {
+  display: block;
+  position: relative;
+  transform-origin: 50% 100%;
+}
+.bootWalk .shoe {
+  position: absolute;
+  bottom: 0;
+  left: 30%;
+  width: 17%;
+  height: 13%;
+  background: #a35244;
+  box-shadow:
+    0 3px #312033,
+    inset 0 3px #ee9858;
+  border: 3px solid #312033;
+}
+.bootWalk .shoe + .shoe {
+  left: 52%;
+}

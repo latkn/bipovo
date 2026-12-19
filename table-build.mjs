@@ -84,8 +84,20 @@ import fs from 'node:fs';
 export function installTable(out){
  const read=p=>fs.readFileSync(p,'utf8').replaceAll('\r\n','\n');
  const scripts=['props','daily','gold','arcade','toy-sounds','tricks','party-engine','party-art','party','parcels','football'];
- const css=['props','daily','tricks','party','parcels','football','status-hover'].map(n=>read('preview/'+n+'.css')).join('\n');
+ const css=['props','daily','tricks','party','parcels','visits','football','status-hover'].map(n=>read('preview/'+n+'.css')).join('\n');
  let toys=scripts.map(n=>read('preview/'+n+'.js')).join('\n;\n')
+ .replace('function launchParcel(el, id) {',()=>read("preview/mushroom.js").split("window.prepareVisit =")[0]+'\nfunction launchParcel(el, id) {')
+ .replace('if(id===101) m.pos=freeSpot(ensure(layout(to)),to);', `
+    if(id===101){
+      const shoe=el.querySelector("svg").getBoundingClientRect();
+      m.origin={x:shoe.left+shoe.width/2-table.left,bottom:shoe.bottom-table.top,width:shoe.width,large:el.classList.contains("giantToy")};
+      m.pos=freeSpot(ensure(layout(to)),to);
+      if(!silent(me)){fx??=window.villageAudio();if(fx.state==="suspended")void fx.resume()}
+    }`)
+ .replace('  if (!tx) toySound(k===3', '  if(k===3)return walkMushroom(m,incoming,area,track);\n  if (!tx) toySound(k===3')
+ .replace('  if(m.id===101){\n    moveAcross', '  if(m.id===101&&receiving&&me.room===m.to) mushroomArrival=Date.now()+3300;\n  if(m.id===101){\n    moveAcross')
+ .replace('function deliverParcel(m)', 'let mushroomArrival=0;\nfunction deliverParcel(m)')
+ .replace('if(d.objects[+el.dataset.object].arrives>Date.now())','if(Math.max(mushroomArrival,d.objects[+el.dataset.object].arrives||0)>Date.now())')
  .replace(/const roomBus =[\s\S]*?const stamps =/, 'const roomBus={postMessage:sendTableEvent}; const scope=()=>"village"; const stamps =')
  .replace(/function allocations\(\) [\s\S]*?function dailyStock/, 'function allocations(){return ensure(layout(0)).transfers||{}}\nfunction dailyStock')
  .replace(/function giveToy\(id, to\)[\s\S]*?function arrangeChest/, 'function giveToy(id,to){(ensure(layout(0)).transfers??={})[id]=to}\nfunction arrangeChest')
@@ -109,6 +121,7 @@ export function installTable(out){
  .replaceAll('saveRooms();','if(!receiving)saveRooms();')
  .replace('const d = new Date();\n  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;', 'return Math.floor(Date.now()/86400000);');
  let panel=tableFeatures(read(out+'panel3.js'))
+ .replace('filter(id=>id!==102&&!taken.has(id)', 'filter(id=>id!==102&&(id!==101||!furniture.some(o=>o?.day===dayKey()&&o.objects?.some(t=>t.id===101)))&&!taken.has(id)')
  .replace('  mixMusic();\n}\nconst chestOpen', '  mixMusic();decorateProps();paintFootball();\n}\nconst chestOpen')
  .replace('if(d.day===new Date()', 'd.objects=d.objects.filter(o=>o.id!==2&&o.id!==102);if(d.day===new Date()')
  .replace('delete d.boardTable;', 'delete d.boardTable;delete d.transfers;delete d.craterX;')

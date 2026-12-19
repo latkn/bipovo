@@ -1,0 +1,44 @@
+import {preview} from "vite";
+import {chromium} from "@playwright/test";
+import assert from "node:assert/strict";
+const server=await preview({preview:{port:15263,host:"127.0.0.1",strictPort:true}});
+const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+try{
+  const p=await b.newPage({viewport:{width:904,height:680}});
+  const errors=[];
+  p.setDefaultTimeout(5000);
+  p.on("pageerror", e=>errors.push(e.message));
+  await p.addInitScript(()=>{
+    if(parent!==window)return;
+    const profiles=["efir-host://","efir://"].map((server,i)=>({server:server+"a".repeat(64),office:"b".repeat(32),id:"c".repeat(32),name:"Миша",title:["Рабочий бор","Семья"][i]}));
+    localStorage.setItem("profiles",JSON.stringify(profiles));
+    window.__TAURI_INTERNALS__={metadata:{currentWindow:{label:"main"}},transformCallback:()=>1,invoke:async(op)=>{
+      if(op==="village_roster")return {rooms:[["Мама"],[],["Папа"]],title:"Семья"};
+      return {e:{current:null,cfg:{mode:"studio",every:[60,900,60],enabled:[false,true,false],duration:[60,60,60],start:540,end:1080,idle:30,idle_reset:120},used:[0,0,0],day:{}}};
+    }};
+  });
+  await p.goto("http://127.0.0.1:15263");
+  await p.getByText("Мама · Папа").waitFor();
+  assert.equal(await p.locator(".warmPane").count(),8);
+  await p.screenshot({path:".tmp-090atlas.png"});
+  await p.locator(".vEdit").first().click();
+  await p.fill(".atlasEdit input","Работа");
+  await p.click(".atlasEdit .mainKey");
+  await p.locator(".travel b").filter({hasText:"Работа"}).waitFor();
+  await p.locator(".vEdit").first().click();
+  await p.click(".atlasEdit .danger");
+  await p.click(".atlasEdit .mainKey");
+  await p.waitForFunction(()=>document.querySelectorAll(".travel").length===1);
+  await p.getByText("Побыть одному").click();
+  const frame=p.frameLocator("iframe");
+  await frame.locator("#village").waitFor();
+  await p.evaluate(()=>window.dispatchEvent(new CustomEvent("efir-studio",{detail:{op:"desktop"}})));
+  await p.locator(".systemPrefs").waitFor();
+  await p.click(".systemPrefs .primary");
+  await p.locator(".systemPrefs").waitFor({state:"detached"});
+  await frame.locator("#village").click();
+  await frame.getByText("Мои деревни",{exact:true}).first().click();
+  await p.getByText("Мама · Папа").waitFor();
+  assert.deepEqual(errors,[]);
+  console.log("Desktop atlas and settings OK");
+}finally{await b.close();server.httpServer.close()}

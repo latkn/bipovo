@@ -1,0 +1,31 @@
+#prologue[data-stage=atlas] .gameStage {padding:56px 16px}
+.islands,.atlasActions,.island{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:14px}
+.islands{width:min(1080px,100%);margin:40px 0 52px;row-gap:36px}
+.island{width:min(335px,100%);position:relative;gap:0}
+.island .travel{width:100%;padding:0;background:none;color:#fff2c7;border:0;box-shadow:none}
+.island .travel small{color:#c6c7ed;font-size:14px}
+.travel div{transition:translate .2s;margin:8px 0}
+.travel:is(:hover,:focus-visible) div{translate:0 -7px}
+.island .travel b,.island .vEdit{display:inline-block;background:#503246;border:3px solid #211831;box-shadow:inset 0 3px #93535a,0 4px #251831;border-radius:4px;padding:10px 15px;font-size:17px;color:#ffe4aa;overflow-wrap:anywhere;max-width:76%}
+.island .travel:is(:hover,:focus-visible) b,.island .vEdit:hover{background:#834b46;color:white}
+.island .vEdit{position:absolute;right:0;bottom:0;padding:10px 7px;font-size:15px;letter-spacing:1px}
+#editVillage .atlasActions{margin:24px auto 10px}
+#editVillage #removeVillage{color:#843548}
+#prologue[data-stage=atlas] .extraStarts{flex-wrap:wrap;justify-content:center}
+#prologue .island .travel {display:block;text-align:center;min-height:0}
+#prologue .island .travel div{width:100%;display:block}
+#prologue .island .travel b{max-width:65%;box-sizing:border-box}
+#prologue .island .vEdit {width:44px;min-width:0;padding:10px 0}
+#prologue[data-stage=atlas] h1 {max-width:95%}
+#prologue[data-stage=atlas] h1 svg {min-width:0}
+@media(max-width:440px){#prologue .island .travel b{font-size:15px;padding-inline:8px}}
+#prologue .island .travel .land {display:block!important;width:100%!important;max-width:none!important;height:auto!important;max-height:none!important;position:static!important;transform:none!important;aspect-ratio:8/3}
+.island .neighbors{width:100%;margin-top:16px;color:#c5c6e2;font-weight:600;font-size:15px;overflow-wrap:anywhere}
+.neighbors i{display:inline-block;width:8px;height:8px;background:#79edbe;box-shadow:0 0 9px #79edbe88;margin-right:8px}
+.island .neighbors:has(i){color:#fff3ce}
+#prologue .island .vEdit{bottom:35px}
+.hamlet .warmPane{filter:drop-shadow(0 0 5px #ffad35) drop-shadow(0 0 8px #ffb84c)}
+.hamlet.tone1 g rect:not(.warmPane){filter:hue-rotate(70deg)}
+.hamlet.tone2 g rect:not(.warmPane){filter:hue-rotate(220deg)}
+
+#prologue .island .hamlet{overflow:hidden;mask-image:linear-gradient(to right,transparent,#000 5% 95%,transparent)}

@@ -4,6 +4,11 @@ const doors = [...town.querySelectorAll(".door")];
 let selected = 0;
 const extra = $("alone");
 extra.textContent = "Назад";
+const villages=document.createElement("button");
+villages.textContent="Мои деревни";
+villages.className="bareKey";
+villages.onclick=()=>window.dispatchEvent(new CustomEvent("efir-open-atlas"));
+extra.after(villages);
 function selectHouse(index) {
   selected = Math.max(0, Math.min(index, rooms.length - 1));
   const start = Math.floor(selected / 3) * 3;

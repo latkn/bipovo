@@ -199,6 +199,9 @@ function updatePanel(data) {
   if (!ids.includes(own.room)) return;
   const first = !window.efirReady,
     changed = keys.join() !== ids.join();
+  const finishVisit = !first && !widgetOnly && !changed
+    ? window.efirVisit?.(data, own, ids)
+    : null;
   keys = ids;
   rooms.splice(0, rooms.length, ...keys.map((k) => data.rooms[k]));
   symbols.splice(0, symbols.length, ...keys.map((k) => data.icons[k] || ""));
@@ -304,6 +307,7 @@ function updatePanel(data) {
     $("ptt").classList.remove("active");
     draw();
   }
+  finishVisit?.();
   previousSpoken = data.transmitting;
   if (data.invite && $("inviteLink")) $("inviteLink").value = data.invite;
   tickPanel(data.engine);
@@ -380,7 +384,11 @@ function tickPanel(e) {
           : overdue
             ? "Пора отдохнуть"
             : "До перерыва";
-  $("timer").setAttribute("aria-label", "Сегодня · " + digits);
+  const paused = restMode === "paused";
+  $("timer").setAttribute("aria-label", paused ? "Продолжить таймер" : "Сегодня · " + digits);
+  if (widgetOnly) $("mini").querySelector(".miniClock")?.setAttribute(
+    "aria-label", paused ? "Продолжить таймер" : "Открыть деревню"
+  );
   if (widgetOnly)
     $("mini").classList.toggle("breakReady",
       e.current === null &&
@@ -416,6 +424,9 @@ function nativeAction(op, n) {
     return true;
   }
   if (op === "policy") {
+    const current = model?.engine?.cfg?.mode;
+    if (n === "paused" && current !== "paused")
+      localStorage.setItem("efir.resumeMode", current === "quiet" ? "quiet" : "normal");
     restMode = n;
     document.body.dataset.rest = n;
     bridge("rhythm", { mode: n });
@@ -578,6 +589,12 @@ document.addEventListener("click", () => {
     sendProfile();
   }
 });
+if (!restOnly) window.addEventListener("click", event => {
+  if (restMode !== "paused" || !event.target.closest("#timer,#mini .miniClock")) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  bridge("resumeTimer", localStorage.getItem("efir.resumeMode") === "quiet" ? "quiet" : "normal");
+}, true);
 if (widgetOnly) {
   document.body.classList.add("nativeMini");
   $("mini").hidden = false;
@@ -593,6 +610,8 @@ if (widgetOnly) {
   document.body.style.visibility = "visible";
   window.efirRest = (e) => {
     if (!$("restTime")) {
+      if (e.cfg.mode !== "paused")
+        localStorage.setItem("efir.resumeMode", e.cfg.mode === "quiet" ? "quiet" : "normal");
       restScene("active", e.cfg.duration[e.current] || 60, e.cfg.tips !== false);
       window.decorateVillageRest?.();
     }
@@ -622,8 +641,10 @@ if (widgetOnly) {
       bridge("office");
       editStatus();
     } else if (op === "mute") window.efirNotify("mute");
-    else if (["press", "release", "office", "widget", "rest"].includes(op))
+    else if (["press", "release", "office", "widget", "rest", "resumeTimer"].includes(op))
       bridge(op, value);
   };
   loadPacks().finally(() => bridge("ready"));
 }
+
+window.addEventListener("efir-open-atlas",()=>bridge("leave"));

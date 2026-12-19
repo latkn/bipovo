@@ -582,7 +582,7 @@ fn main() {
             updates::check_update, updates::install_update,
             integration::credential,
             integration::shortcuts,
-            peer::office_connect,
+            peer::village_edit, peer::village_roster, peer::office_connect,
             peer::office_send
         ])
         .on_window_event(|w, event| {

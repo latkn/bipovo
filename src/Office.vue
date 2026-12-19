@@ -25,6 +25,7 @@ import {
   waveLevels,
   microphoneLevel,
 } from "./radio";
+import VillageAtlas from "./VillageAtlas.vue";
 import FirstScreen from "./FirstScreen.vue";
 import {home as homeArt,letter} from "./village.js";
 import Station from "./Station.vue";
@@ -186,7 +187,7 @@ function update() {
   });
 }
 function leave() {
-  if(embedded.value||solo.value)void call("widget-close");scene.value=null;advanced.value=false;look="";badge="";receiveAway.value=false;
+  if(embedded.value||solo.value)void call("widget-close");scene.value=null;look="";badge="";receiveAway.value=false;
   clearTimeout(expiration);
   choosing.value = true;
   online.value = false;
@@ -260,7 +261,7 @@ function start() {
   }
 }
 async function login(a: Account) {
-  status.value="Возвращаемся в городок…";
+  status.value="Возвращаемся в деревню…";
   try {
     base = isPeer(a.server) ? a.server : address(a.server);
     const secret = await invoke<string>("credential", { account: identity(a) });
@@ -269,6 +270,11 @@ async function login(a: Account) {
     void call("session", false);
     status.value="";error.value = "Профиль недоступен. Используй новое приглашение.";
   }
+}
+function renameVillage(a:Account,title:string){
+  const found=profiles.value.find(x=>identity(x)===identity(a));
+  if(found)found.title=title;
+  localStorage.setItem("profiles",JSON.stringify(profiles.value));
 }
 async function forget(a: Account) {
   try {
@@ -287,7 +293,7 @@ function receiveCat(v:{room:string,start:number,rise:number}|null){
   const t=Date.now();
   if(!v){catVisit=null;return}
   const start=t+v.start*1000;
-  if(catVisit?.room===v.room && Math.abs(start-catVisit.start)<1500)return;
+  if(catVisit?.room===v.room && Math.abs(start-catVisit.start)<1500){catVisit.rise=Math.min(catVisit.rise,t+v.rise*1000);return;}
   catVisit={room:v.room,start,rise:t+v.rise*1000};
 }
 function villageSound(kind:"arrive"|"room"|"back"|"meow") {
@@ -392,6 +398,7 @@ function connect(auth: object) {
           id: m.id,
           name: old?.name || name.value,
         };
+        if(old && a.title!==old.title)renameVillage(old,a.title);
         account.value = a;if(embedded.value)send("studioGet");
         if (isHost(base) && !old) send("invite");
         update();
@@ -709,7 +716,7 @@ onMounted(() => {
   }
 });
 import { press, release, volume, roomShortcut, sink } from "./radio";
-const studioFrame=ref<HTMLIFrameElement>(), scene=ref(), receiveAway=ref(false),advanced=ref(false);
+const studioFrame=ref<HTMLIFrameElement>(), scene=ref(), receiveAway=ref(false);
 let look="",badge="";
 function panel(){return studioFrame.value?.contentWindow as (Window & {efirUpdate?:(x:unknown)=>void;efirNotify?:(op:string,value:unknown)=>void})|null}
 function notifyPanel(op:string,value?:unknown){panel()?.efirNotify?.(op,value)}
@@ -761,6 +768,14 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
   const ids=Object.keys(rooms.value);
   if(op==="profile" && !!s.value?.meeting !== (v.mode==="meeting"))
     void act("meeting",v.mode==="meeting");
+  if(op==="resumeTimer"){
+    const e=s.value;
+    if(!e)return;
+    if(e.pause)await act("pause",{seconds:0});
+    if(e.meeting)await act("meeting",false);
+    if(e.cfg.mode==="paused")await rhythm({mode:v==="quiet"?"quiet":"normal"});
+    return;
+  }
   if(op==="catLeave"){if(!solo.value)send("catLeave");return;}
   if(op==="meow"){
     villageSound("meow");
@@ -814,7 +829,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
     case "invite":send("invite");break;
     case "desktop":page.value="settings";void call("widget-close");break;
     case "office":void call("office");break;
-    case "leave":auto.value="";localStorage.removeItem("rejoin");leave();break;
+    case "leave":if(hosting.value && peers.value.length>1 && !window.confirm("Выйти из деревни? Пока ты в другой деревне, сервер на этом компьютере будет недоступен для соседей."))return;auto.value="";localStorage.removeItem("rejoin");leave();break;
     case "rest":void act("start",1);break;
     case "rhythm":await rhythm(v);break;
     case "widget":void call("widget",localStorage.getItem("efir.widgetSize")||"normal");break;
@@ -829,38 +844,24 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
 </script>
 <template>
   <div class="office">
-    <FirstScreen v-if="status || !account || !me" :menu="page==='office' && !status && !account && choosing">
+    <FirstScreen :atlas="!!profiles.length && choosing && !account && !status" v-if="status || !account || !me" :menu="page==='office' && !status && !account && choosing">
     <p class="loadingTown" v-if="status || (account && !me)">
       {{ status || "Расставляем компьютеры…" }} <button class="textKey" @click="leave">{{ t("Отмена", "Cancel") }}</button>
     </p>
     <template v-else-if="!account">
       <template v-if="choosing">
 
-        <div class="savedOffice" v-for="a in profiles" :key="identity(a)">
-          <button :aria-label="a.title + ' · ' + a.name" @click="login(a)">
-            {{ a.title }} · {{ a.name
-            }}<small>{{
-              isHost(a.server)
-                ? t("Запустить на этом компьютере", "Start on this computer")
-                : isPeer(a.server)
-                  ? t("Подключиться к владельцу", "Connect to host")
-                  : a.server
-            }}</small>
-          </button>
-          <button v-if="!isHost(a.server)" @click="forget(a)">
-            {{ t("Забыть", "Forget") }}
-          </button>
-        </div>
+        <VillageAtlas v-if="profiles.length" :profiles="profiles" @enter="login" @forget="forget" @rename="renameVillage"/>
         <div class="startButtons">
           <button
-            class="mainKey" aria-label="Создать офис"
+            class="mainKey" aria-label="Создать деревню"
             @click="
               create = true;
               external = false;
               choosing = false;
             "
           >
-            <span v-html="homeArt"/>{{ t("Создать городок","Create town") }}</button>
+            <span v-html="homeArt"/>{{ t("Создать деревню","Create town") }}</button>
 <button class="aquaKey" @click="create = false;
               choosing = false;
             "
@@ -878,7 +879,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
         <h2>
           {{
             create
-              ? t("Создать городок", "Create town")
+              ? t("Создать деревню", "Create town")
               : t("Войти по приглашению", "Join by invite")
           }}
         </h2><i/></header><div class="questBody">
@@ -888,7 +889,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
         /></label>
         <template v-if="create">
           <label
-            >{{ t("Название городка", "Office name")
+            >{{ t("Название деревни", "Office name")
             }}<input required maxlength="64" v-model.trim="title"
           /></label>
           <label
@@ -915,7 +916,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
           <p v-else>
             {{
               t(
-                "Коллеги смогут зайти, пока компьютер включён и городок открыт. При закрытии окна Бипово останется в трее.",
+                "Коллеги смогут зайти, пока компьютер включён и деревня открыта. При закрытии окна Бипово останется в трее.",
                 "Keep your computer awake and the office running. Closing the window keeps the office in the tray. Push-to-talk is built in.",
               )
             }}
@@ -957,9 +958,8 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
         </button>
       </div></form>
     </template></FirstScreen>
-    <iframe v-else-if="me && (embedded || solo) && !advanced" ref="studioFrame" allow="display-capture; microphone; camera; autoplay" title="Бипово" src="/studio/index.html" style="background:#191739;position:fixed;inset:0;width:100vw;height:100vh;border:0;z-index:5000"></iframe>
+    <iframe v-else-if="me && (embedded || solo)" ref="studioFrame" allow="display-capture; microphone; camera; autoplay" title="Бипово" src="/studio/index.html" style="background:#191739;position:fixed;inset:0;width:100vw;height:100vh;border:0;z-index:5000"></iframe>
     <template v-else-if="me">
-      <button v-if="advanced" @click="advanced=false">Вернуться в студию</button>
       <div class="between">
         <h2>{{ account.title }}</h2>
         <button @click="leave">
@@ -1448,8 +1448,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
   gap: 12px;
   margin: 20px 0;
 }
-.choices button,
-.savedOffice button:first-child {
+.choices button {
   text-align: left;
   justify-content: flex-start;
   padding: 20px;
@@ -1458,18 +1457,6 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
 }
 .choices svg {
   color: var(--green);
-}
-.savedOffice {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 8px 0;
-}
-.savedOffice button:first-child {
-  flex: 1;
-  display: grid;
-  gap: 4px;
-  overflow-wrap: anywhere;
 }
 .office .room .option {
   margin: 12px 0;

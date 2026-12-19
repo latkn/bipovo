@@ -157,6 +157,9 @@ try {
       },
     );
     window.testTone = gain;
+    window.receiver = audio;
+    let n=0;
+    const held=[];
     window.cleanupAudio = () => {
       audio.close();
       tone.stop();
@@ -164,7 +167,16 @@ try {
     };
     await audio.start(
       out.stream,
-      (packet) => audio.receive("b", packet),
+      function send(packet) {
+        audio.receive("b", packet);
+        // Same generated tone, delayed in order on only the second path.
+        n++;
+        if(n>=12 && n<20) held.push(packet);
+        else {
+          for(const data of held.splice(0)) audio.receive("delayed",data);
+          audio.receive("delayed",packet);
+        }
+      },
       () => true,
       "__microphone",
     );
@@ -175,6 +187,7 @@ try {
       (i) => parseFloat(i.style.height) > 3,
     ),
   );
+  await p.waitForFunction(()=>window.receiver.streams.get("delayed")?.playout.target > .08 && window.delayed > .1);
   await p.evaluate(() => {
     window.testTone.gain.value = 0;
   });

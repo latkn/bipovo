@@ -154,7 +154,7 @@
     panel.innerHTML = backdrop + '<div class="gameStage">' + body + "</div>";
     panel.scrollTop = 0;
     bind("gameBack", goBack);
-    if (kind !== "menu")
+    if (kind !== "menu" && kind !== "atlas")
       panel
         .querySelector("input:not([readonly]),button:not(#gameBack)")
         ?.focus({ preventScroll: true });
@@ -214,7 +214,7 @@
     function play() {
       if (!enabled || document.hidden || !window.AudioContext) return;
       if (ctx) {
-        if (ctx.state === "suspended") ctx.resume();
+        if (ctx.state === "suspended") ctx.resume().catch(()=>{});
         return;
       }
       const ac = (ctx = new AudioContext()),
@@ -316,7 +316,7 @@
   }
   function start() {
     const last = saved();
-    front(
+    if(atlas.size) atlasMenu(); else front(
       "menu",
       "<h1>" +
         map.logo +
@@ -333,7 +333,7 @@
               "mainKey resumeKey",
             )
           : "") +
-        button("createTown", pixel("home") + "Создать городок") +
+        button("createTown", pixel("home") + "Создать деревню") +
         button("joinTown", pixel("mail") + "У меня приглашение", "aquaKey") +
         "</div>" +
         '<div class="extraStarts">' +
@@ -370,7 +370,7 @@
       : "";
     card(
       "profile",
-      guest ? "Твой персонаж" : "Новый городок",
+      guest ? "Твой персонаж" : "Новая деревня",
       intro +
         '<form id="resident"><div class="spritePick"><div id="heroPc"></div><div><b id="heroName"></b><div id="dyes">' +
         swatches
@@ -389,14 +389,14 @@
         '<label>Твоё имя<input id="nickname" autocomplete="off" maxlength="20" required placeholder="Как тебя зовут?"></label>' +
         (guest
           ? ""
-          : '<label>Название городка<input id="townName" autocomplete="off" required maxlength="30" placeholder="Например, Сосновый бор"></label>') +
+          : '<label>Название деревни<input id="townName" autocomplete="off" required maxlength="30" placeholder="Например, Сосновый бор"></label>') +
         '<p class="gameHint">' +
         (guest
           ? "Имя и цвет компьютера увидят соседи."
           : "Твой компьютер станет сервером. Чтобы коллеги могли зайти, оставь Бипово открытым.") +
         "</p>" +
         '<button class="mainKey" type="submit">' +
-        (guest ? "Зайти в городок" : "Основать городок") +
+        (guest ? "Зайти в деревню" : "Основать деревню") +
         " →</button></form>",
       returnTo,
     );
@@ -471,6 +471,7 @@
     v.expires = Date.now() + 86400000;
     write(prefix + v.code, v);
     write(recentKey, v);
+    storeDoor({...hostDoor(v),index:atlas.get(keyOf(v))?.index||0});
   }
   function post(v, done, fresh = false) {
     if (!find(v.code)) issue(v);
@@ -568,13 +569,14 @@
       room: rooms[me.room],
     };
     if (JSON.stringify(read(lastDoor)) !== JSON.stringify(next))
-      write(lastDoor, next);
+      {write(lastDoor, next); storeDoor(next);}
   }
   new MutationObserver(remember).observe($("rooms"), { childList: true });
   window.addEventListener("pagehide", remember);
   function activate(v, mode, name, color) {
     window.boardTown = v.id || v.code || mode;
     place = v;
+    if(mode!=="solo")storeDoor({...atlas.get(keyOf(v)),place:v,role:mode,name,color});
     role = mode;
     const residents =
       mode !== "guest"
@@ -591,7 +593,9 @@
                 text: "Добро пожаловать!",
               },
             ];
-    map.members.splice(0, map.members.length, ...residents);
+    const sampleTeam = sampleResidents(v)?.flatMap((names, room) =>
+      names.map((name, i) => ({...demo[(room*2+i)%demo.length], name, room, away:false, mode:"open"})));
+    map.members.splice(0, map.members.length, ...(sampleTeam ?? residents));
     Object.assign(me, original, {
       name,
       color,
@@ -616,13 +620,13 @@
       "beforeend",
       '<div id="townExtras">' +
         button("inviteMap", "Пригласить коллег", "bareKey") +
-        button("menuMap", "Главное меню", "bareKey") +
+        button("menuMap", "Мои деревни", "bareKey") +
         "</div>",
     );
   bind("menuMap", start);
   window.openBipPost = () => {
     if (role === "host") post(place, hide);
-    else if (role === "guest") notice("Приглашения выдаёт владелец городка");
+    else if (role === "guest") notice("Приглашения выдаёт владелец деревни");
     else start();
   };
   bind("inviteMap", window.openBipPost);
@@ -640,6 +644,7 @@
   )
     $("inviteMap").hidden = true;
   else if (
+    !location.pathname.endsWith("/Bipovo-online.html") &&
     location.hash !== "#start" &&
     last?.place?.title &&
     ["solo", "guest", "host"].includes(last.role) &&

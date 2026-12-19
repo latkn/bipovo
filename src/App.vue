@@ -1,25 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch } from "vue";
 import {
-  Sun,
-  Building2,
-  ChartNoAxesColumn,
-  Settings2,
-  Pause,
-  Play,
-  Coffee,
-  Leaf,
-  Trees,
-  Focus,
-  PanelsTopLeft,
-  ChevronRight,
   X,
-  Power,
   ArrowUpRight,
-  Timer,
-  CalendarClock,
-  PanelLeftClose,
-  PanelLeftOpen,
   VolumeX,
   Volume2,
 } from "lucide-vue-next";
@@ -30,10 +13,8 @@ import {
   cfg,
   page,
   names,
-  en,
   t,
   clock,
-  span,
   remaining,
   next,
   upcoming,
@@ -47,7 +28,6 @@ import {
 import UpdateNotice from './UpdateNotice.vue';
 import Landscape from "./Landscape.vue";
 import Settings from "./Settings.vue";
-import Stats from "./Stats.vue";
 import Office from "./Office.vue";
 import Station from "./Station.vue";
 const miniWindow = label==="widget" && location.search==="?widget";
@@ -110,23 +90,6 @@ if(label==="main"){
   document.addEventListener("visibilitychange",syncWidget);
   window.addEventListener("focus",syncWidget);
 }
-const compact = ref(innerWidth < 600);
-window.addEventListener("resize", () => (compact.value = innerWidth < 600));
-const dialog = ref<HTMLDialogElement>(),
-  choice = ref(""),
-  idx = ref(0);
-const nav = computed(() => [
-  { id: "day", icon: Sun, title: t("Мой день", "My day") },
-  { id: "office", icon: Building2, title: t("Офис", "Office") },
-  {
-    id: "stats",
-    icon: ChartNoAxesColumn,
-    title: t("Статистика", "Statistics"),
-  },
-  { id: "settings", icon: Settings2, title: t("Настройки", "Settings") },
-]);
-const title = computed(() => nav.value.find((x) => x.id === page.value)?.title);
-const icons = [Leaf, Coffee, Trees];
 const status = computed(() =>
   s.value!.current !== null
     ? t("Перерыв", "On break")
@@ -147,21 +110,6 @@ const counter = computed(() =>
         ? "—"
         : clock(remaining(next.value)),
 );
-function choose(type: string, i = 0) {
-  choice.value = type;
-  idx.value = i;
-  dialog.value?.showModal();
-}
-function run(op: string, value?: unknown) {
-  dialog.value?.close();
-  act(op, value);
-}
-const reasons = computed(() => [
-  t("Пауза", "Pause"),
-  t("Встреча", "Meeting"),
-  t("Презентация", "Presentation"),
-]);
-const reason = ref(0);
 const soundMuted = ref(true), radioPending = ref(false);
 const officeStatus = ref("");
 const widgetStatus = computed(() => officeStatus.value || status.value);
@@ -171,10 +119,6 @@ async function toggleRadio() {
   try { await call("toggle-radio"); } catch (x) { error.value = String(x); }
   finally { radioPending.value = false; }
 }
-watch(page, () => {
-  dialog.value?.close();
-  document.querySelector("main")?.scrollTo(0, 0);
-});
 onMounted(() => {
   void listen<boolean>("radio-state", ({ payload }) => { soundMuted.value = payload; });
   void listen<string>("office-status", ({ payload }) => { officeStatus.value = payload; });
@@ -271,179 +215,10 @@ onMounted(() => {
         </button>
       </div>
     </div>
-    <div v-else class="shell" :class="{villageActive:page==='office'}">
-      <aside>
-        <div class="brand"><img width="36" src="../preview/bipovo.svg" />Бипово</div>
-        <nav>
-          <button
-            v-for="item in nav"
-            :class="{ selected: page === item.id }"
-            @click="page = item.id"
-          >
-            <component :is="item.icon" />{{ item.title }}
-          </button>
-        </nav>
-        <footer>
-          <button @click="call('widget')">
-            <PanelsTopLeft />{{ t("Мини-виджет", "Mini widget") }}</button
-          ><button @click="call('quit')">
-            <Power />{{ t("Завершить", "Quit") }}
-          </button>
-        </footer>
-      </aside>
+    <div v-else class="shell villageActive">
       <main>
-        <header>
-          <h1 class="grow">{{ title }}</h1>
-          <button
-            @click="call('compact', !compact)"
-            :title="
-              compact
-                ? t('Развернуть', 'Expand')
-                : t('Быстрая панель', 'Quick panel')
-            "
-          >
-            <PanelLeftOpen v-if="compact" /><PanelLeftClose v-else />
-          </button>
-          <button :class="{ selected: s.focus }" @click="act('focus')">
-            <Focus />{{
-              s.focus ? t("В фокусе", "Focusing") : t("Фокус", "Focus")
-            }}
-          </button>
-        </header>
-        <template v-if="page === 'day'">
-          <section class="hero">
-            <Landscape />
-            <div class="content">
-              <div class="row">
-                <i class="dot"></i>{{ s.pause ? s.reason || status : status }}
-              </div>
-              <strong>{{ counter }}</strong>
-              <div>
-                {{
-                  s.current !== null
-                    ? names[s.current]
-                    : s.pause
-                      ? t("До продолжения", "Until resume")
-                      : next < 0
-                        ? t("Таймеры выключены", "Timers off")
-                        : t("Далее · ", "Next · ") + names[upcoming]
-                }}
-              </div>
-              <div class="row actions" v-if="s.current === null">
-                <button
-                  class="primary"
-                  @click="choose('start', upcoming < 0 ? 0 : upcoming)"
-                >
-                  <Coffee />{{ t("Отдохнуть", "Take a break") }}
-                </button>
-                <button v-if="!s.pause" @click="choose('pause')">
-                  <Pause />{{ t("Пауза", "Pause") }}
-                </button>
-                <button v-else @click="act('pause', { seconds: 0 })">
-                  <Play />{{ t("Продолжить", "Resume") }}
-                </button>
-              </div>
-              <div v-else class="row actions">
-                <button @click="act('escape')">
-                  {{
-                    cfg.mode === "strict"
-                      ? t("Аварийный выход", "Emergency exit")
-                      : t("Пропустить", "Skip")
-                  }}
-                </button>
-              </div>
-            </div>
-          </section>
-          <p v-if="s.unsupported">
-            {{
-              t(
-                "ОС не сообщает о бездействии. Ставь таймер на паузу вручную.",
-                "Idle time unavailable. Pause manually.",
-              )
-            }}
-          </p>
-          <div class="between">
-            <h2>{{ t("Ритм дня", "Daily rhythm") }}</h2>
-            <button class="link" @click="page = 'settings'">
-              <Settings2 />{{ t("Настроить", "Edit") }}
-            </button>
-          </div>
-          <div class="cycles">
-            <button v-for="(n, i) in names" @click="choose('start', i)">
-              <span class="icon"><component :is="icons[i]" /></span>
-              <div class="grow">
-                {{ n
-                }}<small
-                  >{{ span(cfg.duration[i]) }} {{ t("через каждые", "every") }}
-                  {{ span(cfg.every[i]) }}</small
-                >
-              </div>
-              <progress
-                v-if="cfg.enabled[i]"
-                :max="cfg.every[i]"
-                :value="s.used[i]"
-              />
-              <b>{{
-                cfg.enabled[i] ? clock(remaining(i)) : t("Выкл", "Off")
-              }}</b><ChevronRight />
-            </button>
-          </div>
-          <button class="summary" @click="page = 'stats'" v-if="cfg.stats">
-            <Timer />{{ t("Активность", "Active") }} {{ span(s.day.active) }}
-            <span>·</span> {{ t("Перерывы", "Breaks") }} {{ s.day.done
-            }}<ChevronRight />
-          </button>
-        </template>
-        <Settings v-if="page === 'settings'" /><Stats
-          v-if="page === 'stats'"
-        /><button
-          v-if="page === 'office' && compact"
-          class="link"
-          @click="page = 'day'"
-        >
-          <Timer />{{ counter }} · {{ status }}</button
-        ><Office v-show="page === 'office'" />
-        <dialog ref="dialog">
-          <div class="between">
-            <h2>
-              {{
-                choice === "start"
-                  ? t("Начать перерыв", "Take a break")
-                  : t("Пауза таймеров", "Pause timers")
-              }}
-            </h2>
-            <button @click="dialog?.close()"><X /></button>
-          </div>
-          <template v-if="choice === 'start'"
-            ><button
-              class="option"
-              v-for="(n, i) in names"
-              :class="{ selected: i === idx }"
-              @click="idx = i"
-            >
-              <component :is="icons[i]" />{{ n }}
-              <span>{{ span(cfg.duration[i]) }}</span>
-            </button>
-            <button class="primary option" @click="run('start', idx)">
-              <Play />{{ t("Начать", "Start") }}
-            </button></template
-          >
-          <template v-else
-            ><select v-model="reason">
-              <option v-for="(n, i) in reasons" :value="i">
-                {{ n }}
-              </option></select
-            ><button
-              class="option"
-              v-for="v in [5, 15, 30, 60, 120]"
-              @click="
-                run('pause', { seconds: v * 60, reason: reasons[reason] })
-              "
-            >
-              <CalendarClock />{{ span(v * 60) }}
-            </button></template
-          >
-        </dialog>
+        <Office />
+        <Settings v-if="page === 'settings'" />
       </main>
     </div>
   </template>

@@ -575,10 +575,8 @@ dialog select,
   color-scheme:dark;
   background:#191739;
 }
-.shell.villageActive:has(#prologue,iframe) > aside,
-.shell.villageActive:has(#prologue,iframe) > main > header {display:none}
-.shell.villageActive:has(#prologue,iframe) {display:block}
-.shell.villageActive:has(#prologue,iframe) > main {padding:0;background:#191739}
+.shell.villageActive {display:block}
+.shell.villageActive > main:has(#prologue,iframe) {padding:0;background:#191739}
 #app > .error {z-index:25001}
 #app .brand img{height:auto}
 #prologue .gameStage h1 svg.bitmap{width:clamp(196px,34vw,370px);height:auto}

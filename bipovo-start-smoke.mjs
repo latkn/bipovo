@@ -24,7 +24,7 @@ try {
   await click("#createTown");
   await p.fill("#nickname", "Саша");
   await p.fill("#townName", "Северный свет");
-  await click('[title="Мята"]');
+  await click('#dyes button:nth-child(2)');
   await shot("found");
   await click("#resident .mainKey");
   await shot("post");
@@ -35,6 +35,7 @@ try {
   await click("#enterTown");
   assert.equal(await p.locator(".seat").count(), 1);
   await click("#prevHouse");
+  await p.waitForFunction(()=>rooms[me.room]==="Кухня");
   await p.reload();
   await p.locator(".seat").first().waitFor();
   assert.equal(await p.evaluate(() => rooms[me.room]), "Кухня");
@@ -69,8 +70,8 @@ try {
   await p.locator(".seat").first().waitFor();
   await click("#village");
   await click("#menuMap");
-  await click("#resumeTown");
-  assert.equal(await p.innerText("#townLabel"), "Северный свет");
+  await click("#travel0");
+  await click("#village"); await p.waitForSelector("#menuMap"); assert.equal(await p.innerText("#townLabel"), "Северный свет");
   await click("#menuMap");
   await click("#playSolo");
   assert.equal(await p.locator(".seat").count(), 1);

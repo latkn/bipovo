@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import {ref,watchPostEffect} from "vue";
-import {brand,subtitle,starsSVG,landSVG,menuMusic} from "./village.js"
+import {brand,atlasTitle,subtitle,starsSVG,landSVG,menuMusic} from "./village.js"
 import logo from "../preview/bipovo.svg"
 import "../preview/start.css";
-const props=defineProps<{menu:boolean}>();
+const props=defineProps<{menu:boolean; atlas?:boolean}>();
 const panel=ref<HTMLElement>();
 watchPostEffect(dispose=>{
  if(panel.value && props.menu){
@@ -14,14 +14,14 @@ watchPostEffect(dispose=>{
 })
 </script>
 <template>
-<div ref="panel" id="prologue" :data-stage="menu?'menu':'form'">
+<div ref="panel" id="prologue" :data-stage="atlas?'atlas':menu?'menu':'form'">
 <div v-html="starsSVG"></div>
 <div class="gameStage">
 <template v-if="menu">
-<h1><img :src="logo" alt=""/><span v-html="brand"/></h1>
-<p class="tagline" v-html="subtitle"/>
+<h1><img :src="logo" alt=""/><span v-html="atlas?atlasTitle:brand"/></h1>
+<p v-if="!atlas" class="tagline" v-html="subtitle"/>
 </template>
-<div :class="menu?'townArt':'farTown'" v-html="landSVG"></div>
+<div v-if="!atlas" :class="menu?'townArt':'farTown'" v-html="landSVG"></div>
 <slot/>
 </div>
 </div>
@@ -32,9 +32,6 @@ watchPostEffect(dispose=>{
 #prologue .gameStage h1 img{height:auto}
 #prologue svg:not(.stampIcon,.bitmap,.sky,.land){max-width:100%}
 #prologue .gameStage .townArt svg,#prologue .gameStage .farTown svg{height:auto}
-#prologue .savedOffice {display:flex;gap:8px;max-width:100%;margin:12px auto}
-#prologue .savedOffice button{background:#463f6c;border:2px solid #8576a8;border-radius:4px;padding:8px 14px;overflow-wrap:anywhere;display:block}
-#prologue .savedOffice small{color:#dcd6f6}
 #prologue .join{display:block;text-align:left;max-width:100%;margin:auto}
 #prologue .questBody{display:grid;gap:10px;padding:16px}
 #prologue .questBody :is(input,select){width:100%;border:2px solid #9a5c4d;border-radius:4px;padding:8px;background:#fff9e8;color:#382344}
