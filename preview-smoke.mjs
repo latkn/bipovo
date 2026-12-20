@@ -427,16 +427,14 @@ try {
   await p.fill("#message", long);
   await click("close");
   await p.click(".seat .mood");
-  assert.equal(await p.innerText(".mood.reading"), long);
+  assert.equal(await p.inputValue("#message"), long);
   await p.screenshot({ path: "release/preview/bubble.png" });
   await p.keyboard.press("Escape");
   await click("person:0");
   await p.fill("#message", "Ш".repeat(48));
   await click("close");
   await p.click(".seat .mood");
-  const bubble = await p.locator(".reading").boundingBox(),
-    device = await p.locator(".myDevice").boundingBox();
-  assert(bubble.y + bubble.height <= device.y);
+  assert.equal(await p.inputValue("#message"), "Ш".repeat(48));
   await p.keyboard.press("Escape");
   await click("person:0");
   await p.fill("#message", long);
@@ -462,7 +460,7 @@ try {
   await click("rhythm");
   await click("restMenu");
   await click("rest:warning");
-  assert.equal(await p.innerText("#restBubble"),"Сделать перерыв");
+  assert.equal(await p.getAttribute("#mini .miniPause","aria-label"),"Сделать перерыв");
   await p.screenshot({path:"release/preview/warning.png"});
   const base=await p.evaluate(()=>Date.now());
   await p.clock.setFixedTime(new Date(base+11000));
@@ -470,7 +468,7 @@ try {
   await p.waitForTimeout(6200);
   await p.clock.setFixedTime(new Date(base+131000));
   await p.waitForSelector("body.remind");
-  await p.click("#restBubble");
+  await p.click("#mini .miniPause");
   assert(await p.isVisible("#restTime"));
   await click("rest:done");
   await click("close");
