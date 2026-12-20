@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { lang } from "./locale";
 import { computed, ref, onMounted, watch } from "vue";
 import {
   X,
@@ -135,8 +136,8 @@ onMounted(() => {
   <button class="error" v-if="error" @click="error = ''">{{ error }} ×</button>
   <template v-if="s">
     <iframe v-if="miniWindow || studioRest" ref="panel" @load="panelLoaded"
-      :src="miniWindow?'/studio/index.html?widget':'/studio/index.html?rest'"
-      :title="miniWindow?'Бипово':'Перерыв'" style="position:fixed;inset:0;width:100%;height:100%;border:0;background:transparent" />
+      :src="(lang==='en'?'/studio/en/':'/studio/')+'index.html?'+(miniWindow?'widget':'rest')"
+      :title="miniWindow?t('Бипово','Bipovo'):t('Перерыв','Break')" style="position:fixed;inset:0;width:100%;height:100%;border:0;background:transparent" />
     <div
       v-else-if="label === 'widget'"
       class="widget"
@@ -155,7 +156,7 @@ onMounted(() => {
       ><button @click="call('widget')"><X /></button>
     </div>
     <div v-else-if="label === 'ping'" class="notice">
-      <b>Бипово</b>
+      <b>{{t("Бипово","Bipovo")}}</b>
       <h2>{{ t("Коллега на связи", "A teammate is here") }}</h2>
       <button @click="call('office')">
         {{ t("Открыть офис", "Open office") }}
@@ -163,7 +164,7 @@ onMounted(() => {
     </div>
     <div v-else-if="label === 'notice'" class="notice">
       <b
-        >Бипово ·
+        >{{t("Бипово","Bipovo")}} ·
         {{
           s.outside && s.current === null
             ? t("Рабочий день окончен", "Workday over")

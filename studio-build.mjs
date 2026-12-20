@@ -1,3 +1,4 @@
+import { englishStudio } from "./studio-english.mjs";
 import {installTable} from "./table-build.mjs";
 import {simplifySettings} from "./village-settings.mjs";
 import {villagePage} from "./village-build.mjs";
@@ -274,3 +275,5 @@ buildStudio();
 
 installTable("public/studio/");
 
+
+englishStudio(out);

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {t} from "./locale";
 import {ref,onMounted,onUnmounted} from "vue";
 import {invoke} from "@tauri-apps/api/core";
 import {listen,type UnlistenFn} from "@tauri-apps/api/event";
@@ -68,14 +69,14 @@ onUnmounted(()=>{ended=true;clearTimeout(timer);unlisten?.()});
 function neighbors(a:Profile){
   if(isHost(a.server)){
     const host=local(a);
-    if(!host?.running)return "Сервер остановлен";
-    return presence.value[key(a)]?.rooms.flat().join(" · ") || (host.guests?"Гостей · "+host.guests:"Никого онлайн");
+    if(!host?.running)return t("Сервер остановлен", "Server stopped");
+    return presence.value[key(a)]?.rooms.flat().join(" · ") || (host.guests?t("Гостей · ", "Guests · ")+host.guests:t("Никого онлайн", "Nobody online"));
   }
-  if(!a.server.startsWith("efir://"))return "Внешний сервер";
+  if(!a.server.startsWith("efir://"))return t("Внешний сервер", "External server");
   const v=presence.value[key(a)];
-  if(v===undefined)return "Проверяем связь…";
-  if(!v)return "Нет данных о соседях";
-  return v.rooms.flat().join(" · ")||"Никого онлайн";
+  if(v===undefined)return t("Проверяем связь…", "Checking connection…");
+  if(!v)return t("Нет данных о соседях", "No presence data");
+  return v.rooms.flat().join(" · ")||t("Никого онлайн", "Nobody online");
 }
 const scenes=Array.from({length:8},(_,mask)=>{
   // Only the bundled artwork is parsed. Remote names are rendered as text.
@@ -113,11 +114,11 @@ async function save(){
 <div class="islands">
   <div class="island" v-for="(a,i) in profiles" :key="key(a)">
     <button class="travel" @click="emit('enter',a)">
-      <small>{{isHost(a.server)?(local(a)?.running?"● Сервер работает":"Своя деревня"):"В гостях"}} · {{a.name}}</small>
+      <small>{{isHost(a.server)?(local(a)?.running?t("● Сервер работает", "● Server running"):t("Своя деревня", "Your village")):t("В гостях", "Visiting")}} · {{a.name}}</small>
       <div class="hamlet" :class="'tone'+i%3" v-html="scene(a)"/>
       <b>{{presence[key(a)]?.title || a.title}}</b>
     </button>
-    <button class="vEdit" :aria-label="'Управление · '+a.title" @click="edit(a)">•••</button>
+    <button class="vEdit" :aria-label="t('Управление · ', 'Manage · ')+a.title" @click="edit(a)">•••</button>
     <span class="neighbors"><i v-if="presence[key(a)]?.rooms.some(g=>g.length)"/>{{neighbors(a)}}</span>
   </div>
 </div>
@@ -126,23 +127,23 @@ async function save(){
     <header><h2>{{editing.title}}</h2></header>
     <div class="questBody">
       <template v-if="isHost(editing.server) && local(editing)?.running">
-        <p>Сервер работает. Остановка отключит всех, кто сейчас в деревне.</p>
-        <button type="button" class="danger" :disabled="busy" @click="toggleServer(editing)">Остановить сервер</button>
+        <p>{{t("Сервер работает. Остановка отключит всех, кто сейчас в деревне.", "The server is running. Stopping it will disconnect everyone in village.")}}</p>
+        <button type="button" class="danger" :disabled="busy" @click="toggleServer(editing)">{{t("Остановить сервер", "Stop server")}}</button>
       </template>
       <template v-else-if="removing">
-        <p>{{isHost(editing.server)?"Удалить деревню вместе с комнатами и приглашениями с этого компьютера? Это нельзя отменить.":"Убрать деревню из списка? Для нового входа понадобится приглашение."}}</p>
-        <button class="mainKey" :disabled="busy">{{isHost(editing.server)?"Удалить деревню":"Убрать из списка"}}</button>
+        <p>{{isHost(editing.server)?t("Удалить деревню вместе с избами и приглашениями с этого компьютера? Это нельзя отменить.", "Delete this village, its cabins and invitations from this computer? This cannot be undone."):t("Убрать деревню из списка? Для нового входа понадобится приглашение.", "Remove this village from the list? You will need an invitation to rejoin.")}}</p>
+        <button class="mainKey" :disabled="busy">{{isHost(editing.server)?t("Удалить деревню", "Delete village"):t("Убрать из списка", "Remove from list")}}</button>
       </template>
       <template v-else>
         <template v-if="isHost(editing.server)">
-          <button type="button" class="aquaKey" :disabled="busy" @click="toggleServer(editing)">Запустить без входа</button>
-          <label>Название деревни<input required maxlength="30" v-model="title"/></label>
-          <button class="mainKey" :disabled="!title.trim()||busy">Сохранить</button>
+          <button type="button" class="aquaKey" :disabled="busy" @click="toggleServer(editing)">{{t("Запустить без входа", "Start without joining")}}</button>
+          <label>{{t("Название деревни", "Village name")}}<input required maxlength="30" v-model="title"/></label>
+          <button class="mainKey" :disabled="!title.trim()||busy">{{t("Сохранить", "Save")}}</button>
         </template>
-        <button type="button" class="danger" @click="removing=true">{{isHost(editing.server)?"Удалить деревню":"Убрать из списка"}}</button>
+        <button type="button" class="danger" @click="removing=true">{{isHost(editing.server)?t("Удалить деревню", "Delete village"):t("Убрать из списка", "Remove from list")}}</button>
       </template>
       <p role="alert" v-if="message">{{message}}</p>
-      <button type="button" :disabled="busy" @click="box?.close()">Отмена</button>
+      <button type="button" :disabled="busy" @click="box?.close()">{{t("Отмена", "Cancel")}}</button>
     </div>
   </form>
 </dialog>

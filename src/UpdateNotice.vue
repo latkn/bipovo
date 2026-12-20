@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {t} from "./locale";
 import { onMounted, onUnmounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -12,30 +13,30 @@ let unlisten: (() => void) | undefined;
 function show(version: string) {
   if (busy.value || !/^\d+\.\d+\.\d+$/.test(version)) return;
   available.value = version;
-  message.value = "При установке приложение перезапустится. Если ты хост, связь прервётся.";
+  message.value = t("При установке приложение перезапустится. Если ты хост, связь прервётся.", "Installing will restart the app. If you host the office, connections will be interrupted.");
 }
 async function check() {
   if (busy.value) return;
   dismissed = "";
   available.value = "";
-  message.value = "Проверяю обновления…";
+  message.value = t("Проверяю обновления…", "Checking for updates…");
   try {
     const version = await invoke<string | null>("check_update");
     if (version) show(version);
-    else message.value = "Установлена последняя версия.";
+    else message.value = t("Установлена последняя версия.", "You have the latest version.");
   } catch {
-    message.value = "Не удалось проверить обновления. Попробуй позже.";
+    message.value = t("Не удалось проверить обновления. Попробуй позже.", "Could not check for updates. Try again later.");
   }
 }
 async function install() {
   if (!available.value || busy.value) return;
   busy.value = true;
-  message.value = "Скачиваю обновление и проверяю подпись…";
+  message.value = t("Скачиваю обновление и проверяю подпись…", "Downloading update and verifying signature…");
   try {
     await invoke("install_update", { version: available.value });
-    message.value = "Запускаю установку…";
+    message.value = t("Запускаю установку…", "Starting installation…");
   } catch {
-    message.value = "Не удалось установить обновление. Проверь доступность новой версии.";
+    message.value = t("Не удалось установить обновление. Проверь доступность новой версии.", "Could not install the update. Check that the new version is available.");
     busy.value = false;
   }
 }
@@ -49,11 +50,11 @@ onUnmounted(() => { unlisten?.(); window.removeEventListener("bipovo-check", che
 </script>
 <template>
   <aside v-if="message" role="status" class="update-card">
-    <strong>{{ available ? "Доступно Бипово " + available : "Обновления Бипово" }}</strong>
+    <strong>{{ available ? t("Доступно Бипово ", "Bipovo update available ") + available : t("Обновления Бипово", "Bipovo updates") }}</strong>
     <p>{{ message }}</p>
     <div v-if="!busy">
-      <button v-if="available" @click="install">Установить</button>
-      <button @click="dismissed=available;message=''">{{ available ? "Позже" : "Закрыть" }}</button>
+      <button v-if="available" @click="install">{{t("Установить", "Install")}}</button>
+      <button @click="dismissed=available;message=''">{{ available ? t("Позже", "Later") : t("Закрыть", "Close") }}</button>
     </div>
   </aside>
 </template>

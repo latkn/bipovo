@@ -102,7 +102,7 @@ export async function activateHome(
   void instance.resume();
   if (sink.value)
     void instance.output(sink.value).catch(() => {
-      error.value = "Устройство вывода недоступно";
+      error.value = t("Устройство вывода недоступно", "Output device unavailable");
     });
   await shortcuts();
 }
@@ -161,11 +161,11 @@ export async function activate() {
     !navigator.mediaDevices?.getUserMedia ||
     !isSecureContext
   )
-    throw Error("WebRTC недоступен в этом WebView");
+    throw Error(t("WebRTC недоступен в этом WebView", "WebRTC is unavailable in this WebView"));
   const { isBrowserSupported } = await import("livekit-client");
   if (ticket !== generation) return;
   if (!isBrowserSupported())
-    throw Error("LiveKit не поддерживает этот WebView");
+    throw Error(t("LiveKit не поддерживает этот WebView", "LiveKit does not support this WebView"));
   await shortcuts();
 }
 async function shortcuts() {
@@ -174,7 +174,7 @@ async function shortcuts() {
     await invoke("shortcuts", { keys: [roomShortcut.value] });
     localStorage.setItem("keys", JSON.stringify([roomShortcut.value]));
   } catch (x) {
-    error.value = "Клавиши не назначены. " + x;
+    error.value = t("Клавиши не назначены. ", "Could not assign shortcuts. ") + x;
   }
   if (!voice.value) await invoke("shortcuts", { keys: [] });
 }
@@ -198,7 +198,7 @@ watch(sink, async () => {
     await home?.output(sink.value);
     for (const a of audios.keys()) await a.setSinkId(sink.value);
   } catch {
-    error.value = "Устройство вывода недоступно";
+    error.value = t("Устройство вывода недоступно", "Output device unavailable");
   }
 });
 export async function connectRadio(
@@ -209,7 +209,7 @@ export async function connectRadio(
   if (!voice.value || rooms.has(scope)) return;
   if (!grant.url.startsWith("wss://") && grant.url !== "ws://127.0.0.1:7880") {
     closeRadio();
-    error.value = "Небезопасный адрес аудиосервера";
+    error.value = t("Небезопасный адрес аудиосервера", "Unsafe audio server address");
     return;
   }
   const r = new Room();
@@ -221,7 +221,7 @@ export async function connectRadio(
     audios.set(a, p.identity);
     if (sink.value && a.setSinkId) void a.setSinkId(sink.value).catch(() => {});
     a.play().catch(
-      () => (error.value = "Нажми «Включить звук» для воспроизведения"),
+      () => (error.value = t("Нажми «Включить звук» для воспроизведения", "Press Enable audio to play sound")),
     );
   })
     .on(RoomEvent.TrackUnsubscribed, (tr) => {
@@ -239,7 +239,7 @@ export async function connectRadio(
   const lost = () => {
     if (voice.value && rooms.get(scope) === r) {
       closeRadio();
-      error.value = "Связь с аудиоканалом прервана";
+      error.value = t("Связь с аудиоканалом прервана", "Audio channel disconnected");
     }
   };
   r.on(RoomEvent.Disconnected, lost).on(RoomEvent.Reconnecting, lost);
@@ -310,7 +310,7 @@ export async function press(scope: Scope, source: string) {
     if (g === generation) {
       stop();
       error.value =
-        "Не удалось включить микрофон. Проверь разрешения и устройство.";
+        t("Не удалось включить микрофон. Проверь разрешения и устройство.", "Could not enable microphone. Check permissions and your device.");
     }
   }
 }

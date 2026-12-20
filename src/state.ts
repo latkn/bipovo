@@ -54,10 +54,9 @@ document.addEventListener(
   () => (visible.value = !document.hidden),
 );
 export const cfg = computed(() => state.value!.cfg);
-export const en = computed(() => cfg.value.lang === "en");
-export function t(ru: string, eng: string) {
-  return en.value ? eng : ru;
-}
+export { t } from "./locale";
+import { t, lang } from "./locale";
+export const en = computed(() => lang === "en");
 export const names = computed(() =>
   en.value
     ? ["Microbreak", "Regular break", "Long break"]

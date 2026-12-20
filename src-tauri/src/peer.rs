@@ -154,7 +154,7 @@ async fn dial(
     };
     let Ok(Some((_conn, tx, rx))) = timeout(CONNECT, open).await else {
         return Err(
-            "Хозяин офиса недоступен. Проверьте, что у него открыт офис и есть интернет.".into(),
+            crate::language::tr("Хозяин офиса недоступен. Проверьте, что у него открыт офис и есть интернет.", "The office host is unavailable. Check that their office is open and connected to the internet.").into(),
         );
     };
     pump(tx, rx, requests, reply, 1024 * 1024).await;
@@ -162,11 +162,11 @@ async fn dial(
 }
 fn host_key(id: &str) -> Result<SecretKey> {
     let saved = crate::integration::credential(format!("host:{id}"), None)
-        .map_err(|_| "Ключ офиса недоступен в системном хранилище")?;
-    let bytes: [u8; 32] = serde_json::from_str(&saved).map_err(|_| "Повреждён ключ офиса")?;
+        .map_err(|_| crate::language::tr("Ключ офиса недоступен в системном хранилище", "The office key is unavailable in system storage"))?;
+    let bytes: [u8; 32] = serde_json::from_str(&saved).map_err(|_| crate::language::tr("Повреждён ключ офиса", "The office key is corrupted"))?;
     let key = SecretKey::from_bytes(&bytes);
     if key.public().to_string() != id {
-        return Err("Неверный ключ офиса".into());
+        return Err(crate::language::tr("Неверный ключ офиса", "Invalid office key").into());
     }
     Ok(key)
 }
@@ -183,18 +183,18 @@ async fn run(
     if let Some(id) = server.strip_prefix("efir://") {
         let id = id
             .parse::<EndpointId>()
-            .map_err(|_| "Неверное приглашение")?;
+            .map_err(|_| crate::language::tr("Неверное приглашение", "Invalid invitation"))?;
         let ep = builder
             .bind()
             .await
-            .map_err(|_| "Не удалось подключить сеть")?;
+            .map_err(|_| crate::language::tr("Не удалось подключить сеть", "Could not connect to the network"))?;
         return dial(&ep, target(id), auth, requests, reply).await;
     }
     let existing = server
         .strip_prefix("efir-host://")
-        .ok_or("Неизвестный тип офиса")?;
+        .ok_or(crate::language::tr("Неизвестный тип офиса", "Unknown office type"))?;
     if existing.is_empty() != (auth["op"] == "create") {
-        return Err("Проверьте профиль владельца".into());
+        return Err(crate::language::tr("Проверьте профиль владельца", "Check the host profile").into());
     }
     let net = app.state::<Network>();
     let guard = net.2.lock().await;
@@ -211,7 +211,7 @@ async fn run(
         if auth["name"].as_str().unwrap_or("").trim().is_empty()
             || auth["title"].as_str().unwrap_or("").trim().is_empty()
         {
-            return Err("Заполни имя и название".into());
+            return Err(crate::language::tr("Заполни имя и название", "Enter a name and a title").into());
         }
         Some(auth["title"].as_str().unwrap().trim().into())
     } else {
@@ -232,7 +232,7 @@ async fn run(
     reply
         .send(json!({"type":"host","server":server}))
         .await
-        .map_err(|_| "Окно закрыто")?;
+        .map_err(|_| crate::language::tr("Окно закрыто", "The window was closed"))?;
     // Dropping the foreground future must not interrupt serve's presence cleanup.
     let owner = tokio::spawn(serve(hub, auth, requests, reply.clone(), true));
     let health = async {
@@ -313,7 +313,7 @@ pub fn office_send(app: AppHandle, session: String, value: Option<Value>) -> Res
             if (v["op"] == "rtp" || v["op"] == "music") && a.tx.capacity() <= 4 {
                 return Ok(());
             }
-            a.tx.try_send(v).map_err(|_| "Канал занят")?
+            a.tx.try_send(v).map_err(|_| crate::language::tr("Канал занят", "The channel is busy"))?
         } else if let Some(a) = active.take() {
             let _ = a.cancel.send(());
         }
@@ -523,10 +523,10 @@ fn profile_token(server: &str, office: &str, member: &str) -> Result<String> {
         .iter()
         .all(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()))
     {
-        return Err("Неверный профиль".into());
+        return Err(crate::language::tr("Неверный профиль", "Invalid profile").into());
     }
     crate::integration::credential(format!("{server}|{office}|{member}"), None)
-        .map_err(|_| "Профиль недоступен".into())
+        .map_err(|_| crate::language::tr("Профиль недоступен", "Profile unavailable").into())
 }
 
 #[tauri::command]
@@ -539,7 +539,7 @@ pub async fn village_roster(
     if server.starts_with(hosts::PREFIX) {
         let host = hosts::host_id(&server)?;
         let token = profile_token(&server, &office, &member)?;
-        let (_, hub) = hosts::running(&app, host).ok_or("Сервер остановлен")?;
+        let (_, hub) = hosts::running(&app, host).ok_or(crate::language::tr("Сервер остановлен", "The server has stopped"))?;
         let (tx, mut rx) = mpsc::channel(1);
         let (_, requests) = mpsc::channel(1);
         serve(
@@ -554,12 +554,12 @@ pub async fn village_roster(
             .recv()
             .await
             .filter(|v| v["type"] == "roster")
-            .ok_or("Нет доступа".into());
+            .ok_or(crate::language::tr("Нет доступа", "Access denied").into());
     }
     let id = server
         .strip_prefix("efir://")
         .and_then(|s| s.parse::<EndpointId>().ok())
-        .ok_or("Неверный адрес")?;
+        .ok_or(crate::language::tr("Неверный адрес", "Invalid address"))?;
     let token = profile_token(&server, &office, &member)?;
     let probe = async {
         let ep = Endpoint::builder(presets::Minimal)
@@ -581,7 +581,7 @@ pub async fn village_roster(
         .await
         .ok()
         .flatten()
-        .ok_or("Нет связи".into())
+        .ok_or(crate::language::tr("Нет связи", "No connection").into())
 }
 
 #[tauri::command]
@@ -595,27 +595,27 @@ pub async fn village_edit(
 ) -> Result<()> {
     let host = server
         .strip_prefix("efir-host://")
-        .ok_or("Только локальная деревня")?;
+        .ok_or(crate::language::tr("Только локальная деревня", "Only local villages are supported"))?;
     if host.len() != 64 || !host.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("Неверный адрес".into());
+        return Err(crate::language::tr("Неверный адрес", "Invalid address").into());
     }
     let name = match action.as_str() {
         "rename" => Some(title),
         "delete" => None,
-        _ => return Err("Неизвестная операция".into()),
+        _ => return Err(crate::language::tr("Неизвестная операция", "Unknown operation").into()),
     };
     let token = profile_token(&server, &office, &member)?;
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let network = app.state::<Network>();
     let _guard = network.2.lock().await;
     if hosts::running(&app, host).is_some() {
-        return Err("Сначала останови сервер этой деревни".into());
+        return Err(crate::language::tr("Сначала останови сервер этой деревни", "Stop this village's server first").into());
     }
     let mut db = rusqlite::Connection::open_with_flags(
         dir.join(format!("office-{host}.sqlite")),
         rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
     )
-    .map_err(|_| "Деревня недоступна")?;
+    .map_err(|_| crate::language::tr("Деревня недоступна", "Village unavailable"))?;
     efir_server::edit_local(&mut db, &office, &token, name.clone())?;
     hosts::edited(&app, host, name);
     if action == "delete" {

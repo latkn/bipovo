@@ -1,5 +1,5 @@
 // Native menu stays usable even when the main WebView has been destroyed.
-use crate::peer;
+use crate::{peer, language::tr};
 use serde_json::Value;
 use std::sync::Mutex;
 use tauri::{
@@ -9,6 +9,7 @@ use tauri::{
 use tokio::sync::mpsc;
 
 struct VillageMenu {
+    menu: Submenu<Wry>,
     refresh: mpsc::Sender<()>,
     error: Mutex<Option<String>>,
 }
@@ -26,18 +27,18 @@ fn host_row(h: &Value) -> (String, String) {
     if h["running"] == true {
         let guests = h["guests"].as_u64().unwrap_or(0);
         let suffix = if guests > 0 {
-            format!(" · в гостях {guests}")
+            format!(" · {} {guests}", tr("в гостях", "guests"))
         } else {
             String::new()
         };
         (
             format!("host-stop:{server}"),
-            format!("● {title}{suffix} — Остановить"),
+            format!("● {title}{suffix} — {}", tr("Остановить", "Stop")),
         )
     } else {
         (
             format!("host-start:{server}"),
-            format!("○ {title} — Запустить"),
+            format!("○ {title} — {}", tr("Запустить", "Start")),
         )
     }
 }
@@ -49,7 +50,7 @@ fn redraw(
     error: Option<String>,
 ) -> tauri::Result<()> {
     let count = hosts.iter().filter(|h| h["running"] == true).count();
-    menu.set_text(format!("Мои деревни · запущено {count} из {}", hosts.len()))?;
+    menu.set_text(format!("{} · {count}/{}", tr("Мои деревни · запущено", "My villages · running"), hosts.len()))?;
     for i in (0..menu.items()?.len()).rev() {
         menu.remove_at(i)?;
     }
@@ -66,7 +67,7 @@ fn redraw(
         menu.append(&MenuItem::with_id(
             app,
             "village-empty",
-            "Нет своих деревень",
+            tr("Нет своих деревень", "No villages yet"),
             false,
             None::<&str>,
         )?)?;
@@ -79,9 +80,10 @@ fn redraw(
 }
 
 pub fn install(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
-    let menu = Submenu::new(app, "Мои деревни", true)?;
+    let menu = Submenu::new(app, tr("Мои деревни", "My villages"), true)?;
     let (refresh, mut rx) = mpsc::channel(1);
     app.manage(VillageMenu {
+        menu: menu.clone(),
         refresh: refresh.clone(),
         error: Mutex::new(None),
     });
@@ -103,6 +105,14 @@ pub fn install(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
         }
     });
     Ok(menu)
+}
+
+pub fn submenu(app: &AppHandle) -> Submenu<Wry> {
+    app.state::<VillageMenu>().menu.clone()
+}
+
+pub fn refresh(app: &AppHandle) {
+    let _ = app.state::<VillageMenu>().refresh.try_send(());
 }
 
 pub fn handle(app: &AppHandle, id: &str) {

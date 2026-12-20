@@ -47,7 +47,7 @@ watch(connected, (channels) => {
     <div v-if="home" class="tuner">
       <Radio /><b>{{ room }}</b>
       <select v-if="home && voice" v-model="homeChannel" :aria-label="t('Канал рации', 'Radio channel')">
-        <option value="room">{{ t('Домик', 'Room') }}</option>
+        <option value="room">{{ t('Изба', 'Cabin') }}</option>
         <option value="hall" :disabled="!connected.includes('hall')">{{ t('Весь офис', 'Whole office') }}</option>
       </select
       ><span v-if="homeChannel === 'room'">{{ t("На приёме", "Connected") }} · {{ listeners }}</span><span v-else>{{ t("Общий эфир", "Office radio") }}</span
@@ -113,12 +113,12 @@ watch(connected, (channels) => {
         {{ t("Звук и горячие клавиши", "Audio and shortcuts") }}
       </summary>
       <label
-        >{{ t("Горячая клавиша домика", "Room shortcut") }}
+        >{{ t("Горячая клавиша избы", "Cabin shortcut") }}
         <input :disabled="voice" readonly :value="roomShortcut.replace(/Key|Digit/g, '')" @keydown="captureShortcut" /></label>
       <small>{{
         t(
-          "Отключи звук и нажми новое сочетание в поле. Передача только в свой домик.",
-          "Disconnect audio and press a new combination in the field. Room only.",
+          "Отключи звук и нажми новое сочетание в поле. Передача только в свою избу.",
+          "Disconnect audio and press a new combination in the field. Cabin only.",
         )
       }}</small>
       <label

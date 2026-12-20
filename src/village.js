@@ -1,3 +1,5 @@
+import { lang, t } from "./locale";
+import latin from "./latin.json";
 // Local SVG assets and original music, shared art from preview/bipovo.js and preview/start.js
 const retroUI=true;const esc=s=>s;
 const glyphs = {
@@ -41,6 +43,7 @@ const glyphs = {
   Я: [15, 17, 17, 15, 5, 9, 17],
   " ": [],
 };
+Object.assign(glyphs,latin);
 function heading(title) {
   const letters = [...title.toUpperCase()];
   if (!retroUI || (letters.length > 19 && title !== "Деревня удалёнщиков") || letters.some((c) => !glyphs[c]))
@@ -343,7 +346,7 @@ const ink = "#171831",
   }
   
 export const starsSVG=svg(stars,"sky","450 280",'preserveAspectRatio="xMidYMid slice"'),landSVG=svg(land,"land","400 150");
-export const atlasTitle=heading("Мои деревни"),brand=heading("Бипово"),subtitle=heading("Деревня удалёнщиков");
+export const atlasTitle=heading(t("Мои деревни","My villages")),brand=heading(t("Бипово","Bipovo")),subtitle=heading(t("Деревня удалёнщиков","Remote village"));
 const art = {
     home: [
       "      y   ",
@@ -435,7 +438,7 @@ export function menuMusic(panel) {
     } catch {}
     function paint() {
       key.setAttribute("aria-pressed", String(enabled));
-      key.title = enabled ? "Выключить музыку" : "Включить музыку";
+      key.title = enabled ? t("Выключить музыку","Mute music") : t("Включить музыку","Play music");
       key.setAttribute("aria-label", key.title);
     }
     function stop() {

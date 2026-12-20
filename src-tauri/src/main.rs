@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod engine;
+mod language;
 mod updates;
 mod integration;
 mod peer;
@@ -8,6 +9,7 @@ mod platform;
 mod store;
 use chrono::{Local, Timelike};
 use engine::*;
+use language::tr;
 use serde_json::{json, Value};
 use std::{
     sync::Mutex,
@@ -22,6 +24,29 @@ use tauri::{
 };
 use tauri_plugin_autostart::ManagerExt;
 type Shared = Mutex<Store>;
+fn brand() -> &'static str { tr("Бипово", "Bipovo") }
+fn build_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    let villages = village_tray::submenu(app);
+    MenuBuilder::new(app)
+        .text("day", format!("{} · {}", tr("Открыть Бипово", "Open Bipovo"), env!("CARGO_PKG_VERSION")))
+        .item(&villages)
+        .text("mini-toggle", tr("Мини-виджет", "Mini widget"))
+        .text("mute", tr("Отключить звук", "Mute sound"))
+        .text("start", tr("Начать перерыв", "Start a break"))
+        .text("pause", tr("Пауза на 15 мин / продолжить", "Pause for 15 min / resume"))
+        .text("focus", tr("Переключить концентрацию", "Toggle focus"))
+        .text("settings", tr("Настройки", "Settings"))
+        .separator()
+        .text("quit", tr("Завершить Бипово", "Quit Bipovo"))
+        .build()
+}
+fn refresh_menu(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(tray) = app.tray_by_id("efir") {
+        tray.set_menu(Some(build_menu(app)?))?;
+    }
+    village_tray::refresh(app);
+    Ok(())
+}
 fn today() -> String {
     Local::now().date_naive().to_string()
 }
@@ -85,7 +110,7 @@ impl MiniState {
 
 fn mini_command(app: &AppHandle, op: &str, value: &Value) -> Result<(), String> {
     let state = app.state::<Mutex<MiniState>>();
-    let mut mini = state.lock().map_err(|_| "Ошибка мини-виджета")?;
+    let mut mini = state.lock().map_err(|_| crate::language::tr("Ошибка мини-виджета", "Mini widget error"))?;
     if matches!(op, "widget-ready" | "widget-size") {
         mini.size = Some(value.as_str().unwrap_or("normal").to_owned());
     }
@@ -120,7 +145,7 @@ fn mini_command(app: &AppHandle, op: &str, value: &Value) -> Result<(), String> 
     } else if op == "widget" || sync {
         let url = if size.is_some() { "index.html?widget" } else { "index.html" };
         WebviewWindowBuilder::new(app, "widget", WebviewUrl::App(url.into()))
-            .title("Бипово")
+            .title(brand())
             .inner_size(width, height)
             .transparent(size.is_some())
             .shadow(size.is_none())
@@ -204,7 +229,7 @@ fn change(s: &mut Store, op: &str, v: Value) -> Result<(), String> {
         "later" | "skip" if e.cfg.mode != "strict" => e.finish(op),
         "resume" if matches!(e.cfg.mode.as_str(),"studio"|"quiet"|"paused") => e.finish("resume"),
         "escape" => e.finish("skip"),
-        "meeting" => e.set_meeting(v.as_bool().ok_or("Неверный статус")?),
+        "meeting" => e.set_meeting(v.as_bool().ok_or(crate::language::tr("Неверный статус", "Invalid status"))?),
         "hold-rest" if e.current.is_some() && matches!(e.cfg.mode.as_str(), "studio" | "quiet") => {
             e.finish("resume");
             e.cfg.mode = "paused".into();
@@ -216,9 +241,9 @@ fn change(s: &mut Store, op: &str, v: Value) -> Result<(), String> {
         "focus" => e.focus = !e.focus,
         "clear" => s.clear().map_err(|x| x.to_string())?,
         "config" => {
-            let c: Config = serde_json::from_value(v).map_err(|_| "Проверьте значения")?;
+            let c: Config = serde_json::from_value(v).map_err(|_| crate::language::tr("Проверьте значения", "Check the values"))?;
             if !c.valid() {
-                return Err("Проверьте интервалы и расписание".into());
+                return Err(crate::language::tr("Проверьте интервалы и расписание", "Check the intervals and schedule").into());
             }
             for i in 0..3 {
                 if !c.enabled[i] {
@@ -230,16 +255,16 @@ fn change(s: &mut Store, op: &str, v: Value) -> Result<(), String> {
             e.cfg = c;
         }
         "theme" => {
-            let theme = v.as_str().ok_or("Неизвестный режим")?;
-            if !["system", "light", "dark"].contains(&theme) { return Err("Неизвестный режим".into()); }
+            let theme = v.as_str().ok_or(crate::language::tr("Неизвестный режим", "Unknown mode"))?;
+            if !["system", "light", "dark"].contains(&theme) { return Err(crate::language::tr("Неизвестный режим", "Unknown mode").into()); }
             e.cfg.theme = theme.to_string();
         }
         "palette" => {
-            let palette = v.as_str().ok_or("Неизвестная палитра")?;
-            if !["jade", "ocean", "lavender", "rose", "amber", "forest", "sky", "coral", "slate", "midnight", "plum", "sand"].contains(&palette) { return Err("Неизвестная палитра".into()); }
+            let palette = v.as_str().ok_or(crate::language::tr("Неизвестная палитра", "Unknown palette"))?;
+            if !["jade", "ocean", "lavender", "rose", "amber", "forest", "sky", "coral", "slate", "midnight", "plum", "sand"].contains(&palette) { return Err(crate::language::tr("Неизвестная палитра", "Unknown palette").into()); }
             e.cfg.palette = palette.to_string();
         }
-        _ => return Err("Недоступно".into()),
+        _ => return Err(crate::language::tr("Недоступно", "Unavailable").into()),
     }
     s.save();
     Ok(())
@@ -270,7 +295,7 @@ async fn control(app: AppHandle, op: String, value: Option<Value>) -> Result<Val
             return Ok(Value::Bool(muted));
         }
         "set-radio-state" => {
-            let muted = v.as_bool().ok_or("Некорректное состояние звука")?;
+            let muted = v.as_bool().ok_or(crate::language::tr("Некорректное состояние звука", "Invalid sound state"))?;
             app.state::<RadioMuted>().0.store(muted, std::sync::atomic::Ordering::Release);
             let _ = app.emit("radio-state", muted);
             return Ok(Value::Bool(muted));
@@ -290,12 +315,12 @@ async fn control(app: AppHandle, op: String, value: Option<Value>) -> Result<Val
         }
         "office-status" => {
             let mood = v.as_str().unwrap_or("").chars().take(80).collect::<String>();
-            *app.state::<OfficeMood>().0.lock().map_err(|_| "Ошибка статуса")? = mood.clone();
+            *app.state::<OfficeMood>().0.lock().map_err(|_| crate::language::tr("Ошибка статуса", "Status error"))? = mood.clone();
             let _ = app.emit("office-status", mood.clone());
             return Ok(Value::String(mood));
         }
         "get-office-status" => {
-            return Ok(Value::String(app.state::<OfficeMood>().0.lock().map_err(|_| "Ошибка статуса")?.clone()));
+            return Ok(Value::String(app.state::<OfficeMood>().0.lock().map_err(|_| crate::language::tr("Ошибка статуса", "Status error"))?.clone()));
         }
         "auto" => {
             let m = app.autolaunch();
@@ -323,7 +348,7 @@ async fn control(app: AppHandle, op: String, value: Option<Value>) -> Result<Val
                         "ping",
                         WebviewUrl::App("index.html".into()),
                     )
-                    .title("Бипово")
+                    .title(brand())
                     .inner_size(350., 154.)
                     .always_on_top(true)
                     .skip_taskbar(true)
@@ -374,7 +399,7 @@ async fn control(app: AppHandle, op: String, value: Option<Value>) -> Result<Val
         _ => {}
     }
     let shared = app.state::<Shared>();
-    let mut s = shared.lock().map_err(|_| "Ошибка таймера")?;
+    let mut s = shared.lock().map_err(|_| crate::language::tr("Ошибка таймера", "Timer error"))?;
     if op == "report" {
         return Ok(s.report(v.as_i64().unwrap_or(1)));
     }
@@ -406,7 +431,7 @@ fn windows(a: &AppHandle, e: &Engine, day_end: bool) {
                 }
                 let w = a.get_webview_window(&name).or_else(|| {
                     WebviewWindowBuilder::new(a, &name, WebviewUrl::App("index.html".into()))
-                        .title("Бипово · Перерыв")
+                        .title(format!("{} · {}", brand(), tr("Перерыв", "Break")))
                         .visible(false)
                         .focused(false)
                         .decorations(false)
@@ -526,15 +551,15 @@ fn run(a: AppHandle) {
             e.next().map(|i| e.remaining(i)).unwrap_or_default()
         };
         let phase = if e.current.is_some() {
-            "Перерыв"
+            tr("Перерыв", "Break")
         } else if e.meeting || e.pause > 0 || e.outside || e.cfg.mode == "paused" {
-            "Пауза"
+            tr("Пауза", "Paused")
         } else if e.away {
-            "Отошёл"
+            tr("Отошёл", "Away")
         } else if e.focus {
-            "Концентрация"
+            tr("Концентрация", "Focus")
         } else {
-            "До перерыва"
+            tr("До перерыва", "Until break")
         };
         let (msg, age) = {
             let sig = a.state::<Signal>();
@@ -595,7 +620,8 @@ fn run(a: AppHandle) {
                 phase
             };
             let _ = t.set_tooltip(Some(format!(
-                "Бипово · {phase} {:02}:{:02}",
+                "{} · {phase} {:02}:{:02}",
+                brand(),
                 left / 60,
                 left % 60
             )));
@@ -617,6 +643,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             control,
+            language::get_language, language::set_language,
             updates::check_update, updates::install_update,
             integration::credential,
             integration::shortcuts,
@@ -658,6 +685,7 @@ fn main() {
             app.manage(Signal(Mutex::new((String::new(), Instant::now()))));
             let path = app.path().app_data_dir()?;
             std::fs::create_dir_all(&path)?;
+            language::init(app.handle());
             let mut store = Store::open(
                 rusqlite::Connection::open(path.join("efir.sqlite"))?,
                 today(),
@@ -665,20 +693,9 @@ fn main() {
             // Process startup only. Reopening the window from the tray keeps progress.
             store.e.used = [0; 3];
             app.manage(Mutex::new(store));
-            let villages = village_tray::install(app.handle())?;
+            let _villages = village_tray::install(app.handle())?;
             peer::restore_hosts(app.handle().clone());
-            let menu = MenuBuilder::new(app)
-                .text("day", concat!("Открыть Бипово · ",env!("CARGO_PKG_VERSION")))
-                .item(&villages)
-                .text("mini-toggle", "Мини-виджет")
-                .text("mute", "Отключить звук")
-                .text("start", "Начать перерыв")
-                .text("pause", "Пауза на 15 мин / продолжить")
-                .text("focus", "Переключить концентрацию")
-                .text("settings", "Настройки")
-                .separator()
-                .text("quit", "Завершить Бипово")
-                .build()?;
+            let menu = build_menu(app.handle())?;
             TrayIconBuilder::with_id("efir")
                 .icon(app.default_window_icon().unwrap().clone())
                 .menu(&menu)

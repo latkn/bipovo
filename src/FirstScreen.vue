@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { lang, setLanguage } from "./locale";
 import {brand,atlasTitle,subtitle,starsSVG,landSVG} from "./village.js"
 import logo from "../preview/bipovo.svg"
 import "../preview/start.css";
@@ -6,6 +7,7 @@ const props=defineProps<{menu:boolean; atlas?:boolean}>();
 </script>
 <template>
 <div id="prologue" :data-stage="atlas?'atlas':menu?'menu':'form'">
+<button v-if="menu" class="change-language" @click="setLanguage(lang==='ru'?'en':'ru')">{{lang==='ru'?'English':'Русский'}}</button>
 <div v-html="starsSVG"></div>
 <div class="gameStage">
 <template v-if="menu">
@@ -18,6 +20,7 @@ const props=defineProps<{menu:boolean; atlas?:boolean}>();
 </div>
 </template>
 <style>
+#prologue .change-language{position:absolute;top:14px;left:14px;z-index:12;padding:6px 10px;color:#ffe9b7;background:#30284b;border:2px solid #705673;border-radius:4px;font-size:13px;cursor:pointer}
 #prologue {--card:#fff8df;--line:#b96c45;--muted:#533b4e;--ink:#392039;--green:#513a52; color-scheme:light}
 #prologue .gameStage h1 span{display:flex}
 #prologue .gameStage h1 img{height:auto}

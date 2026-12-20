@@ -2,6 +2,7 @@
 import { PeerSession, isHost, isPeer } from "./peer";
 import { parseInvite, inviteLink } from "./invite";
 import { t } from "./state";
+import { lang, serverMessage } from "./locale";
 import { ref, computed, watch, onMounted } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -69,7 +70,7 @@ async function copyInvite() {
     setTimeout(() => (copied.value = false), 2400);
   } catch {
     error.value = t(
-      "Выдели ссылку ниже и скопируй вручную",
+      t("Выдели ссылку ниже и скопируй вручную", "Select and copy the link below"),
       "Select and copy the link below",
     );
   }
@@ -228,7 +229,7 @@ function address(raw: string) {
     u.protocol !== "https:" &&
     !(u.protocol === "http:" && ["127.0.0.1", "localhost"].includes(u.hostname))
   )
-    throw Error("Нужен адрес HTTPS");
+    throw Error(t("Нужен адрес HTTPS", "An HTTPS address is required"));
   return u.origin;
 }
 function start() {
@@ -253,11 +254,11 @@ function start() {
         });
         return;
       }
-      if (/^(bipovo|efir):/i.test(link.value)) throw Error("Приглашение повреждено. Скопируй ссылку целиком.");
+      if (/^(bipovo|efir):/i.test(link.value)) throw Error(t("Приглашение повреждено. Скопируй ссылку целиком.", "Invalid invitation. Copy the full link."));
       const u = new URL(link.value);
       base = address(link.value);
       const [office, code] = u.hash.slice(1).split("/");
-      if (!code || !office) throw Error("Проверь ссылку");
+      if (!code || !office) throw Error(t("Проверь ссылку", "Check the link"));
       connect({ op: "join", name: name.value, office, code });
     }
   } catch (x) {
@@ -265,14 +266,14 @@ function start() {
   }
 }
 async function login(a: Account) {
-  status.value="Возвращаемся в деревню…";
+  status.value=t("Возвращаемся в деревню…", "Returning to village…");
   try {
     base = isPeer(a.server) ? a.server : address(a.server);
     const secret = await invoke<string>("credential", { account: identity(a) });
     connect({ op: "login", office: a.office, token: secret });
   } catch {
     void call("session", false);
-    status.value="";error.value = "Профиль недоступен. Используй новое приглашение.";
+    status.value="";error.value = t("Профиль недоступен. Используй новое приглашение.", "Profile unavailable. Use a new invitation.");
   }
 }
 function renameVillage(a:Account,title:string){
@@ -330,7 +331,7 @@ function connect(auth: object) {
     if(cue)villageSound(cue);
   }
   void call("session", true);
-  status.value = "Подключение…";
+  status.value = t("Подключение…", "Connecting…");
   const ws = isPeer(base)
     ? new PeerSession(base, auth)
     : new WebSocket(base.replace(/^http/, "ws") + "/ws");
@@ -351,7 +352,7 @@ function connect(auth: object) {
     peers.value = [];
     incoming.value = undefined;
     if (token && account.value) {
-      status.value = "Связь прервалась. Повтор через 5 секунд…";
+      status.value = t("Связь прервалась. Повтор через 5 секунд…", "Connection lost. Retrying in 5 seconds…");
       retry = window.setTimeout(
         () => connect({ op: "login", office: account.value?.office, token }),
         5000,
@@ -360,7 +361,7 @@ function connect(auth: object) {
       leave();
       error.value =
         (ws instanceof PeerSession && ws.message) ||
-        "Сервер недоступен. Проверь адрес и подключение.";
+        t("Сервер недоступен. Проверь адрес и подключение.", "Server unavailable. Check the address and connection.");
     }
   };
   ws.onmessage = async (e: { data: string }) => {
@@ -380,10 +381,10 @@ function connect(auth: object) {
           break;
         }
         leave();
-        error.value = m.msg;
+        error.value = serverMessage(m.msg);
         break;
       case "error":
-        error.value = m.msg;
+        error.value = serverMessage(m.msg);
         if (voice.value && m.msg.includes("LiveKit")) closeRadio();
         break;
       case "welcome": {
@@ -413,13 +414,13 @@ function connect(auth: object) {
             localStorage.setItem("profiles", JSON.stringify(profiles.value));
           } catch {
             error.value =
-              "Не удалось сохранить вход. Профиль доступен до отключения.";
+              t("Не удалось сохранить вход. Профиль доступен до отключения.", "Could not save login. The profile is available until disconnected.");
           }
         if(embedded.value && profiles.value.some(p=>identity(p)===identity(a)) && socket===ws){auto.value=identity(a); localStorage.setItem("rejoin",auto.value)}
         break;
       }
       case "music":notifyPanel("music",m);break;
-      case "studio":scene.value=m.data;if(m.conflict)notifyPanel("error","Стол уже изменился. Попробуй ещё раз");break;
+      case "studio":scene.value=m.data;if(m.conflict)notifyPanel("error",t("Стол уже изменился. Попробуй ещё раз", "The table has changed. Try again."));break;
       case "catVisit":receiveCat(m.visit);paintStudio();break;
       case "meow":
         if(me.value && m.room===me.value.room)villageSound("meow");
@@ -562,7 +563,7 @@ async function sound() {
     return;
   }
   if (!["available", "focus"].includes(current.value)) {
-    error.value = "Измени доступность, чтобы подключить звук";
+    error.value = t("Измени доступность, чтобы подключить звук", "Change your availability to connect audio");
     return;
   }
   try {
@@ -622,11 +623,11 @@ function saveMood() {
 const pick = ref(""),
   moodTab = ref(0);
 const moodGroups = computed(() => [
-  ["🎧 В потоке", "🍕 Обедаю", "✨ Рисую", "🚀 Запускаю", "💭 Задумался", "🌿 На паузе", "☕ Пью кофе", "💻 Работаю", "📞 На телефоне", "🫠 Плавлюсь", "🔥 Тушу пожар", "💡 Есть идея", "🪫 Устал", "🐈 Глажу кота", "👋 Всем привет", "🪄 Вайбкодинг"],
-  ["😊 Всё хорошо", "😁 Радуюсь", "⚡ Полон сил", "🫠 Плавлюсь", "😡 Злой", "😢 Грущу", "🪫 Устал", "🥱 Не выспался", "🤯 В шоке", "😕 В замешательстве", "😎 На чилле", "🦥 Сегодня медленно", "❤️ Влюблён", "🥳 Праздную", "🫥 Нет настроения", "😴 Засыпаю"],
-  ["💻 Работаю", "🤔 Думаю", "🪄 Вайбкодинг", "🎨 Творю", "🔥 Тушу пожар", "🎵 Слушаю музыку", "📚 Изучаю", "📞 На телефоне", "🎮 Играю", "🔍 Ищу", "🧠 Мозг компилируется", "🧪 Экспериментирую", "🧹 Разбираю завалы", "🧩 Собираю пазл", "🐙 Всё сразу", "🦉 Работаю допоздна"],
-  ["☕ Пью кофе", "🍔 Кушаю", "🍵 Пью чай", "🚬 На перекуре", "🚶 Гуляю", "🚽 Уединился", "🐈 Глажу кота", "🤒 Болею", "🌴 Мысленно в отпуске", "🛋️ Отдыхаю", "🚗 В пути", "🍺 Расслабляюсь", "💤 Сплю", "🏖️ Выходные", "🍕 Обедаю", "🪴 Расту потихоньку"],
-  ["💬 Хочу поболтать", "🛟 Нужна помощь", "💡 Есть идея", "🎉 Есть повод", "👂 Готов выслушать", "👋 Всем привет", "🌙 До завтра", "📻 Открыт для эфира", "🐝 Скучно одному", "🤝 Давайте вместе", "🛰️ На связи", "💌 Читаю почту", "🫶 Обнимаю", "🎙️ У микрофона", "🤫 Тихий час", "📝 На планёрке"],
+  [t("🎧 В потоке", "🎧 In the flow"), t("🍕 Обедаю", "🍕 Having lunch"), t("✨ Рисую", "✨ Drawing"), t("🚀 Запускаю", "🚀 Launching"), t("💭 Задумался", "💭 Thinking"), t("🌿 На паузе", "🌿 Paused"), t("☕ Пью кофе", "☕ Having coffee"), t("💻 Работаю", "💻 Working"), t("📞 На телефоне", "📞 On the phone"), t("🫠 Плавлюсь", "🫠 Melting"), t("🔥 Тушу пожар", "🔥 Putting out a fire"), t("💡 Есть идея", "💡 Have an idea"), t("🪫 Устал", "🪫 Tired"), t("🐈 Глажу кота", "🐈 Petting a cat"), t("👋 Всем привет", "👋 Hello everyone"), t("🪄 Вайбкодинг", "🪄 Vibe coding")],
+  [t("😊 Всё хорошо", "😊 All good"), t("😁 Радуюсь", "😁 Happy"), t("⚡ Полон сил", "⚡ Full of energy"), t("🫠 Плавлюсь", "🫠 Melting"), t("😡 Злой", "😡 Angry"), t("😢 Грущу", "😢 Sad"), t("🪫 Устал", "🪫 Tired"), t("🥱 Не выспался", "🥱 Sleep deprived"), t("🤯 В шоке", "🤯 Shocked"), t("😕 В замешательстве", "😕 Confused"), t("😎 На чилле", "😎 Chilling"), t("🦥 Сегодня медленно", "🦥 Taking it slow today"), t("❤️ Влюблён", "❤️ In love"), t("🥳 Праздную", "🥳 Celebrating"), t("🫥 Нет настроения", "🫥 No mood"), t("😴 Засыпаю", "😴 Falling asleep")],
+  [t("💻 Работаю", "💻 Working"), t("🤔 Думаю", "🤔 Thinking"), t("🪄 Вайбкодинг", "🪄 Vibe coding"), t("🎨 Творю", "🎨 Creating"), t("🔥 Тушу пожар", "🔥 Putting out a fire"), t("🎵 Слушаю музыку", "🎵 Listening to music"), t("📚 Изучаю", "📚 Learning"), t("📞 На телефоне", "📞 On the phone"), t("🎮 Играю", "🎮 Playing"), t("🔍 Ищу", "🔍 Searching"), t("🧠 Мозг компилируется", "🧠 Brain compiling"), t("🧪 Экспериментирую", "🧪 Experimenting"), t("🧹 Разбираю завалы", "🧹 Clearing a backlog"), t("🧩 Собираю пазл", "🧩 Doing a puzzle"), t("🐙 Всё сразу", "🐙 Everything at once"), t("🦉 Работаю допоздна", "🦉 Working late")],
+  [t("☕ Пью кофе", "☕ Having coffee"), t("🍔 Кушаю", "🍔 Eating"), t("🍵 Пью чай", "🍵 Having tea"), t("🚬 На перекуре", "🚬 Taking a smoke break"), t("🚶 Гуляю", "🚶 Walking"), t("🚽 Уединился", "🚽 Taking some time alone"), t("🐈 Глажу кота", "🐈 Petting a cat"), t("🤒 Болею", "🤒 Feeling sick"), t("🌴 Мысленно в отпуске", "🌴 Mentally on vacation"), t("🛋️ Отдыхаю", "🛋️ Resting"), t("🚗 В пути", "🚗 On the move"), t("🍺 Расслабляюсь", "🍺 Relaxing"), t("💤 Сплю", "💤 Sleeping"), t("🏖️ Выходные", "🏖️ Weekend"), t("🍕 Обедаю", "🍕 Having lunch"), t("🪴 Расту потихоньку", "🪴 Growing slowly")],
+  [t("💬 Хочу поболтать", "💬 Up for a chat"), t("🛟 Нужна помощь", "🛟 Need help"), t("💡 Есть идея", "💡 Have an idea"), t("🎉 Есть повод", "🎉 Something to celebrate"), t("👂 Готов выслушать", "👂 Happy to listen"), t("👋 Всем привет", "👋 Hello everyone"), t("🌙 До завтра", "🌙 See you tomorrow"), t("📻 Открыт для эфира", "📻 Open to broadcasting"), t("🐝 Скучно одному", "🐝 Lonely"), t("🤝 Давайте вместе", "🤝 Let’s team up"), t("🛰️ На связи", "🛰️ Online"), t("💌 Читаю почту", "💌 Reading email"), t("🫶 Обнимаю", "🫶 Hugging"), t("🎙️ У микрофона", "🎙️ At the microphone"), t("🤫 Тихий час", "🤫 Quiet hour"), t("📝 На планёрке", "📝 At the stand-up")],
 ]);
 function chooseMood(v: string) {
   draft.value = v;
@@ -737,8 +738,8 @@ function notifyPanel(op:string,value?:unknown){panel()?.efirNotify?.(op,value)}
 function enterSolo(){
   let local;
   try {local=JSON.parse(localStorage.getItem("bipovo.solo")||"null")}catch{}
-  account.value={id:"solo",name:"Я",server:"solo",office:"solo",title:"Мой домик"};
-  rooms.value=local?.rooms||{home:"Домик"};
+  account.value={id:"solo",name:"Я",server:"solo",office:"solo",title:t("Моя изба","My cabin")};
+  rooms.value=local?.rooms||{home:t("Изба","Cabin")};
   roomIcons.value=local?.icons||{};
   scene.value=local?.scene;
   peers.value=[{id:"solo",name:"Я",room:local?.room||"home",role:"owner",presence:physical.value,availability:"available",mood:""}];
@@ -749,7 +750,7 @@ watch(physical, value=>{if(solo.value && me.value){me.value.presence=value;paint
 function saveSolo(){
   try{
     localStorage.setItem("bipovo.solo",JSON.stringify({rooms:rooms.value,icons:roomIcons.value,room:me.value?.room,scene:scene.value}));
-  }catch{notifyPanel("error","Недостаточно места для сохранения")}
+  }catch{notifyPanel("error",t("Недостаточно места для сохранения", "Insufficient storage space"))}
   paintStudio();
 }
 function paintStudio(){
@@ -799,14 +800,14 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
   if(solo.value){
     switch(op){
       case "invite":case "press":case "deckSend":case "unmute":
-        notifyPanel("error","Ты в личной избе. Для общения создай деревню.");return;
+        notifyPanel("error",t("Ты в личной избе. Для общения создай деревню.", "You are in a personal cabin. Create a village to communicate."));return;
       case "move":if(ids[v]){me.value.room=ids[v];saveSolo()}return;
       case "roomSave":{
         const id=ids[v.index]||crypto.randomUUID();
         rooms.value[id]=v.name;roomIcons.value[id]=v.emoji;saveSolo();return;
       }
       case "scene":scene.value={...v.data,rev:(scene.value?.rev||0)+1};saveSolo();return;
-      case "import":notifyPanel("error","Импорт доступен в общей деревне");return;
+      case "import":notifyPanel("error",t("Импорт доступен в общей деревне", "Import is available in a shared village"));return;
       case "badge":case "profile":case "release":case "wave":return;
     }
   }
@@ -852,7 +853,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
       try{
         if(voice.value)await invoke("shortcuts",{keys:[v]});
         roomShortcut.value=v;localStorage.setItem("keys",JSON.stringify([v]));
-      }catch{notifyPanel("error","Сочетание занято")}
+      }catch{notifyPanel("error",t("Сочетание занято", "Shortcut already in use"))}
   }
 }));
 </script>
@@ -861,7 +862,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
     <div v-if="choosingVillage || (mapOpen && me && !status && page==='office')" ref="tuneHost" style="position:fixed;inset:0 0 auto auto;z-index:24001"></div>
     <FirstScreen :atlas="!!profiles.length && choosing && !account && !status" v-if="status || !account || !me" :menu="choosingVillage">
     <p class="loadingTown" v-if="status || (account && !me)">
-      {{ status || "Расставляем компьютеры…" }} <button class="textKey" @click="leave">{{ t("Отмена", "Cancel") }}</button>
+      {{ status || t("Расставляем компьютеры…", "Setting up computers…") }} <button class="textKey" @click="leave">{{ t("Отмена", "Cancel") }}</button>
     </p>
     <template v-else-if="!account">
       <template v-if="choosing">
@@ -869,14 +870,14 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
         <VillageAtlas v-if="profiles.length" :profiles="profiles" @enter="login" @forget="forget" @rename="renameVillage"/>
         <div class="startButtons">
           <button
-            class="mainKey" aria-label="Создать деревню"
+            class="mainKey" :aria-label="t('Создать деревню', 'Create village')"
             @click="
               create = true;
               external = false;
               choosing = false;
             "
           >
-            <span v-html="homeArt"/>{{ t("Создать деревню","Create town") }}</button>
+            <span v-html="homeArt"/>{{ t("Создать деревню","Create village") }}</button>
 <button class="aquaKey" @click="create = false;
               choosing = false;
             "
@@ -888,13 +889,13 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
         </button>
       </template>
       <form v-else class="join quest" @submit.prevent="start">
-        <header><button type="button" class="backKey" aria-label="Назад" @click="choosing = true">
+        <header><button type="button" class="backKey" :aria-label="t('Назад', 'Back')" @click="choosing = true">
           ←
         </button>
         <h2>
           {{
             create
-              ? t("Создать деревню", "Create town")
+              ? t("Создать деревню", "Create village")
               : t("Войти по приглашению", "Join by invite")
           }}
         </h2><i/></header><div class="questBody">
@@ -960,7 +961,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
         }}</small>
         <small v-if="!create">{{
           t(
-            "Участники увидят имя, домик, присутствие и статус.",
+            "Участники увидят имя, избу, присутствие и статус.",
             "Members see your name, room, presence and status.",
           )
         }}</small>
@@ -973,7 +974,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
         </button>
       </div></form>
     </template></FirstScreen>
-    <iframe v-else-if="me && (embedded || solo)" ref="studioFrame" allow="display-capture; microphone; camera; autoplay" title="Бипово" src="/studio/index.html" style="background:#191739;position:fixed;inset:0;width:100vw;height:100vh;border:0;z-index:5000"></iframe>
+    <iframe v-else-if="me && (embedded || solo)" ref="studioFrame" allow="display-capture; microphone; camera; autoplay" title="Bipovo" :src="lang==='en'?'/studio/en/index.html':'/studio/index.html'" style="background:#191739;position:fixed;inset:0;width:100vw;height:100vh;border:0;z-index:5000"></iframe>
     <template v-else-if="me">
       <div class="between">
         <h2>{{ account.title }}</h2>
@@ -987,7 +988,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
         <span class="selfStatusDot" :class="physical"></span>
         <span><b>{{ me.name }}</b><small>{{ embedded && transmitting ? t("В эфире", "On air") : presence[physical] }} · {{ modes[current] }} · {{ mood || t("Добавить статус", "Set a status") }}</small></span><span>⌄</span>
       </button>
-      <nav class="roomSwitch" aria-label="Домики">
+      <nav class="roomSwitch" :aria-label="t('Избы', 'Cabins')">
         <button v-for="(n, r) in rooms" :key="r" :class="{selected: me.room === r}" :aria-pressed="me.room === r" @click="me.room !== r && move(String(r))">{{ roomIcons[r] || '⌂' }} {{ n }} <small>{{ peers.filter(p => p.room === r).length }}</small></button>
       </nav>
       <template v-if="embedded">
@@ -1064,7 +1065,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
         </section>
         <small v-if="me.radio === undefined">{{
           t(
-            "Для рации владельцу нужно обновить Бипово.",
+            t("Для рации владельцу нужно обновить Бипово.", "The host needs to update Bipovo for radio."),
             "Ask the host to update Bipovo for voice.",
           )
         }}</small><RadioPanel
@@ -1222,7 +1223,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
         </button>
       </div>
       <details class="roomManagement"><summary>{{ t("Управление офисом", "Office management") }} · {{ rooms[me.room] }}</summary>
-      <div class="between"><h2>{{ t("Домики", "Rooms") }}</h2><button v-if="me.room !== home" @click="move(home)"><Home />{{ t("Домой", "Home") }}</button></div>
+      <div class="between"><h2>{{ t("Избы", "Cabins") }}</h2><button v-if="me.room !== home" @click="move(home)"><Home />{{ t("Домой", "Home") }}</button></div>
       <details
         v-for="(n, r) in rooms"
         :key="r"
@@ -1318,18 +1319,18 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
           </div></template
         >
       </details>
-      <details v-if="admin || open"><summary>{{ t("Добавить или настроить домик", "Add or edit a room") }}</summary><form class="row wrap" @submit.prevent="roomSave">
+      <details v-if="admin || open"><summary>{{ t("Добавить или настроить избу", "Add or edit a cabin") }}</summary><form class="row wrap" @submit.prevent="roomSave">
           <input
           required
           v-model.trim="newRoom"
           maxlength="50"
-          :placeholder="t('Название домика', 'Room name')"
-        /><input v-model.trim="roomIcon" maxlength="32" :placeholder="t('Эмодзи домика · Win + точка', 'Room emoji · Win + period')" aria-label="Эмодзи домика" />
+          :placeholder="t('Название избы', 'Cabin name')"
+        /><input v-model.trim="roomIcon" maxlength="32" :placeholder="t('Эмодзи избы · Win + точка', 'Cabin icon · Win + period')" :aria-label="t('Эмодзи избы', 'Cabin icon')" />
         <input v-if="renaming"
           required
           v-model.trim="newRoom"
           maxlength="50"
-          :placeholder="t('Название домика', 'Room name')"
+          :placeholder="t('Название избы', 'Cabin name')"
         /><button>
           <Plus />{{
             renaming ? t("Сохранить", "Save") : t("Добавить", "Add")
@@ -1366,8 +1367,8 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
         <label
           ><input type="checkbox" :checked="open" @change="send('policy')" />{{
             t(
-              "Разрешить участникам создавать домики",
-              "Allow members to create rooms",
+              "Разрешить участникам создавать избы",
+              "Allow members to create cabins",
             )
           }}</label
         >
@@ -1381,7 +1382,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
           <div class="row wrap"><input v-model="draft" maxlength="80" :placeholder="t('Текст статуса', 'Status text')"/><button @click="saveMood();statusOpen=false">{{ t("Сохранить", "Save") }}</button><button @click="draft='';saveMood();statusOpen=false">{{ t("Очистить", "Clear") }}</button></div>
           <h3>{{ t("Как со мной связаться", "Availability") }}</h3>
           <div class="moodTabs"><button v-for="(n,k) in modes" :class="{selected:availability===k}" @click="availability=k">{{ n }}</button></div>
-          <small>{{ ({available:t('Слышу домик и общий эфир. Мне можно помахать.','Hear my room and hallway. Greetings are welcome.'),focus:t('Слышу только свой домик. Без приветствий.','Hear my room only. No greetings.'),meeting:t('Полная тишина. Рация и приветствия выключены.','Silence. Radio and greetings are off.'),dnd:t('Тишина. Причину коллеги не увидят.','Silence. Teammates will not see a reason.'),off:t('Входящий эфир выключен.','Incoming audio is off.')})[current] }}</small>
+          <small>{{ ({available:t('Слышу избу и общий эфир. Мне можно помахать.','Hear my cabin and village broadcasts. Greetings are welcome.'),focus:t('Слышу только свою избу. Без приветствий.','Hear my cabin only. No greetings.'),meeting:t('Полная тишина. Рация и приветствия выключены.','Silence. Radio and greetings are off.'),dnd:t('Тишина. Причину коллеги не увидят.','Silence. Teammates will not see a reason.'),off:t('Входящий эфир выключен.','Incoming audio is off.')})[current] }}</small>
         </section>
       </div>
       <label
@@ -1414,7 +1415,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
         ><input type="checkbox" v-model="hall" />{{
           t(
             "Слушать коридор при подключении звука",
-            "Listen to hallway when joining audio",
+            "Listen to village broadcasts when joining audio",
           )
         }}</label
       >

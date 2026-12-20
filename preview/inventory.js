@@ -178,7 +178,7 @@
               '">×</button></footer></article>',
           )
           .join("") ||
-        '<div class="emptyBoard">Здесь будут записки для всей комнаты</div>';
+        '<div class="emptyBoard">Здесь будут записки для всей избы</div>';
     }
     const form = $("pinForm");
     form.insertAdjacentHTML(

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
+import { lang, setLanguage } from "./locale";
 import { cfg, act, t, call, error, page, type Config } from "./state";
+const selectedLanguage = ref<string>(lang);
 const c = ref<Config>(JSON.parse(JSON.stringify(cfg.value))),
   auto = ref<boolean>();
 const panel = ref<HTMLDialogElement>();
@@ -30,8 +32,11 @@ function minute(event: Event) {
   return h * 60 + m;
 }
 async function save() {
-  const {schedule,start,end,tips,stats,lang} = c.value;
-  if (await act("config", {...cfg.value,schedule,start,end,tips,stats,lang})) page.value = "office";
+  const {schedule,start,end,tips,stats} = c.value;
+  if (await act("config", {...cfg.value,schedule,start,end,tips,stats,lang:selectedLanguage.value})) {
+    await setLanguage(selectedLanguage.value);
+    page.value = "office";
+  }
 }
 </script>
 <template>
@@ -51,7 +56,7 @@ async function save() {
         :value="time(c.end)"
         @change="c.end = minute($event)"
     /></label>
-    <label>Язык / Language<select v-model="c.lang">
+    <label>{{t("Язык", "Language")}}<select v-model="selectedLanguage">
         <option value="ru">Русский</option>
         <option value="en">English</option>
       </select></label

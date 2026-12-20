@@ -8,16 +8,16 @@ pub fn shortcuts(app: AppHandle, keys: Vec<String>) -> Result<(), String> {
         return Ok(());
     }
     if keys.len() != 1 {
-        return Err("Укажи одно сочетание для кабинета".into());
+        return Err(crate::language::tr("Укажи одно сочетание для кабинета", "Specify one shortcut for the room").into());
     }
     for key in &keys {
         let s: Shortcut = key.parse().map_err(|_| {
             let _ = m.unregister_all();
-            "Проверь сочетание клавиш"
+            crate::language::tr("Проверь сочетание клавиш", "Check the keyboard shortcut")
         })?;
         if s.mods.is_empty() {
             let _ = m.unregister_all();
-            return Err("Добавь Ctrl, Alt или Shift".into());
+            return Err(crate::language::tr("Добавь Ctrl, Alt или Shift", "Add Ctrl, Alt or Shift").into());
         }
         if let Err(e) = m.on_shortcut(s, move |a, _, event| {
             if let Some(w) = a.get_webview_window("main") {
@@ -49,6 +49,6 @@ pub fn credential(account: String, secret: Option<String>) -> Result<String, Str
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
-        Err("Нет системного хранилища".into())
+        Err(crate::language::tr("Нет системного хранилища", "System credential storage is unavailable").into())
     }
 }

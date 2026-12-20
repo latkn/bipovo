@@ -374,7 +374,7 @@
         receiveAway: i === 3,
       }));
       map.members.splice(0, map.members.length, ...group);
-      switcher.textContent = "Вернуть обычную комнату";
+      switcher.textContent = "Вернуть обычную избу";
     } else {
       map.members.splice(0, map.members.length, ...saved);
       saved = null;

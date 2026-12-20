@@ -28,7 +28,7 @@ Sometimes the cat drops by. The cat keeps its own hours.
 
 Your computer hosts the village. Keep Bipovo running and your computer awake and online so teammates can join.
 
-Version 0.9.2 has a Russian interface. The English README covers the same features.
+The English interface is available in the source build on `main`. Release 0.9.2 is in Russian. In the source build, choose **English** on the welcome screen or open **Settings → Application → Language** and save.
 
 ## Why we built it
 

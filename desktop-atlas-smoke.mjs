@@ -19,15 +19,42 @@ try{
     localStorage.setItem("profiles",JSON.stringify(profiles));
     window.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener(){}};
     let running=false;
+    window.isTauri=true;
     window.__TAURI_INTERNALS__={metadata:{currentWindow:{label:"main"}},transformCallback:()=>1,invoke:async(op,args)=>{
       if(op==="village_hosts")return [{...profiles[0],running,online:running,active:false,guests:0}];
       if(op==="village_host"){running=args.running;return}
       if(op==="village_roster" && args.server===profiles[0].server)return {rooms:[["Лера"]],title:"Рабочий бор"};
+      if(op==="get_language")return localStorage.getItem("testLang")||"ru";
+      if(op==="set_language"){localStorage.setItem("testLang",args.language);return;}
       if(op==="village_roster")return {rooms:[["Мама"],[],["Папа"]],title:"Семья"};
       return {e:{current:null,cfg:{mode:"studio",every:[60,900,60],enabled:[false,true,false],duration:[60,60,60],start:540,end:1080,idle:30,idle_reset:120},used:[0,0,0],day:{}}};
     }};
   });
   await p.goto("http://127.0.0.1:15263");
+  await p.getByText("Мама · Папа").waitFor();
+  await p.getByRole("button",{name:"English",exact:true}).click();
+  await p.locator('html[lang="en"] #prologue').waitFor();
+  await p.getByText("Мама · Папа").waitFor();
+  await p.screenshot({path:".tmp-en-atlas.png"});
+  await p.getByText("Use on my own",{exact:true}).click();
+  const english=p.frameLocator("iframe");
+  await english.locator("#village").waitFor();
+  assert.match(await p.locator("iframe").getAttribute("src"),/studio\/en\//);
+  await p.screenshot({path:".tmp-en-cabin.png"});
+  await english.locator("#houseSign").click();
+  await english.locator('.houseGallery button[aria-label="Marketing"]').waitFor();
+  await p.keyboard.press("Escape");
+  await english.locator(".seat .mood").first().click();
+  await english.locator("#message").waitFor();
+  await p.screenshot({path:".tmp-en-status.png"});
+  await p.keyboard.press("Escape");
+  await p.evaluate(()=>window.dispatchEvent(new CustomEvent("efir-studio",{detail:{op:"desktop"}})));
+  await p.locator(".systemPrefs select").selectOption("ru");
+  await p.click(".systemPrefs .primary");
+  await p.locator('html[lang="ru"] iframe[src="/studio/index.html"]').waitFor();
+  await p.evaluate(()=>localStorage.removeItem("rejoin"));
+  await p.reload();
+  await p.locator('html[lang="ru"] #prologue').waitFor();
   await p.getByText("Мама · Папа").waitFor();
   await p.locator("#menuTune").click();
   assert.equal(await p.evaluate(()=>localStorage.getItem("bipovo.tune")),"off");
