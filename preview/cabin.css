@@ -607,3 +607,12 @@ body :is(img,svg) { -webkit-user-drag: none }
 #lights.unlit .bulbHalo { opacity:0 }
 #lights.unlit .bulbGlass { fill:#49374c }
 #cabin #lights.unlit .glimmer { animation:none;fill:#907276;opacity:1 }
+
+#cabin .signboard button[data-hint]{overflow:visible}
+#cabin .signboard button[data-hint]:is(:hover,:focus-visible)::after{
+  content:attr(data-hint);position:absolute;top:calc(100% + 9px);left:50%;transform:translateX(-50%);
+  color:#fff1cf;background:#392338;border:2px solid #e6a862;box-shadow:0 3px #24172d;
+  padding:6px 9px;font:700 13px/1.35 system-ui;white-space:normal;width:max-content;
+  max-width:min(235px,46vw);overflow-wrap:anywhere;pointer-events:none;z-index:25;
+}
+#cabin .signboard button:disabled{opacity:.42;cursor:default}

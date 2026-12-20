@@ -1,11 +1,270 @@
 (()=>{
-const styles=["Рассвет","Закат","Лунная ночь","Сирень"];
+const styles=["Утро у реки","Закат у мельницы","Зимняя деревня","Яблоневый сад","Бали · рисовые террасы","По сезонам"];
 const items=["Монстера","Аквариум","Кот","Кактус","Книги","Ёлка","Магнитофон","Пусто"];
-const views=["none","hue-rotate(315deg) saturate(1.35) sepia(.24)","hue-rotate(42deg) brightness(.53) saturate(1.5)","hue-rotate(85deg)"];
+// Paint each panorama once. Only its original numeric slot travels over the wire.
+const landscapes = [];
+const still=matchMedia("(prefers-reduced-motion: reduce)");
+let catWalk;
+window.catOutside=(delay=0)=>{catWalk={room:me.room,start:performance.now()+delay}};
+window.catDestination=(room,start)=>{
+  if(catWalk && room>=0 && start>Date.now() && catWalk.target==null){
+    catWalk.target=room;
+    catWalk.duration=Math.max(2000,Math.min(10400,start-Date.now()-500));
+  }
+};
+function drawLife(layer,i,now){
+  const scene=landscapes[i], c=layer.getContext("2d");
+  c.clearRect(0,0,288,96);
+  const t=still.matches?0:now/1000;
+  const hover=document.querySelector("#nextHouse:hover,#prevHouse:hover");
+  const pos=hover && scene.ids.indexOf(Number(hover.dataset.roomHint));
+  if(hover && pos>=0){
+    const x=scene.plots[pos]+7,y=29+(pos%2)*6;
+    for(let n=0;n<5;n++){
+      c.fillStyle="#492337";c.fillRect(x-5+n,y+n,11-n*2,2);
+      c.fillStyle="#ffe99c";c.fillRect(x-4+n,y+n,9-n*2,1);
+    }
+  }
+  const dot=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(Math.round(x),Math.round(y),w,h)};
+  if(i===1){
+    const x=scene.mx;
+    for(let n=0;n<4;n++){
+      const a=t*Math.PI/19+0.65+n*Math.PI/2;
+      for(let j=1;j<=19;j++){
+        const dx=x+j*Math.cos(a),dy=39+j*Math.sin(a);
+        if(j>6)dot(dx-2*Math.sin(a),dy+2*Math.cos(a),3,3,"#a66449");
+        dot(dx,dy,2,2,"#573145");
+      }
+    }
+    dot(x-1,38,4,4,"#f4b855");
+  }
+  for(const [x,y] of scene.chimneys)for(let k=0;k<4;k++){
+    const u=(t/12+x*.02+k*.25)%1;
+    dot(x+10*u+Math.sin(7*u),y-19*u,2+Math.floor(u*6),2,"rgba(255,244,218,"+(.56*(1-u))+")");
+  }
+  if(i===2)for(let n=0;n<38;n++){
+    const y=(n*31+t*(2+n%4))%96;
+    dot((n*83+6*Math.sin(t*.33+n))%288,y,1,1,"#fff9e6aa");
+  }
+  if(catWalk && !still.matches && catWalk.room===me.room){
+    const pos=scene.ids.indexOf(catWalk.target);
+    if(pos<0){if(now-catWalk.start>16000)catWalk=null;return}
+    const u=(now-catWalk.start)/catWalk.duration;
+    const door=scene.plots[pos]+13, ground=62+(pos%2)*6;
+    if(u>=1)catWalk=null;
+    else if(u>=0){
+      const from=door<144?240:48;
+      const step=Math.floor(t*4)%2;
+      if(u>=.64){
+        dot(door-5,ground-14,11,15,"#472941");
+        dot(door-4,ground-13,9,13,"#ffcf78");
+        dot(door+5,ground-12,2,13,"#803d39");
+      }
+      if(u<.68){
+        const x=Math.round(from+(door-from)*u/.68);
+        c.save();
+        c.translate(x,74);
+        if(from<door)c.scale(-1,1);
+        dot(-8,2,16,1,"#3d263655");
+        dot(-6,-5,12,6,"#45273b");dot(-5,-4,10,4,"#ff9952");
+        dot(-8,-8,6,6,"#45273b");dot(-8,-9,1,2,"#45273b");dot(-3,-9,1,2,"#45273b");
+        dot(-7,-7,4,4,"#ffb666");dot(-7,-6,1,1,"#402631");
+        dot(6,-8+step,2,5,"#f6964a");
+        dot(-6+step,1,3,2,"#442038");dot(3-step,1,3,2,"#442038");
+        c.restore();
+      }else{
+        // Fixed-size rear view. The lintel and the door occlude the sprite.
+        const feet=Math.round(76+(ground-5-76)*Math.min(1,(u-.68)/.29));
+        const ink="#45273b", fur="#ff9952", cream="#ffe1a3";
+        c.save();
+        c.beginPath();
+        c.rect(door-4,ground-13,9,13);
+        c.rect(door-9,ground,19,24);
+        c.clip();
+        c.translate(door,feet);
+        dot(-3,-11,7,6,ink);
+        dot(-3,-12,2,2,ink);dot(2,-12,2,2,ink);
+        dot(-2,-10,5,4,fur);
+        for(const side of [-1,1]){
+          const lift=side===1?step:1-step;
+          dot(side*2-1,-3-lift,3,4,ink);
+          dot(side*2-1,-1-lift,2,1,cream);
+        }
+        dot(-3,-8,7,6,ink);dot(-4,-6,9,4,ink);
+        dot(-3,-6,7,4,fur);dot(-2,-7,5,5,fur);
+        dot(-3,-5,2,1,"#bc5538");dot(2,-5,2,1,"#bc5538");
+        dot(-2,-3,2,1,cream);dot(1,-3,2,1,cream);
+        const sway=Math.round(2*Math.sin(t*5));
+        for(let j=0;j<9;j++){
+          const dx=Math.round(sway*j*j/64);
+          dot(dx-1,-6-j,3,2,ink);
+          dot(dx,-5-j,1,1,j>=7?cream:j%3===0?"#bc5538":fur);
+        }
+        c.restore();
+        const closed=Math.round(9*Math.max(0,(u-.92)/.08));
+        if(closed)dot(door+5-closed,ground-13,closed,13,"#803d39");
+      }
+    }
+  }
+}
+function attachLife(el,i,custom){
+  let layer=el.querySelector(".vistaLife");
+  if(custom){layer?.remove();return}
+  if(!layer){
+    layer=document.createElement("canvas");
+    layer.width=288;layer.height=96;layer.className="vistaLife";
+    layer.setAttribute("aria-hidden","true");el.append(layer);
+  }
+  layer.dataset.sky=i;
+  drawLife(layer,i,performance.now());
+}
+setInterval(()=>{
+  if(document.hidden||still.matches||document.querySelector("#town:not([hidden])"))return;
+  const layer=document.querySelector("#popup[open] .vistaLife")||document.querySelector(".studio .vistaLife");
+  if(layer && layer.getClientRects().length)drawLife(layer,+layer.dataset.sky,performance.now());
+},200);
+
+function landscape(i) {
+  const ids = Array.from({length:Math.min(rooms.length,6)},(_,n)=>
+    rooms.length<=6?n:(me.room + rooms.length + n - 2)%rooms.length);
+  const lit=ids.map(id=>team.some(p=>p.room===id&&!p.offline));
+  const stamp=ids.join()+":"+lit.join();
+  if (landscapes[i]?.stamp===stamp) return landscapes[i].url;
+  const canvas = document.createElement("canvas");
+  canvas.width = 288; canvas.height = 96;
+  const ctx = canvas.getContext("2d");
+  const [sky,light,haze,hill,meadow,shade,tree,leaf,roof,wood] = [
+    ["#739fc7","#ffe3ae","#acb6a1","#79a990","#93bf75","#42685b","#35685b","#649151","#bc5946","#e6a761"],
+    ["#905c96","#ffb65e","#cc7560","#a55c61","#d3954d","#653b51","#563651","#9f5042","#763847","#c26e45"],
+    ["#202253","#856eb1","#645b94","#4d5387","#9faede","#3c3764","#2d345f","#4c6291","#9eacd9","#865373"],
+    ["#5d9bb5","#ffecd0","#a6b691","#7da579","#b2c96c","#494657","#326156","#628844","#a05359","#f1b779"],
+    ["#459acc","#ffe4aa","#75afb0","#288a82","#81bb58","#273d4c","#145451","#469655","#c67738","#d88f54"]
+  ][i];
+  const box=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h)};
+  const disc=(x,y,r,c)=>{
+    for(let j=-r;j<=r;j++){
+      const n=Math.floor(Math.sqrt(r*r-j*j));box(x-n,y+j,2*n+1,1,c);
+    }
+  };
+  let seed=119+i;
+  const rand=n=>Math.floor((seed=seed*16807%2147483647)/2147483647*n);
+  const grad=ctx.createLinearGradient(0,4,0,57);
+  grad.addColorStop(0,sky);grad.addColorStop(1,light);
+  box(0,0,288,96,grad);
+  const sun=[91,177,116,203][i];
+  disc(sun,i===1?41:30,9,"#fff4c2");
+  if(i===2){
+    disc(sun+4,27,8,"#514880");
+    for(let n=0;n<65;n++)box(rand(288),rand(44),1,1,"#fff2cd");
+  }else{
+    for(let n=0;n<9;n++){
+      const x=rand(255),y=14+rand(27);
+      box(x,y,28,2,light);box(x+6,y-2,14,2,light);box(x+10,y-4,6,2,light);
+    }
+    for(let n=0;n<4;n++){
+      const x=125+rand(29),y=26+rand(9);
+      box(x,y,2,1,shade);box(x+2,y+1,1,1,shade);box(x+3,y,2,1,shade);
+    }
+  }
+  for(let x=0;x<288;x+=2){
+    box(x,45+6*Math.cos(x*Math.PI/48+i),2,55,haze);
+    box(x,53+4*Math.sin(x*Math.PI/36),2,50,hill);
+  }
+  box(0,61,288,35,meadow);
+  for(let n=0;n<130;n++)box(rand(288),62+rand(34),2+rand(6),1,n%2?hill:light);
+  function pine(x,y,h){
+    box(x-1,y-h,2,h,shade);
+    for(let a=0;a<3;a++)for(let b=0;b<6;b++){
+      const w=a+Math.floor(b*.8);
+      box(x-w,y-h+a*4+b,w*2+1,1,tree);
+      box(x-w,y-h+a*4+b,w,1,i===2&&b<3?"#d2daff":leaf);
+    }
+  }
+  if(i===4){
+    for(let n=0;n<36;n++)box(185-n*2,18+n,4+n*4,1,n<5?"#c0dace":"#49959a");
+    for(let x=0;x<288;x+=2){
+      const offset=4*Math.sin(x*Math.PI/72);
+      for(let j=0;j<6;j++){
+        const y=55+offset+j*7;
+        box(x,y,2,7,j%2?"#72aa47":"#96c257");box(x,y,2,2,"#347656");box(x,y+2,2,1,"#b8d85c");
+      }
+    }
+  }else for(let x=1;x<286;x+=5+rand(8))pine(x,60+rand(5),15+rand(10));
+  const chimneys=[];
+  function cottage(x,y,n){
+    const glow=lit[n], trim=["#bc564c","#419181","#7760a0","#4676a4","#b77946","#8a5465"][ids[n]%6];
+    const tiles=i===2?"#e5e9ff":trim;
+    if(glow)chimneys.push([x+21,y-24]);
+    box(x-3,y,35,2,hill);box(x,y-13,28,14,shade);
+    for(let j=0;j<6;j++)box(x+1,y-12+j*2,26,1,wood);
+    box(x+19,y-23,4,9,shade);
+    for(let j=0;j<10;j++){
+      box(x+6-j,y-23+j,16+2*j,2,shade);
+      box(x+7-j,y-23+j,14+2*j,1,tiles);
+      if(j%3===2)box(x+10,y-23+j,9,1,shade+"55");
+      box(x+7-j,y-23+j,2,1,light);
+    }
+    // Front gable, attic, carved eaves and shutters.
+    for(let j=0;j<11;j++){
+      box(x+7-j,y-25+j,2*j+1,1,shade);
+      if(j>1)box(x+8-j,y-24+j,2*j-1,1,wood);
+      box(x+6-j,y-25+j,2,1,light);
+      box(x+8+j,y-25+j,2,1,light);
+    }
+    box(x+5,y-19,5,5,shade);box(x+6,y-18,3,3,glow?"#ffd478":tree);
+    box(x-1,y-14,30,1,tiles);box(x+18,y-24,6,2,shade);
+    for(const k of [3,18]){
+      box(x+k-2,y-11,11,8,trim);box(x+k-1,y-3,9,1,light);
+      box(x+k,y-11,7,8,shade);
+      box(x+k+1,y-10,5,6,glow?"#ffd673":"#303253");box(x+k+3,y-10,1,6,shade);box(x+k,y-8,6,1,shade);if(glow){box(x+k+1,y-6,5,2,"#fff4ad");box(x+k-2,y-13,11,12,"#ffc94430");}
+    }
+    box(x+11,y-9,5,10,shade);box(x+14,y-5,1,1,light);
+  }
+  const plots=[[],[177],[60,191],[49,141,209],[45,119,164,215],[42,77,139,174,211],[34,68,132,162,192,222]][ids.length];
+  plots.forEach((x,n)=>cottage(x,62+(n%2)*6,n));
+  if(i===0){
+    for(let y=0;y<28;y++){
+      const x=118+23*Math.sin(y/7);box(x-y,61+y,17+2*y,1,"#629fb5");
+      box(x+rand(12),61+y,rand(9),1,"#bde6da");
+    }
+    box(94,71,77,4,shade);box(94,70,77,2,wood);
+    for(let x=97;x<171;x+=14)box(x,66,2,12,shade);
+    box(96,66,74,1,wood);
+  }
+  if(i===1){
+    const mx=ids.length>=5?116:101;
+    for(let j=0;j<31;j++)box(mx-5-(j>>3),36+j,11+2*(j>>3),1,wood);
+    for(let j=0;j<9;j++)box(mx-j,29+j,2*j+1,1,roof);
+    box(mx-2,51,5,8,shade);box(mx-1,52,3,6,light);
+    box(mx-9,46,19,2,shade);
+  }
+  if(i===3)for(const x of [28,112,253,272]){
+    box(x-2,41,5,35,shade);
+    for(const dx of [-8,8,0]){
+      const y=dx?47:38;
+      disc(x+dx,y,12,tree);disc(x+dx-2,y-3,10,leaf);
+      for(let n=0;n<16;n++)box(x+dx-8+rand(15),y-10+rand(15),2,2,n%2?"#ffc3cd":"#fff1da");
+    }
+  }
+  if(i===4)for(const x of [22,89,201,263]){
+    const h=x===89?34:27;
+    for(let j=0;j<43;j++)box(x+6*Math.sin(j/14),h+j,3,2,j%4?shade:wood);
+    for(const dir of [-1,1])for(let n=0;n<3;n++)for(let j=0;j<19;j++){
+      const y=h+(n-1)*j*.68+j*j*.045-5*Math.sin(j/7);
+      box(x+dir*j,y,2,j%3?4:6,tree);box(x+dir*j,y-1,2,2,leaf);
+    }
+    box(x,h+3,4,4,wood);
+  }else for(const x of [15,25,253,272,282])pine(x,82,30+rand(17));
+  for(let x=0;x<288;x+=9){box(x,81,3,14,shade);box(x,81,3,2,i===2?light:wood)}
+  box(0,85,288,2,shade);box(0,91,288,2,shade);
+  const url=canvas.toDataURL();
+  landscapes[i]={stamp,canvas,chimneys,url,ids,plots,mx:ids.length>=5?116:101};
+  return url;
+}
 const inventoryKey="efir.workshop.rooms.v1";
 let furniture=[],backup,officeTitle="Наш офис";
 function layout(i){
-  return furniture[i]??={sky:i%4,left:[0,1,2][i%3],right:6};
+  return furniture[i]??={sky:furniture[0]?.sky??5,left:[0,1,2][i%3],right:6};
 }
 function sprite(id){
   const ink="#232e42",cream="#ffefc4",yellow="#ffbd58",teal="#6ad3bd",red="#ff775f";
@@ -40,7 +299,12 @@ function sprite(id){
 const chestArt='<svg class="toy" viewBox="0 0 40 32" shape-rendering="crispEdges" aria-hidden="true"><path fill="#352c39" d="M3 9h3V6h28v3h3v20H3z"/><path fill="#af5941" d="M5 10h3V8h24v2h3v6H5zm0 8h30v9H5z"/><path fill="#ef9355" d="M6 11h28v3H6zm1 8h26v3H7z"/><path fill="#ffd47a" d="M8 8h3v8H8zm21 0h3v8h-3zM8 18h3v9H8zm21 0h3v9h-3zM16 14h8v8h-8z"/><path fill="#392f43" d="M19 16h2v4h-2z"/><path fill="#fff3ac" d="M4 1h2v6H4zM2 3h6v2H2zm32-2h2v4h-2z"/></svg>';
 const promptText="Преврати предмет или питомца с приложенного фото в маленький предмет для пиксельного офиса. Сохрани узнаваемую позу, окрас и особые приметы. Один объект целиком, вид спереди с чуть видимой верхней гранью, как на столе. Пиксель-арт 48 × 48, тёмный ступенчатый контур, 8–12 цветов, свет сверху слева. Прозрачный фон PNG, без текста, рамок, пола, людей и декора. Центрируй объект, оставь по краям 2 пикселя.";
 function dayKey(){const d=new Date();return d.toDateString()}
-function placed(id,x=50,y=65){return {id,x,y}}
+function turnDuck(obj){
+  if(obj && (obj.id===100 || obj.id===600 || (obj.id>=1100 && obj.id<1484 && (obj.id-1100)%3===1)))
+    obj.duckRight=Math.random()<0.5;
+  return obj;
+}
+function placed(id,x=50,y=65){return turnDuck({id,x,y})}
 let library=[],dragging=null,previousRoom=-1;
 function ensure(d){
   if(!d.objects)d.objects=[d.left,d.right].flatMap((id,k)=>id<6?[placed(id,k?78:13,65)]:[]);
@@ -96,6 +360,26 @@ function storeDeck(){
   saveRooms();renderDecor();
   notice("Магнитофон в сундуке. В кабинете тишина.");
 }
+function seasonSky(){
+  return [2,3,0,1][Math.floor(((new Date().getUTCMonth()+1)%12)/3)];
+}
+const personalKey=()=>"bipovo.window.v1."+(window.vistaProfile||window.boardTown||"preview");
+function personalView(){
+  try{
+    const v=JSON.parse(localStorage.getItem(personalKey()));
+    if(Number.isInteger(v?.sky)&&styles[v.sky]&&(!v.picture||/^data:image\/(png|webp);base64,[A-Za-z0-9+/=]+$/.test(v.picture)))return v;
+  }catch{}
+}
+function villageView(){
+  const first=layout(0);
+  // Old saves had a different sky per room. Use the seasonal default for those.
+  if(!first.picture && rooms.some((_,n)=>layout(n).sky!==first.sky))return {sky:5};
+  return first;
+}
+function currentView(){
+  const choice=personalView()||villageView();
+  return {picture:choice.picture,sky:choice.sky===5?seasonSky():choice.sky};
+}
 function renderDecor(){
   hideChest();
   const d=ensure(layout(me.room)),view=document.querySelector(".studio .view");
@@ -103,9 +387,12 @@ function renderDecor(){
     if(previousRoom===1)stopTrack();
     previousRoom=me.room;
   }
-  view.classList.toggle("photo",!!d.picture);
-  view.style.backgroundImage=d.picture?"url("+d.picture+")":"";
-  view.style.filter=d.picture?"none":views[d.sky];
+  const vista=currentView();
+  view.classList.add("photo");
+  view.classList.toggle("villageView",!vista.picture);
+  view.style.backgroundImage="url("+(vista.picture||landscape(vista.sky))+")";
+
+  attachLife(view,vista.sky,vista.picture);
   if(!document.querySelector(".skyEdit"))view.parentElement.insertAdjacentHTML("beforeend",btn("landscape",'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg>',"skyEdit",'title="Изменить вид из окна" aria-label="Изменить вид из окна"'));
   document.querySelectorAll(".studio .deskTray").forEach(x=>x.remove());
   view.parentElement.insertAdjacentHTML("beforeend",'<div class="deskTray">'+
@@ -216,24 +503,33 @@ document.addEventListener("keydown",e=>{
 });
 
 function scenery(){
-  const d=layout(me.room);
+  const own=personalView(), common=villageView(), d=own||common;
   show("Вид из окна",'<div class="panorama" id="skySample"></div>'+
     '<label class="field skyField">Пейзаж<select id="skyList"></select></label>'+
     '<label class="loadSong">Выбрать картинку<input id="sceneFile" type="file" accept="image/png,image/webp,image/jpeg" hidden></label>'+
-    '<p id="sceneHint" class="hint">Подойдёт фото или готовый фон. Посмотри, как будет выглядеть панорама.</p>'+
+    '<p id="sceneHint" class="hint">Без личной настройки вид одинаковый во всех избах.</p>'+
     '<details class="promptBox"><summary>Промпт для своей фотографии</summary>'+copyBox(scenePrompt)+'</details>'+
-    '<div class="actions">'+btn("close","Закрыть")+'<button class="primary" id="applySky" disabled>Установить в кабинете</button></div>');
+    '<div class="actions">'+btn("close","Закрыть")+'<button id="sharedSky" disabled>Для всей деревни</button><button class="primary" id="applySky" disabled>Только мне</button></div>');
   $("popup").classList.add("atelier");
   const sample=$("skySample"),apply=$("applySky"),input=$("sceneFile");
-  const list=$("skyList"),photos=gallery();
-  if(d.picture&&!photos.some(x=>x.url===d.picture))photos.unshift({url:d.picture,title:"Фон кабинета"});
+  const list=$("skyList"),photos=gallery(),shared=$("sharedSky");
+  if(own){
+    const reset=document.createElement("button");
+    reset.textContent="Вернуть вид деревни";
+    reset.id="resetSky";
+    $("sceneHint").after(reset);
+    reset.onclick=()=>{localStorage.removeItem(personalKey());close();renderDecor()};
+  }
+  if(d.picture&&!photos.some(x=>x.url===d.picture))photos.unshift({url:d.picture,title:"Фон деревни"});
   styles.forEach((name,i)=>list.add(new Option(name,String(i))));
   photos.forEach((p,i)=>list.add(new Option(p.title,String(i+styles.length))));
   list.selectedIndex=d.picture?styles.length+photos.findIndex(x=>x.url===d.picture):d.sky;
   let picture=d.picture,sky=d.sky,seq=0;
   function preview(url,sky){
-    sample.style.backgroundImage=url?'url('+url+')':getComputedStyle(document.querySelector(".studio .view"),"::after").backgroundImage;
-    sample.style.filter=url?"none":views[sky];
+    if(sky===5)sky=seasonSky();
+    sample.style.backgroundImage="url("+(url||landscape(sky))+")";
+    sample.classList.toggle("villageView",!url);
+    attachLife(sample,sky,url);
   }
   preview(d.picture,d.sky);
   list.onchange=()=>{
@@ -242,12 +538,12 @@ function scenery(){
     picture=photos[i-styles.length]?.url;
     if(!picture)sky=i;
     input.value="";preview(picture,sky);
-    apply.disabled=picture===d.picture&&sky===d.sky;
-    $("sceneHint").textContent="Фон изменится только в этом кабинете.";
+    apply.disabled=false;shared.disabled=picture===common.picture&&sky===common.sky;
+    $("sceneHint").textContent="Можно изменить вид только у себя или во всей деревне.";
   };
   input.onchange=async()=>{
     const f=input.files[0];if(!f)return;const ticket=++seq;
-    apply.disabled=true;
+    shared.disabled=apply.disabled=true;
     try{
       if(!["image/jpeg","image/png","image/webp"].includes(f.type)||f.size>12000000)throw Error();
       const img=await createImageBitmap(f);
@@ -256,16 +552,23 @@ function scenery(){
       const scale=Math.max(320/img.width,80/img.height),w=scale*img.width,h=scale*img.height;
       c.getContext("2d").drawImage(img,(320-w)/2,(80-h)/2,w,h);img.close();
       picture=c.toDataURL("image/webp",.93);
-      preview(picture);apply.disabled=false;
-      $("sceneHint").textContent="Проверь кадр. Фон сохранится в файле офиса.";
+      preview(picture);shared.disabled=apply.disabled=false;
+      $("sceneHint").textContent="«Для всей деревни» покажет фото всем участникам.";
       let i=photos.findIndex(x=>x.url===picture);
       if(i<0){i=photos.length;const title=f.name.replace(/\.[^.]*$/,"").slice(0,42)||"Мой фон";
         photos.push({title,url:picture});list.add(new Option(title,String(styles.length+i)))}
       list.selectedIndex=styles.length+i;
     }catch{if(apply.isConnected)$("sceneHint").textContent="Выбери PNG, JPEG или WebP до 12 МБ."}
   };
-  apply.onclick=()=>{
-    d.sky=sky;d.picture=picture;saveRooms();close();renderDecor();
+  apply.onclick=shared.onclick=(event)=>{
+    try{
+      if(event.currentTarget===shared){
+        rooms.forEach((_,n)=>{layout(n).sky=sky;layout(n).picture=n?undefined:picture});
+        localStorage.removeItem(personalKey());
+        saveRooms();
+      }else localStorage.setItem(personalKey(),JSON.stringify({sky,picture}));
+    }catch{ $("sceneHint").textContent="Не удалось сохранить вид";return }
+    close();renderDecor();
     if(picture){
       const chosen=photos.find(x=>x.url===picture);
       try{localStorage.setItem(galleryKey,JSON.stringify([chosen,...gallery().filter(x=>x.url!==picture)].slice(0,30)))}
@@ -477,6 +780,7 @@ function deck(taking=false){
 function snapshot(){
   return {version:1,library,title:officeTitle,rooms:rooms.map((name,i)=>({name,symbol:symbols[i]||"",...layout(i)}))};
 }
+window.saveHouseSigns=()=>saveRooms();
 function saveRooms(){
   try{localStorage.setItem(inventoryKey,JSON.stringify(snapshot()))}catch{notice("Не удалось сохранить кабинет")}
 }
@@ -505,8 +809,8 @@ function restore(data){
   channel="room";draw();saveRooms();
 }
 function archiveMenu(){
-  show("Копия офиса",'<p>Кабинетов · '+rooms.length+'</p>'+action("exportOffice","downloadGrid","Сохранить .efir","Названия, значки и обстановка")+
-    '<label class="loadSong">Открыть файл .efir<input id="importOffice" type="file" accept=".efir,application/json" hidden></label><p class="hint" id="fileStatus">В копии нет участников, ключей доступа и аудиофайлов.</p>'+
+  show("Копия офиса",'<p>Кабинетов · '+rooms.length+'</p>'+action("exportOffice","downloadGrid","Сохранить .bipovo","Названия, значки и обстановка")+
+    '<label class="loadSong">Открыть файл деревни<input id="importOffice" type="file" accept=".bipovo,.efir,application/json" hidden></label><p class="hint" id="fileStatus">В копии нет участников, ключей доступа и аудиофайлов.</p>'+
     (backup?btn("undoOffice","Вернуть предыдущую копию"):""),"manage");
   $("importOffice").onchange=async e=>{
     const file=e.target.files[0];if(!file)return;
@@ -515,7 +819,7 @@ function archiveMenu(){
       const data=validateOffice(JSON.parse(await file.text()));
       show("Восстановить офис",'<p>Текущая обстановка и кабинеты будут заменены.</p><div class="block">'+data.rooms.map(r=>esc(r.symbol+" "+r.name)).join("<br>")+'</div><div class="actions">'+btn("archive","Отмена")+'<button class="primary" id="acceptOffice">Восстановить</button></div>');
       $("acceptOffice").onclick=()=>{backup=snapshot();restore(data);close();notice("Офис восстановлен")};
-    }catch{if($("fileStatus"))$("fileStatus").textContent="Не удалось открыть копию. Проверь файл .efir."}
+    }catch{if($("fileStatus"))$("fileStatus").textContent="Не удалось открыть копию. Проверь файл деревни."}
   };
 }
 document.addEventListener("click",e=>{
@@ -549,7 +853,7 @@ document.addEventListener("click",e=>{
     case "returnStream":close();run("room:"+hostRoom);deck();break;
     case "exportOffice":{
       const link=document.createElement("a");
-      link.download="Наш офис.efir";link.href=URL.createObjectURL(new Blob([JSON.stringify(snapshot())],{type:"application/json"}));
+      link.download="Деревня.bipovo";link.href=URL.createObjectURL(new Blob([JSON.stringify(snapshot())],{type:"application/json"}));
       link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);break;
     }
     case "undoOffice":if(backup){restore(backup);backup=null;close()}break;

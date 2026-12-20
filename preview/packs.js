@@ -139,7 +139,7 @@ function packEditor() {
     rows = 8;
   function update() {
     prompt.value =
-      "Нарисуй лист пиксельных значков для Эфира. Если приложены референсы, используй их палитру и стиль. Чёткий ступенчатый контур, крупные детали, единый масштаб. Прозрачный PNG " +
+      "Нарисуй лист пиксельных значков для Бипово. Если приложены референсы, используй их палитру и стиль. Чёткий ступенчатый контур, крупные детали, единый масштаб. Прозрачный PNG " +
       cols * 128 +
       " × " +
       rows * 128 +
@@ -202,7 +202,7 @@ function packEditor() {
       );
     const a = document.createElement("a");
     a.href = c.toDataURL();
-    a.download = "EFIR-" + cols + "x" + rows + ".png";
+    a.download = "Bipovo-" + cols + "x" + rows + ".png";
     a.click();
   };
   file.onchange = async () => {
@@ -268,7 +268,7 @@ function packEditor() {
     category = 0;
     review();
     info.textContent =
-      "Эфир назначает статусы по месту в сетке. Проверь подписи.";
+      "Бипово назначает статусы по месту в сетке. Проверь подписи.";
     add.disabled = false;
   };
   add.onclick = () => {

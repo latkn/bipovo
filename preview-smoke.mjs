@@ -20,8 +20,8 @@ try {
   assert.equal(await p.locator(".seat .callSet").count(), 1);
   await p.focus("#ptt");
   await p.keyboard.down("Space");
-  assert.equal(await p.locator(".seat:has(.shades) .headphones").count(), 1);
-  assert.equal(await p.locator(".seat:has(.callSet) .headphones").count(), 0);
+  assert.equal(await p.locator(".seat:has(.shades) .reception").count(), 1);
+  assert.equal(await p.locator(".seat:has(.callSet) .reception").count(), 0);
   await p.keyboard.up("Space");
   assert.equal(await p.locator("#rooms button").first().innerText(),"Общая");
   assert(!(await p.locator("#rooms button").first().getAttribute("title")).includes("Лера"));
@@ -139,25 +139,25 @@ try {
   await p.keyboard.down("Control");
   await p.keyboard.down("Shift");
   await p.keyboard.down("k");
-  assert.equal(await p.locator(".seat:has(.shades) .headphones").count(), 1);
+  assert.equal(await p.locator(".seat:has(.shades) .reception").count(), 1);
   assert.equal(await p.locator('[data-act="room:2"] .earmark').count(), 0);
   await p.keyboard.up("k");
   await p.keyboard.up("Shift");
   await p.keyboard.up("Control");
-  assert.equal(await p.locator(".headphones").count(), 0);
+  assert.equal(await p.locator(".reception").count(), 0);
   await click("channel:hall");
   const broadcast = await p.locator("#ptt").boundingBox();
   await p.mouse.move(broadcast.x + 50, broadcast.y + 20);
   await p.mouse.down();
-  assert.equal(await p.locator(".headphones").count(), 1);
+  assert.equal(await p.locator(".reception").count(), 1);
   assert.equal(await p.locator(".earmark").count(), 2);
   assert.equal(
-    await p.locator(".seat").nth(1).locator(".headphones").count(),
+    await p.locator(".seat").nth(1).locator(".reception").count(),
     1,
   );
   await p.screenshot({ path: ".tmp-hear.png" });
   await p.mouse.up();
-  assert.equal(await p.locator(".headphones,.earmark").count(), 0);
+  assert.equal(await p.locator(".reception,.earmark").count(), 0);
   assert.equal(await p.innerText("#audience"), "");
   await p.locator(".seat").nth(1).locator(".mood").click();
   assert.equal(await p.locator(".waved").count(), 0);
@@ -252,7 +252,7 @@ try {
     p.waitForEvent("download", { timeout: 15000 }),
     p.click("#getGrid"),
   ]);
-  assert.equal(grid.suggestedFilename(), "EFIR-9x8.png");
+  assert.equal(grid.suggestedFilename(), "Bipovo-9x8.png");
   assert(await p.isHidden("#sheetFile"));
   assert((await p.inputValue("#promptText")).includes("референсы"));
   await p.screenshot({ path: ".tmp-maker.png" });
@@ -347,7 +347,7 @@ try {
   );
   await click("mute");
   assert.equal(
-    await p.locator(".myDevice .headphones,#mini .miniBars").count(),
+    await p.locator(".myDevice .reception,#mini .miniBars").count(),
     0,
   );
   await click("mute");

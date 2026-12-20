@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { PeerSession, isHost, isPeer, parseInvite } from "./peer";
+import { PeerSession, isHost, isPeer } from "./peer";
+import { parseInvite, inviteLink } from "./invite";
 import { t } from "./state";
 import { ref, computed, watch, onMounted } from "vue";
 import { invoke } from "@tauri-apps/api/core";
@@ -26,6 +27,7 @@ import {
   microphoneLevel,
 } from "./radio";
 import VillageAtlas from "./VillageAtlas.vue";
+import { menuMusic } from "./village.js";
 import FirstScreen from "./FirstScreen.vue";
 import {home as homeArt,letter} from "./village.js";
 import Station from "./Station.vue";
@@ -187,6 +189,7 @@ function update() {
   });
 }
 function leave() {
+  mapOpen.value = false;
   if(embedded.value||solo.value)void call("widget-close");scene.value=null;look="";badge="";receiveAway.value=false;
   clearTimeout(expiration);
   choosing.value = true;
@@ -250,6 +253,7 @@ function start() {
         });
         return;
       }
+      if (/^(bipovo|efir):/i.test(link.value)) throw Error("Приглашение повреждено. Скопируй ссылку целиком.");
       const u = new URL(link.value);
       base = address(link.value);
       const [office, code] = u.hash.slice(1).split("/");
@@ -436,12 +440,7 @@ function connect(auth: object) {
         clearTimeout(expiration);
         expiration = window.setTimeout(() => (invite.value = ""), 86400000);
         copied.value = false;
-        invite.value =
-          base.replace("efir-host://", "efir://") +
-          "/#" +
-          account.value!.office +
-          "/" +
-          m.code;
+        invite.value = inviteLink(base, account.value!.office, m.code);
         break;
       case "ok":
         if (m.op === "revoke") invite.value = "";
@@ -724,6 +723,12 @@ onMounted(async () => {
   }
 });
 import { press, release, volume, roomShortcut, sink } from "./radio";
+const mapOpen = ref(false);
+const tuneHost = ref<HTMLElement>();
+const choosingVillage = computed(() => page.value === "office" && !status.value && !account.value && choosing.value);
+watch(tuneHost, (host, _, cleanup) => {
+  if (host) cleanup(menuMusic(host));
+}, { flush: "post" });
 const studioFrame=ref<HTMLIFrameElement>(), scene=ref(), receiveAway=ref(false);
 let look="",badge="";
 function panel(){return studioFrame.value?.contentWindow as (Window & {efirUpdate?:(x:unknown)=>void;efirNotify?:(op:string,value:unknown)=>void})|null}
@@ -776,6 +781,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
   const ids=Object.keys(rooms.value);
   if(op==="profile" && !!s.value?.meeting !== (v.mode==="meeting"))
     void act("meeting",v.mode==="meeting");
+  if(op==="mapOpen"){mapOpen.value = v === true;return;}
   if(op==="resumeTimer"){
     const e=s.value;
     if(!e)return;
@@ -852,7 +858,8 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
 </script>
 <template>
   <div class="office">
-    <FirstScreen :atlas="!!profiles.length && choosing && !account && !status" v-if="status || !account || !me" :menu="page==='office' && !status && !account && choosing">
+    <div v-if="choosingVillage || (mapOpen && me && !status && page==='office')" ref="tuneHost" style="position:fixed;inset:0 0 auto auto;z-index:24001"></div>
+    <FirstScreen :atlas="!!profiles.length && choosing && !account && !status" v-if="status || !account || !me" :menu="choosingVillage">
     <p class="loadingTown" v-if="status || (account && !me)">
       {{ status || "Расставляем компьютеры…" }} <button class="textKey" @click="leave">{{ t("Отмена", "Cancel") }}</button>
     </p>
@@ -936,13 +943,13 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
             required
             type="text"
             v-model.trim="link"
-            placeholder="efir://…"
+            placeholder="bipovo://join/#…"
         /></label>
         <small v-if="host && !create">{{ host }}</small>
         <small v-if="(create && !external) || (!create && parseInvite(link))">{{
           t(
             "Бипово использует ретрансляторы Iroh и пробует установить прямую связь. Участники прямого соединения могут видеть IP друг друга. Передавай приглашение только знакомым людям.",
-            "EFIR uses Iroh relays and attempts a direct connection. Direct peers may see each other’s IP addresses. Share invites only with people you trust.",
+            "Bipovo uses Iroh relays and attempts a direct connection. Direct peers may see each other’s IP addresses. Share invites only with people you trust.",
           )
         }}</small>
         <small v-if="(create && !external) || (!create && parseInvite(link))">{{
@@ -1057,8 +1064,8 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
         </section>
         <small v-if="me.radio === undefined">{{
           t(
-            "Для рации владельцу нужно обновить Эфир до 0.3.0.",
-            "Ask the host to update EFIR to 0.3.0 for voice.",
+            "Для рации владельцу нужно обновить Бипово.",
+            "Ask the host to update Bipovo for voice.",
           )
         }}</small><RadioPanel
           v-else
@@ -1191,8 +1198,8 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
             </div>
             <small>{{
               t(
-                "Ссылка действует 24 часа. Коллегам нужно вставить её в Эфире в разделе «Войти по приглашению».",
-                "Valid for 24 hours. Paste in EFIR under Join by invite.",
+                "Ссылка действует 24 часа. Коллегам нужно вставить её в Бипово в разделе «Войти по приглашению».",
+                "Valid for 24 hours. Paste in Bipovo under Join by invite.",
               )
             }}</small>
           </div>

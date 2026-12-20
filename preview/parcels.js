@@ -50,6 +50,7 @@ function launchParcel(el, id) {
     to,
     parcel: id===101 ? 3 : parcelKind(id),
     author: me.name,
+    right: el.dataset.facing==="right",
     id,
     x,
     y: (r.top + r.height / 2 - table.top) / table.height,
@@ -126,7 +127,7 @@ function parade(m, incoming) {
   const w = r.width,
     h = r.height,
     base = chest.getBoundingClientRect().top - r.y + 12;
-  const right = m.x <= 0.5;
+  const right = k===1 && typeof m.right==="boolean" ? m.right : m.x <= 0.5;
   const start = incoming ? (right ? -56 : w + 8) : m.x * w - 24;
   let end = right ? w + 10 : -56;
   let landing=base;

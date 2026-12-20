@@ -192,6 +192,7 @@ function profiles(p) {
 }
 function updatePanel(data) {
   model = data;
+  window.vistaProfile=data.id;
   document.body.classList.toggle("solo", !!data.solo);
   const own = data.peers.find((p) => p.id === data.id);
   if (!own) return;
@@ -239,7 +240,7 @@ function updatePanel(data) {
       title: data.title,
       library: data.scene?.library || [],
       rooms: keys.map((k, i) => ({
-        sky: i % 4,
+        sky: data.scene?.byRoom?.[keys[0]]?.sky ?? 5,
         left: i % 3,
         right: 6,
         ...data.scene?.byRoom?.[k],

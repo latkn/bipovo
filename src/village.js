@@ -426,7 +426,7 @@ export function menuMusic(panel) {
     key.id = "menuTune";
     key.innerHTML =
       '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 3h4V2h5v10h-1v1h-3v-1H9v-2h1V9h2V5H9v1H7v8H6v1H3v-1H2v-2h1v-1h2Z"/><path class="slash" stroke="#ff9578" stroke-width="2" d="M1 1l14 14"/></svg>';
-    panel.querySelector(".gameStage").append(key);
+    panel.append(key);
     let ctx,
       timer,
       enabled = true;
@@ -532,10 +532,13 @@ export function menuMusic(panel) {
     }
     function dispose() {
       stop();
-      panel.removeEventListener("pointerdown", wake);
+      document.removeEventListener("pointerdown", wake, true);
+      document.removeEventListener("keydown", wake, true);
+      key.remove();
       document.removeEventListener("visibilitychange", visibility);
 }
-    panel.addEventListener("pointerdown", wake);
+    document.addEventListener("pointerdown", wake, true);
+    document.addEventListener("keydown", wake, true);
     document.addEventListener("visibilitychange", visibility);
     paint();
     play();return dispose;}

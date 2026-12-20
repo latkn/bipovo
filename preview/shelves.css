@@ -101,6 +101,7 @@
   cursor: grabbing !important;
 }
 #cabin .tableTrack .studio .skyEdit {
+  z-index: 6;
   left: calc(var(--edgeWidth) + 10px);
   right: auto;
 }

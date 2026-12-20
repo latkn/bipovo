@@ -140,44 +140,38 @@
   studio.append(switcher);
   glyphs.Щ = [21, 21, 21, 21, 21, 31, 1];
   glyphs.Х = [17, 17, 10, 4, 10, 17, 17];
-  const view = studio.querySelector(".view");
-  function filterSky() {
-    const f = view.style.filter;
-    main.style.setProperty(
-      "--skyFilter",
-      f === "none"
-        ? "none"
-        : f.includes("315deg")
-          ? "hue-rotate(-48deg)"
-          : f.includes("42deg")
-            ? "hue-rotate(44deg) brightness(.91)"
-            : "hue-rotate(85deg)",
-    );
-  }
-  new MutationObserver(filterSky).observe(view, {
-    attributes: true,
-    attributeFilter: ["style"],
-  });
-  filterSky();
+
   const header = main.querySelector("header");
   header.insertAdjacentHTML(
     "beforeend",
-    '<div class="signboard"><button id="prevHouse" aria-label="Предыдущий дом">◀</button><button id="houseName"></button><button id="nextHouse" aria-label="Следующий дом">▶</button></div>',
+    '<div class="signboard"><button id="prevHouse" aria-label="Предыдущий дом">◀</button><button id="houseSign" aria-label="Изменить вывеску"></button><button id="houseName"></button><button id="nextHouse" aria-label="Следующий дом">▶</button></div>',
   );
   $("village").innerHTML =
     svg(
       "16 16",
       '<path fill="#ffe1a3" d="M1 4h2V3h3v1h4V3h3V2h2v11h-3v1H9v-1H6v-1H4v1H1z"/><path fill="#a56347" d="M5 4h1v8H5zM10 4h1v9h-1z"/><path fill="#538b72" d="M2 6h2v3H2zM12 8h2v3h-2z"/>',
     ) + "Карта";
+  function hint(button, index, prefix) {
+    const people=team.filter(p=>p.room===index && !p.offline && p!==me).map(p=>p.name);
+    const label=prefix+rooms[index]+" · "+(people.join(", ")||"Пусто");
+    button.dataset.roomHint=index;
+    button.dataset.hint=label;
+    button.setAttribute("aria-label",label);
+  }
+  window.houseHint=hint;
   const sync = () => {
     main.dataset.room = me.room % 3;
     const title = rooms[me.room];
     $("houseName").innerHTML = heading(title);
+    $("houseSign").innerHTML=window.houseGlyph?.(me.room)||"";
     $("houseName").title = "Сменить дом · " + title;
     const n = rooms.length;
-    $("prevHouse").title = rooms[(me.room + n - 1) % n];
-    $("nextHouse").title = rooms[(me.room + 1) % n];
+    hint($("prevHouse"),(me.room+n-1)%n,"← ");
+    hint($("nextHouse"),(me.room+1)%n,"→ ");
+    for(const id of ["prevHouse","nextHouse"]) $(id).disabled=n<2;
   };
+  window.syncHouseSign=sync;
+  $("houseSign").onclick=()=>run("roomEdit:"+me.room);
   new MutationObserver(sync).observe($("rooms"), { childList: true });
   sync();
   $("prevHouse").onclick = () =>

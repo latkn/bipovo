@@ -55,7 +55,7 @@ try {
   };
   await p.evaluate((d) => efirUpdate(d), data);
   assert.equal(await p.locator("#desks .resting .breakFace").count(), 1);
-  assert.equal(await p.locator("#desks .resting .headphones").count(), 0);
+  assert.equal(await p.locator("#desks .resting .reception").count(), 0);
   assert.equal(await p.locator("#desks .absent .standby").count(), 1);
   peers[1].presence = "break";
   peers[2].presence = "online";

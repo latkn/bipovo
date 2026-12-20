@@ -35,6 +35,7 @@
       };
     }
     current = model.solo ? local : model.catVisit;
+    if(current)window.catDestination?.(keys.indexOf(current.room),current.start);
     if (
       !current ||
       (!model.solo && !model.online) ||
@@ -61,6 +62,7 @@
   paint("gone");
   function paint(state) {
     if (drag || cat.dataset.visit === state) return;
+    if(state==="leave") window.catOutside?.(current.rise+2160-Date.now());
     cat.dataset.visit = state;
     cat.inert = state === "gone";
     cat.style.animationDelay =

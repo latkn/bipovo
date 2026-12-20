@@ -10,6 +10,11 @@ try{
   p.on("pageerror", e=>errors.push(e.message));
   await p.addInitScript(()=>{
     if(parent!==window)return;
+    const Original=window.AudioContext;
+    window.tunes=[];
+    window.AudioContext=class extends Original {
+      constructor(...args){super(...args);window.tunes.push(this)}
+    };
     const profiles=["efir-host://","efir://"].map((server,i)=>({server:server+"a".repeat(64),office:"b".repeat(32),id:"c".repeat(32),name:"Миша",title:["Рабочий бор","Семья"][i]}));
     localStorage.setItem("profiles",JSON.stringify(profiles));
     window.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener(){}};
@@ -24,6 +29,10 @@ try{
   });
   await p.goto("http://127.0.0.1:15263");
   await p.getByText("Мама · Папа").waitFor();
+  await p.locator("#menuTune").click();
+  assert.equal(await p.evaluate(()=>localStorage.getItem("bipovo.tune")),"off");
+  await p.locator("#menuTune").click();
+  await p.waitForFunction(()=>window.tunes.at(-1)?.state==="running");
   assert.equal(await p.locator(".warmPane").count(),8);
   await p.screenshot({path:".tmp-090atlas.png"});
   for(const [width,height] of [[640,460],[904,680]]){
@@ -52,9 +61,40 @@ try{
   await p.locator(".systemPrefs").waitFor();
   await p.click(".systemPrefs .primary");
   await p.locator(".systemPrefs").waitFor({state:"detached"});
+  assert.equal(await p.locator("#menuTune").count(),0);
+  await frame.locator("#houseSign").click();
+  const signs = frame.locator(".houseGallery button");
+  assert.equal(await signs.count(),36);
+  assert(await signs.evaluateAll(nodes => nodes.every(node => !node.textContent.trim() && !node.title && node.querySelector("svg") && node.hasAttribute("aria-label"))));
+  await frame.locator('.houseGallery button[aria-label="Маркетинг"]').click();
+  assert.equal(await frame.locator("#roomIcon").inputValue(),"📣");
+  await frame.locator("#create .primary").click();
+  await p.keyboard.press("Escape");
+  await frame.locator("#houseSign").click();
+  assert.equal(await frame.locator("#roomIcon").inputValue(),"📣");
+  assert.equal(await frame.locator("#create :is(.signTabs, .signArt, [data-pixel])").count(),0);
+  await p.keyboard.press("Escape");
+  const views=new Set();
+  for(const n of [1,2,3,0,4]){
+    await frame.locator(".skyEdit").click();
+    await frame.locator("#skyList").selectOption(String(n));
+    const bg=await frame.locator("#skySample").evaluate(el=>el.style.backgroundImage);
+    assert(bg.includes("data:image/png"));
+    views.add(bg);
+    await frame.locator("#applySky").click();
+    assert.equal(await frame.locator(".studio .view").evaluate(el=>el.style.backgroundImage),bg);
+    await p.screenshot({path:".tmp-vista-"+n+".png"});
+  }
+  assert.equal(views.size,5);
+  await frame.locator(".skyEdit").click();
+  await frame.locator("#resetSky").click();
   await frame.locator("#village").click();
+  await frame.locator('[data-roof] .houseGlyph path[fill="#ef5964"]').first().waitFor();
+  await p.locator("#menuTune").waitFor();
+  await p.evaluate(()=>window.mapContext=window.tunes.at(-1));
   await frame.getByText("Мои деревни",{exact:true}).first().click();
   await p.getByText("Мама · Папа").waitFor();
+  assert(await p.evaluate(()=>window.mapContext===window.tunes.at(-1) && window.mapContext.state==="running"));
   assert.deepEqual(errors,[]);
   console.log("Desktop atlas and settings OK");
 }finally{await b.close();server.httpServer.close()}

@@ -55,7 +55,7 @@
       (demo
         ? previous == null
           ? 550
-          : 1800
+          : 11800
         : previous == null
           ? wait(12, 95)
           : wait(8, 150));
@@ -92,6 +92,7 @@
         }
       }
       current = v;
+      window.catDestination?.(v.room,v.start);
       const t = now - v.start;
       paint(
         !here || t < 0
@@ -120,6 +121,7 @@
   function paint(state) {
     if (drag || cat.dataset.visit === state) return;
     if(state==="rise")cat.classList.remove("purr");
+    if(state==="leave") window.catOutside?.(current.rise+2160-Date.now());
     cat.dataset.visit = state;
     cat.inert = state === "gone";
     cat.style.animationDelay =

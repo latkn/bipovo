@@ -173,3 +173,7 @@ linear-gradient(#dd9c62 0 3px,#f9c68d 3px 7px,#ffe3b4 7px,#ffda9d 100%)}
  .deckBeat :is(.tape,.deckArt) .toy{animation:rattle 1.04s steps(2) infinite}
 }
 @media(max-height:680px) and (min-width:611px){.studio{--desk-size:128px}.studio .seat b{margin-top:109px}}
+
+#cabin .studio .view.villageView,.panorama.villageView{background-size:100% 100%;background-repeat:no-repeat;image-rendering:pixelated}
+.vistaLife{display:block;width:100%;height:100%;pointer-events:none;image-rendering:pixelated}
+#cabin .tableTrack.long .studio .view.villageView{width:100vw;transform:translateX(var(--vistaScroll,0px))}

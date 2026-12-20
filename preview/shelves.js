@@ -163,6 +163,7 @@
     "scroll",
     () => {
       positions.set(currentRoom, track.scrollLeft);
+      studio.querySelector(".view")?.style.setProperty("--vistaScroll",track.scrollLeft+"px");
 
       if ($("chestBox") && !$("toyGhost"))
         document.querySelector(".foldChest")?.click();

@@ -80,7 +80,7 @@ fn valid_room(d: &Value, count: u64) -> bool {
                     | "tapeY"
             )
         })
-    }) && d["sky"].as_u64().is_some_and(|x| x < 4)
+    }) && d["sky"].as_u64().is_some_and(|x| x < 6)
         && ["left", "right"]
             .iter()
             .all(|k| d[*k].as_u64().is_some_and(|x| x < 8))
@@ -126,6 +126,7 @@ fn valid_room(d: &Value, count: u64) -> bool {
                             && point(&o["y"])
                             && o.as_object().unwrap().iter().all(|(k,v)| match k.as_str(){
                                 "id" | "x" | "y" => true,
+                                "duckRight" => v.is_boolean() && o["id"].as_u64().is_some_and(|id| id==100 || id==600 || (1100..1484).contains(&id) && (id-1100)%3==1),
                                 "magic" | "spent" => v.is_boolean(),
                                 "bites" => v.as_u64().is_some_and(|n|n<=4),
                                 "result" | "roll" => v.as_u64().is_some_and(|n|n<125),
@@ -1037,8 +1038,7 @@ mod tests {
         let b=peer();
         let first=a.room.clone();
         let second=b.room.clone();
-        let peers=Map::from([(a.id.clone(),a),(b.id.clone(),b)]);
-        play::assert_kicks(&first,&second,&peers);
+        play::assert_kicks(&first,&second);
     }
     #[test]
     fn toy_save_validation() {

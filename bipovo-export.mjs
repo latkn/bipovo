@@ -259,3 +259,6 @@ fs.writeFileSync(out + "Bipovo-pause.html", '<!doctype html><meta charset="utf-8
 fs.writeFileSync(out + "Bipovo-villages.html", routed);
 
 fs.writeFileSync(out+"Bipovo-online.html",routed.replaceAll("Bipovo-villages.html","Bipovo-online.html").replaceAll("bipovo.preview.","bipovo.onlineSample.").replaceAll("bipovo.lastDoor.v1","bipovo.onlineDoor.v1"));
+
+fs.writeFileSync(out+"Bipovo-window.html",'<!doctype html><meta charset="utf-8"><script>location.replace("Bipovo.html?cat&ball#music")</script>');
+fs.writeFileSync(out+"Bipovo-ducks.html",'<!doctype html><meta charset="utf-8"><script>location.replace("Bipovo.html?post&test=1#music")</script>');

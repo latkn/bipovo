@@ -1186,7 +1186,7 @@ dependencies = [
 
 [[package]]
 name = "efir"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "chrono",
  "efir-server",

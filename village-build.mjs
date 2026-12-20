@@ -48,7 +48,7 @@ export function villagePage(app){return app
   )
   .replace(
     "  if(g.drop){if(g.tape)",
-    "  window.racks?.clear();const objectId=g.tape?6:layout(me.room).objects[g.idx]?.id;if(!g.drop&&g.slot!=null){window.racks.put(objectId,g.slot);saveRooms();renderDecor();return}window.racks?.put(objectId,null);if(g.drop){if(g.tape)",
+    "  window.racks?.clear();const objectId=g.tape?6:layout(me.room).objects[g.idx]?.id;if(!g.drop&&!g.tape)turnDuck(layout(me.room).objects[g.idx]);if(!g.drop&&g.slot!=null){window.racks.put(objectId,g.slot);saveRooms();renderDecor();return}window.racks?.put(objectId,null);if(g.drop){if(g.tape)",
   )
   .replace(
     '  d.deckState="stored";',

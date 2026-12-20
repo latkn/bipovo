@@ -1,20 +1,11 @@
 <script setup lang="ts">
-import {ref,watchPostEffect} from "vue";
-import {brand,atlasTitle,subtitle,starsSVG,landSVG,menuMusic} from "./village.js"
+import {brand,atlasTitle,subtitle,starsSVG,landSVG} from "./village.js"
 import logo from "../preview/bipovo.svg"
 import "../preview/start.css";
 const props=defineProps<{menu:boolean; atlas?:boolean}>();
-const panel=ref<HTMLElement>();
-watchPostEffect(dispose=>{
- if(panel.value && props.menu){
-   const el=panel.value;
-   const stop=menuMusic(el);
-   dispose(()=>{stop();el.querySelector("#menuTune")?.remove()})
- }
-})
 </script>
 <template>
-<div ref="panel" id="prologue" :data-stage="atlas?'atlas':menu?'menu':'form'">
+<div id="prologue" :data-stage="atlas?'atlas':menu?'menu':'form'">
 <div v-html="starsSVG"></div>
 <div class="gameStage">
 <template v-if="menu">
@@ -39,8 +30,8 @@ watchPostEffect(dispose=>{
 #prologue .quest h2{margin:auto;font-size:17px}
 #prologue .gameStage .loadingTown{color:#ffebbb;text-align:center;background:#322849;padding:20px}
 #prologue .loadingTown button{margin-left:10px}
-#prologue #menuTune{color:#ffdf92;background:#373259}
-#prologue #menuTune svg{width:100%;height:auto}
+#menuTune{color:#ffdf92;background:#373259}
+#menuTune svg{width:100%;height:auto}
 /* Keep the action row on screen even when the village list grows. */
 #prologue[data-stage] .gameStage {
   min-height: 100dvh;
@@ -97,7 +88,7 @@ watchPostEffect(dispose=>{
   #prologue[data-stage=atlas] .islands { max-height: max(156px, calc(100dvh - 334px)) }
   #prologue[data-stage] .gameStage h1 svg.bitmap { width: min(49vw,230px) }
   #prologue[data-stage] .gameStage h1 { gap: 7px }
-  #prologue[data-stage] #menuTune { width: 32px; height: 32px; padding: 5px; inset: 9px 9px auto auto }
+  #menuTune { width: 32px; height: 32px; padding: 5px; inset: 9px 9px auto auto }
   #prologue[data-stage=form] .gameStage { justify-content: flex-start }
   #prologue[data-stage=form] .join.quest { margin: auto }
 }

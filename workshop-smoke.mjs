@@ -34,7 +34,7 @@ await p.locator(".waveComputer").first().hover();await shot("greeting");
 await click("landscape");await p.selectOption("#skyList","3");await p.click(".promptBox summary");await shot("views");await p.click(".copyIcon");
 await p.setInputFiles("#sceneFile","preview/radio.png");await p.click("#applySky");
 assert(await p.isVisible(".view.photo"));
-await click("landscape");assert.equal(await p.locator("#skyList option").count(),5);await p.selectOption("#skyList","3");await p.click("#applySky");await click("furnish");
+await click("landscape");assert.equal(await p.locator("#skyList option").count(),7);await p.selectOption("#skyList","3");await p.click("#applySky");await click("furnish");
 await p.locator('[data-act="toy:2"]').dragTo(p.locator(".playmat"),{targetPosition:{x:265,y:15},force:true});
 assert.equal(await p.locator(".placed").count(),2);
 assert(!await p.isVisible("#chestBox"));

@@ -21,7 +21,8 @@ function selectHouse(index) {
 
     door.style.left = [16, 50, 84][j] + "%";
     const sign = door.querySelector("span");
-    sign.innerHTML = window.houseGlyph(i);
+    sign.replaceChildren();
+    paintRoof(j,i);
     const title = document.createElement("b");
     title.textContent = rooms[i] || "";
     const details = document.createElement("small");
@@ -59,6 +60,7 @@ nav.lastChild.onclick = () =>
       : Math.floor(selected / 3) * 3 + 3,
   );
 function exitMap() {
+  bridge("mapOpen", false);
   town.hidden = true;
   document.querySelector("main").inert = false;
   $("village").focus({ preventScroll: true });
@@ -79,6 +81,7 @@ extra.onclick = exitMap;
 $("village").onclick = () => {
   stop();
   town.hidden = false;
+  bridge("mapOpen", true);
   document.querySelector("main").inert = true;
   selectHouse(me.room);
 };

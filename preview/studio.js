@@ -384,12 +384,10 @@ function clock() {
     String(s % 60).padStart(2, "0")
   );
 }
-const phones = `<g class="headphones">
-<path d="M17 42V32Q17 4 46 4H78Q107 4 107 32V42" stroke="#382d49" stroke-width="8"/>
-<path d="M17 42V32Q17 4 46 4H78Q107 4 107 32V42" stroke="#ff98ba" stroke-width="4"/>
-<g fill="#ffc1d7" stroke="#382d49"><rect x="11" y="34" width="17" height="27" rx="6"/><rect x="96" y="34" width="17" height="27" rx="6"/>
-<path d="M24 37v21M100 37v21" stroke-width="5"/><path d="M15 42v8M109 42v8" stroke="white"/></g>
-<g class="soundArcs"><path d="M6 39q-5 8 0 16M118 39q5 8 0 16M0 34q-9 13 0 26M124 34q9 13 0 26" stroke-width="4" stroke="#235253"/><path d="M6 39q-5 8 0 16M118 39q5 8 0 16M0 34q-9 13 0 26M124 34q9 13 0 26" stroke-width="2" stroke="#fff9cd"/></g></g>`;
+const reception = `<g class="reception" stroke-linecap="square" stroke-width="3">
+<path stroke="#283549" stroke-width="6" d="M14 34h-3v14h3M6 28H3v26h3M110 34h3v14h-3M118 28h3v26h-3"/>
+<path stroke="#97ffe2" d="M14 34h-3v14h3M110 34h3v14h-3"/>
+<path class="soundArcs" stroke="#ffe8a6" d="M6 28H3v26h3M118 28h3v26h-3"/></g>`;
 const accessories = {
   open: "",
   focus:
@@ -461,7 +459,7 @@ function computer(p) {
     face =
       '<path d="M43 39q5-8 10 0M71 39q5-8 10 0M56 46q6 8 12 0"/><path stroke="#ffa4c3" d="M43 46h4M77 46h4"/>';
   return (
-    '<svg class="machine" aria-hidden="true" viewBox="0 0 124 98" fill="none" shape-rendering="crispEdges" stroke="#20343d" stroke-width="3" stroke-linecap="square" stroke-linejoin="miter"><path fill="#744b352b" stroke="none" d="M7 88h110v7H7z"/><path d="M37 69h50v12H37z" fill="#8a8171"/><path d="M28 12h68v4h6v56h-6v4H28v-4h-6V16h6z" fill="' +
+    '<svg class="machine" aria-hidden="true" viewBox="0 0 124 98" fill="none" shape-rendering="crispEdges" stroke="#20343d" stroke-width="3" stroke-linecap="square" stroke-linejoin="miter"><path d="M37 69h50v12H37z" fill="#8a8171"/><path d="M28 12h68v4h6v56h-6v4H28v-4h-6V16h6z" fill="' +
     p.color +
     '"/><path d="M27 21v-4h67" stroke="#fff" opacity=".65"/><path d="M26 68h5v4h62v-4h5V21" stroke="#58301e" opacity=".23" stroke-width="4"/><path d="M35 21h54v4h5v30h-5v4H35v-4h-5V25h5z" fill="' +
     (p.onBreak && !p.offline ? "#4b3041" : p.away && !live ? "#101e24" : "#203a40") +
@@ -478,9 +476,9 @@ function computer(p) {
           : "#65faab") +
     '" stroke-width="1.7"/><path d="M28 80h68v5h5v8H23v-8h5z" fill="#f3e3c8"/><path d="M22 90h80M30 85h64" stroke-width="1.6" stroke-dasharray="4 3"/>' +
     (hears
-      ? phones
+      ? reception
       : awayReceiver(p)
-        ? '<g class="standby">' + phones + "</g>"
+        ? '<g class="standby">' + reception + "</g>"
         : p.offline || p.away || live
           ? ""
           : accessories[p.mode]) +
@@ -645,7 +643,7 @@ function people() {
     .map((p, i) => {
       if (p.room !== me.room) return "";
       const available = i && !p.offline && p.mode === "open" && !p.away;
-      const name = esc(p.name) + (i ? "" : " · ты");
+      const name = i ? esc(p.name) : "Я";
       const device = available
         ? btn(
             "person:" + i,
@@ -1617,7 +1615,7 @@ function rhythm() {
   progress();
 }
 const symbols = ["🏡", "🚀", "🍕"];
-const roomLabel = (i) => [symbols[i], rooms[i]].filter(Boolean).join(" ");
+const roomLabel = (i) => [window.customHouseIcon?.(symbols[i]) ? "" : symbols[i], rooms[i]].filter(Boolean).join(" ");
 let roomIndex = -1,
   roomName = "",
   roomIcon = "";
@@ -1712,7 +1710,7 @@ function roomEditor(index) {
     )
       return problem("Укажи уникальное название кабинета.");
     if (
-      emoji &&
+      emoji && !window.customHouseIcon?.(emoji) &&
       ([...new Intl.Segmenter("ru", { granularity: "grapheme" }).segment(emoji)]
         .length !== 1 ||
         !/[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3\p{Emoji_Presentation}]/u.test(
@@ -1723,6 +1721,7 @@ function roomEditor(index) {
     const i = roomIndex < 0 ? rooms.length : roomIndex;
     rooms[i] = name;
     symbols[i] = emoji;
+    window.saveHouseSigns?.();
     draw();
     manage();
   };

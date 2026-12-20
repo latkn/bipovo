@@ -203,31 +203,7 @@
       r(-11, 105, 22, 3, "#ce8664") +
       r(-12, 108, 24, 4, "#e9ad78");
     s += r(-12, 56, 24, 16, ink) + r(-10, 58, 20, 12, "#31304b");
-    const glyph = [
-      [
-        "#########",
-        "#       #",
-        "# #   # #",
-        "#  ###  #",
-        "#########",
-        "   ###   ",
-      ],
-      ["  #   #  ", " #     # ", "#       #", " #     # ", "  #   #  "],
-      [
-        " # # #   ",
-        "         ",
-        "#########",
-        "######  #",
-        "#########",
-        " ####    ",
-      ],
-    ][i];
-    glyph.forEach((line, y) =>
-      [...line].forEach((a, x) => {
-        if (a === "#")
-          s += r(x * 2 - 9, 59 + y * 1.7, 2, 1.7, i === 1 ? mint : gold);
-      }),
-    );
+    s += '<g data-roof="'+i+'"></g>';
     for (let j = 0; j < 8; j++)
       s += r(
         -35 + j * 10,
@@ -295,6 +271,17 @@
       .join("") +
     '</div><div class="townActions"><button id="enterTown"></button><button id="alone">Побыть одному</button></div></section>';
   document.body.append(town);
+  function paintRoof(slot,index){
+    const mount=town.querySelector('[data-roof="'+slot+'"]');
+    if(!mount||!window.houseGlyph)return;
+    mount.replaceChildren();
+    if(index>=rooms.length)return;
+    mount.innerHTML=window.houseGlyph(index);
+    const icon=mount.firstElementChild;
+    for(const [name,value] of Object.entries({x:-10,y:58,width:20,height:12}))
+      icon.setAttribute(name,String(value));
+    icon.setAttribute("preserveAspectRatio","none");
+  }
   let selected = 0;
   const doors = [...town.querySelectorAll(".door")];
   function select(i) {
@@ -305,6 +292,7 @@
       b.classList.toggle("vacant", !count);
       b.querySelector("span").textContent =
         rooms[j] + (count ? " · " + count : "");
+      paintRoof(j,j);
     });
     const names = team
       .filter((p) => p !== me && p.room === i)

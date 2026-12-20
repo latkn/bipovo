@@ -45,9 +45,8 @@ async function tableReceive(evt){
   try{roomBus.onmessage({data:m})}finally{receiving=false}
 }
 window.tableEvent=tableReceive;
-window.kickVillageBall=rev=>{
-  if(!team.some(p=>p.room!==me.room&&!p.offline)){notice("Пока все здесь. Пни, когда кто-нибудь уйдёт в другую избу");return}
-  bridge("kick",{rev});
+window.kickVillageBall=(rev,target)=>{
+  if(keys[target] && target!==me.room) bridge("kick",{rev,target:keys[target]});
 };
 window.tableSync=data=>{
   if(partyOffice!==data.id){

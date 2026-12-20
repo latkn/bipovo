@@ -1,3 +1,4 @@
+import { parseInvite } from "./src/invite.ts";
 // Run on a clean Windows test account, with no existing EFIR instance.
 import { chromium } from "@playwright/test";
 import { spawn } from "node:child_process";
@@ -20,6 +21,7 @@ const exe = spawn(
 let browser, p;
 const title = "Local-" + crypto.randomUUID().slice(0, 8);
 const guest = async (invitation, revoked = false) => {
+  const {base,office,code}=parseInvite(invitation);
   const proc = spawn(
     "cargo",
     [
@@ -36,7 +38,7 @@ const guest = async (invitation, revoked = false) => {
       stdio: "inherit",
       env: {
         ...process.env,
-        EFIR_TEST_INVITATION: invitation,
+        EFIR_TEST_INVITATION: base+"/#"+office+"/"+code,
         ...(revoked ? { EFIR_TEST_REVOKED: "yes" } : {}),
       },
     },
@@ -83,7 +85,7 @@ try {
       }, v);
   await button("Создать и войти");
   const url = await p.locator(".office input[readonly]").inputValue();
-  assert(/^efir:\/\/[0-9a-f]{64}\/#\w{32}\/\w{32}$/.test(url));
+  assert(url.startsWith("bipovo://join/#") && parseInvite(url));
   await p.waitForFunction(
     () => document.querySelector(".here")?.textContent.includes("Есть связь"),
     null,
@@ -131,7 +133,8 @@ try {
   );
   await button("Пригласить коллег");
   const next = await p.locator(".office input[readonly]").inputValue();
-  assert.equal(next.split("/#")[0], url.split("/#")[0]);
+  assert.equal(parseInvite(next).base,parseInvite(url).base);
+  assert.equal(parseInvite(next).office,parseInvite(url).office);
   assert(next !== url);
   await button("Остановить офис");
   console.log("PASS restart, retained owner and room");

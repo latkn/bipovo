@@ -83,16 +83,27 @@ try {
   assert.equal(await p.locator("#popup[open]").count(),1);
   await p.keyboard.press("Escape");
   await p.evaluate(()=>{
-    data.peers[1].room="b";data.ball={room:"a",from:null,rev:"one"};
+    data.ball={room:"a",from:null,rev:"one"};
     data.party={rev:0,data:{}};efirUpdate(data);
   });
+  await p.waitForFunction(()=>document.querySelector("#nextHouse").dataset.hint?.includes("Кухня"));
+  assert.equal(await p.locator(".football").getAttribute("data-hint"),null);
+  assert.equal(await p.locator("#desks .seat b").first().innerText(),"Я");
+  const empty=await p.locator(".studio .view").evaluate(el=>el.style.backgroundImage);
   await p.locator(".football").click();
+  assert(await p.evaluate(()=>eventsOut.some(e=>e.op==="kick"&&e.value.target==="b")));
+  await p.evaluate(()=>{data.peers[1].room="b";efirUpdate(data)});
+  await p.waitForFunction(()=>document.querySelector("#nextHouse").dataset.hint?.includes("Аня"));
+  await p.waitForFunction(old=>document.querySelector(".studio .view").style.backgroundImage!==old,empty);
+  await p.locator("#nextHouse").hover();
+  await p.screenshot({path:".tmp-pass.png"});
   assert(await p.evaluate(()=>eventsOut.some(e=>e.op==="kick"&&e.value.rev==="one")));
   await p.evaluate(()=>{data.ball={room:"b",from:"a",rev:"two"};efirUpdate(data)});
   assert.equal(await p.locator(".deskTray .football").count(),0);
   await p.evaluate(()=>{data.ball={room:"a",from:"b",rev:"three"};efirUpdate(data)});
-  assert.equal(await p.locator(".deskTray .football").count(),1);
-  await p.waitForTimeout(1000);
+  assert.equal(await p.locator("body > .football").evaluate(el=>getComputedStyle(el).opacity),"1");
+  await p.locator(".deskTray .football").waitFor({state:"visible"});
+  assert.equal(await p.locator(".football").count(),1);
   for(const id of [100,104,101,1100,700]){
     console.log("placing",id);
     await p.evaluate(()=>furnish());

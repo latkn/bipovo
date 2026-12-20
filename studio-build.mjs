@@ -59,7 +59,7 @@ function buildStudio() {
         '        name +\n        "</b><small>"',
         '        esc(name) +\n        "</b><small>"',
       )
-      .replace("const name = esc(p.name)", "const name = p.name")
+      .replace("const name = i ? esc(p.name)", "const name = i ? p.name")
       .replace(
         'miniSignal("wave", p);\n      setTimeout',
         'bridge("wave",p.id);\n      setTimeout',

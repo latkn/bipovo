@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 5px;
-  max-height: 240px;
+  max-height: min(300px, 45vh);
   padding: 4px;
   overflow: auto;
 }
@@ -94,3 +94,8 @@
     height: 24px;
   }
 }
+
+#cabin .signboard #houseSign {display:grid;place-items:center;padding:0;width:30px;min-width:30px}
+#houseSign .houseGlyph{width:26px;height:26px;pointer-events:none}
+#cabin .signboard #houseName{min-width:74px}
+@media(max-width:650px){#cabin .signboard #houseName{min-width:0;max-width:22vw} #cabin .signboard #houseSign{min-width:22px;width:22px}#houseSign .houseGlyph{width:20px}}

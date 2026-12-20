@@ -15,11 +15,16 @@ assert.equal(await p.locator("#popup[open]").count(),1);
 await p.keyboard.press("Escape");
 const start=await p.evaluate(()=>me.room);
 for(let n=0;n<2;n++){
-  console.log(n,errors,await p.evaluate(()=>[me.room,document.querySelectorAll(".football").length]));await p.locator(".deskTray .football").click();
-  await p.waitForTimeout(1950);
-  assert.equal(await p.locator(".football").count(),1);
-  assert.equal(await p.evaluate(()=>me.room),n?start:(start+1)%3);
+  const room=await p.evaluate(()=>me.room);
+  await p.locator(".deskTray .football").click();
+  assert.equal(await p.locator("body > .football").evaluate(el=>getComputedStyle(el).opacity),"1");
+  await p.waitForTimeout(1200);
+  assert.equal(await p.evaluate(()=>me.room),room);
+  assert.equal(await p.locator(".football").count(),0);
+  await p.click(n?"#prevHouse":"#nextHouse");
+  await p.locator(".deskTray .football").waitFor();
 }
+assert.equal(await p.evaluate(()=>me.room),start);
 assert.deepEqual(errors,[]);
 console.log("Ball returned, edit on status only");
 }finally{await browser.close()}
