@@ -8,7 +8,7 @@ Bipovo is a virtual office with push-to-talk voice chat, a break timer and a cat
 
 **[Download for Windows or macOS](https://github.com/latkn/bipovo/releases/latest)** · [Report an issue](https://github.com/latkn/bipovo/issues)
 
-![Colleagues and a shared desk inside a Bipovo cabin](docs/bipovo.png)
+![Four teammates in the Workshop cabin, with Sam’s status, the radio and the break timer](docs/bipovo-en.png)
 
 ## Around the village
 
@@ -27,6 +27,8 @@ Sometimes the cat drops by. The cat keeps its own hours.
 3. Join the same cabin and hold the talk button to say hello.
 
 Your computer hosts the village. Keep Bipovo running and your computer awake and online so teammates can join.
+
+To rename a village you host, open **My villages → ⋯**. If the server is running, stop it first. This disconnects everyone. In 0.9.3, open **⋯** again. Enter the new name, save it and start the village again.
 
 Starting with 0.9.3, choose **English** on the welcome screen or open **Settings → Application → Language** and save.
 
