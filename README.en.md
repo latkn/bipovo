@@ -8,6 +8,19 @@ Bipovo is a virtual office with push-to-talk voice chat, a break timer and a cat
 
 **[Download for Windows or macOS](https://github.com/latkn/bipovo/releases/latest)** · [Report an issue](https://github.com/latkn/bipovo/issues)
 
+<details>
+<summary><strong>Mac won’t open Bipovo? Allow the first launch</strong></summary>
+
+If Apple cannot verify Bipovo, first confirm that the DMG came from the [official release](https://github.com/latkn/bipovo/releases/latest). Bipovo is ad hoc signed and has not been notarized by Apple. Only continue if you trust the app.
+
+1. Drag Bipovo into Applications, eject the disk image and open Bipovo from Applications.
+2. Dismiss the alert, then go to Apple menu → System Settings → Privacy & Security.
+3. Scroll to the message about Bipovo, click **Open Anyway** and confirm. Enter your Mac password if prompted.
+
+This exception applies only to Bipovo. If the button is missing on a managed Mac, ask your administrator. Do not use these steps for damage or malware alerts. [Apple’s guide](https://support.apple.com/en-us/102445).
+
+</details>
+
 ![Four teammates in the Workshop cabin, with Sam’s status, the radio and the break timer](docs/bipovo-en.png)
 
 ## Around the village
