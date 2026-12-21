@@ -48,7 +48,7 @@ header:before{background-size:680px;background-position:70% 0}h1{margin-top:52px
 <h1><img src="brand.svg" alt="Бипово"></h1>
 <h2>Виртуальный офис для удалённой команды</h2>
 <p>В Бипово видно, кто из коллег на месте. Зажми «В эфир» и поболтай по рации без созвона. О перерыве напомнит таймер.</p>
-<div class="actions"><a class="cta" id="win" href="https://github.com/latkn/bipovo/releases/download/v0.9.6/Bipovo_0.9.6_x64-setup.exe"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M0 3L8 2V9H0ZM10 2L20 0V9H10ZM0 11H8V18L0 17ZM10 11H20V20L10 18Z"/></svg>Скачать для Windows</a><a class="other" href="#download">Выбрать версию для Mac</a></div>
+<div class="actions"><a class="cta" id="win" data-file="x64-setup.exe" href="https://github.com/latkn/bipovo/releases/latest"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M0 3L8 2V9H0ZM10 2L20 0V9H10ZM0 11H8V18L0 17ZM10 11H20V20L10 18Z"/></svg>Скачать для Windows</a><a class="other" href="#download">Выбрать версию для Mac</a></div>
 <div class="scene"><img src="landSVG.svg" alt="Три избы в заснеженной деревне">
 </div>
 </header>
@@ -58,15 +58,31 @@ header:before{background-size:680px;background-position:70% 0}h1{margin-top:52px
 <button aria-expanded="false">Загляни в сундук</button><p hidden>В сундуке каждый день что-нибудь новенькое. А магнитофон, флипчарт и будильник всегда под рукой. Включи музыку для коллег, оставь записку или поставь напоминание на всю избу.</p>
 <button aria-expanded="false">Время передохнуть</button><p hidden>Выбери удобный ритм. Например, полчаса поработать и пять минут размяться. За 10 секунд до перерыва Бипово предупредит, а потом закроет рабочий стол заставкой. В тихом режиме останется только таймер.</p></div>
 <img src="bipovo.png" alt="Изба Мастерская с коллегами, рацией и таймером"></section>
-<section id="download"><div class="kicker">Бипово · 0.9.6</div><h2>Позови коллег в Бипово</h2><p>Скачай Бипово бесплатно, создай деревню и отправь коллегам ссылку. Сервер запустится на твоём компьютере. Если выключишь компьютер, деревня станет недоступна для всех.</p>
-<div class="actions"><a class="cta" href="https://github.com/latkn/bipovo/releases/download/v0.9.6/Bipovo_0.9.6_x64-setup.exe">Windows x64</a>
-<a class="other" href="https://github.com/latkn/bipovo/releases/download/v0.9.6/Bipovo_0.9.6_aarch64.dmg">Mac · Apple Silicon</a>
-<a class="other" href="https://github.com/latkn/bipovo/releases/download/v0.9.6/Bipovo_0.9.6_x86_64.dmg">Mac · Intel</a></div></section></main>
+<section id="download"><div class="kicker">Бипово · Последняя версия</div><h2>Позови коллег в Бипово</h2><p>Скачай Бипово бесплатно, создай деревню и отправь коллегам ссылку. Сервер запустится на твоём компьютере. Если выключишь компьютер, деревня станет недоступна для всех.</p>
+<div class="actions"><a class="cta" data-file="x64-setup.exe" href="https://github.com/latkn/bipovo/releases/latest">Windows x64</a>
+<a class="other" data-file="aarch64.dmg" href="https://github.com/latkn/bipovo/releases/latest">Mac · Apple Silicon</a>
+<a class="other" data-file="x86_64.dmg" href="https://github.com/latkn/bipovo/releases/latest">Mac · Intel</a></div><p id="mac-note">В macOS версия 0.9.6 может не открыться из-за отсутствия подписи Apple Developer ID. Если система сообщает о повреждении, не отключайте защиту.</p></section></main>
 <footer><span>Бипово · Деревня удалёнщиков</span><a href="https://github.com/latkn/bipovo/releases">Все версии на GitHub ↗</a></footer>
 <script>
 const buttons=[...document.querySelectorAll('#inside button')];
 function select(i){buttons.forEach((b,j)=>{b.setAttribute('aria-expanded',i===j);b.nextElementSibling.hidden=i!==j})}
 buttons.forEach((b,i)=>b.onclick=()=>select(i));
-if(/Macintosh/.test(navigator.userAgent)){const win=document.querySelector('#win'),mac=win.nextElementSibling;mac.href=win.href;mac.textContent='Скачать для Windows';win.href='#download';win.textContent='Выбрать версию для Mac'}
+if(/Macintosh/.test(navigator.userAgent)){const win=document.querySelector('#win'),mac=win.nextElementSibling;mac.dataset.file=win.dataset.file;delete win.dataset.file;mac.href=win.href;mac.textContent='Скачать для Windows';win.href='#download';win.textContent='Выбрать версию для Mac'}
+async function refreshDownloads(){
+  const repo="https://github.com/latkn/bipovo/releases/";
+  try {
+    const response=await fetch("https://api.github.com/repos/latkn/bipovo/releases/latest",{cache:"no-cache",credentials:"omit",signal:AbortSignal.timeout(6000)});
+    if(!response.ok)return;
+    const release=await response.json();
+    if(release.draft||release.prerelease||!/^v[0-9]+[.][0-9]+[.][0-9]+$/.test(release.tag_name))return;
+    const version=release.tag_name.slice(1);
+    for(const a of document.querySelectorAll("[data-file]")){
+      const url=repo+"download/"+release.tag_name+"/Bipovo_"+version+"_"+a.dataset.file;
+      a.href=release.assets.some(asset=>asset.browser_download_url===url)?url:repo+"latest";
+    }
+    document.querySelector("#download .kicker").textContent="Бипово · "+version;
+    document.querySelector("#mac-note").hidden=version!=="0.9.6";
+  }catch{}
+}
+window.addEventListener("pageshow",refreshDownloads);
 </script></html>
-
