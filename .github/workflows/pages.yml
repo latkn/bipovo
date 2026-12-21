@@ -1,0 +1,41 @@
+name: Bipovo Pages
+on:
+  push:
+    branches: [gh-pages]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  publish:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: tar -cf "$RUNNER_TEMP/artifact.tar" index.html bipovo.png bipovo.svg landSVG.svg starsSVG.svg brand.svg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: site
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/artifact.tar
+          retention-days: 1
+      - name: Deploy static site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ steps.site.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          token=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er .value)
+          echo "::add-mask::$token"
+          url="repos/$GITHUB_REPOSITORY/pages/deployments"
+          id=$(jq -n --argjson artifact_id "$ARTIFACT" --arg pages_build_version "$GITHUB_SHA" --arg oidc_token "$token" '{$artifact_id,$pages_build_version,$oidc_token}' | gh api "$url" --input - --jq .id)
+          for i in {1..40}; do
+            status=$(gh api "$url/$id" --jq .status)
+            echo "$status"
+            if [[ "$status" == succeed ]]; then exit 0; fi
+            sleep 5
+          done
+          exit 1
