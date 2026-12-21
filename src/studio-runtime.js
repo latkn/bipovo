@@ -137,7 +137,7 @@ if (!widgetOnly && !restOnly)
     }
   }, 60000);
 function sendScene(data, change) {
-  if (widgetOnly || !window.efirReady) return;
+  if (widgetOnly || !window.efirReady || lastVersion<0) return;
   if (waitingScene) {
     notice("Обновляем стол…");
     return;
@@ -191,6 +191,18 @@ function profiles(p) {
   };
 }
 function updatePanel(data) {
+  // The roster can arrive before studioGet. Never expose the sample table.
+  if (!widgetOnly && !restOnly) {
+    if(data.scenePending){
+      document.body.style.visibility="hidden";
+      document.body.inert=true;
+      document.documentElement.dataset.loadingTable="Загружаем избу…";
+      lastVersion=-1;
+      return;
+    }
+    delete document.documentElement.dataset.loadingTable;
+    document.body.inert=false;
+  }
   model = data;
   window.vistaProfile=data.id;
   document.body.classList.toggle("solo", !!data.solo);
@@ -203,9 +215,20 @@ function updatePanel(data) {
   const finishVisit = !first && !widgetOnly && !changed
     ? window.efirVisit?.(data, own, ids)
     : null;
+  const refreshList = !widgetOnly && $("popup")?.open && $("content").querySelector(".roomList") &&
+    (changed || ids.some((id,i)=>rooms[i]!==data.rooms[id] || symbols[i] !== (data.icons[id]||"")));
+  const added = refreshList && ids.find(id=>!keys.includes(id));
   keys = ids;
   rooms.splice(0, rooms.length, ...keys.map((k) => data.rooms[k]));
   symbols.splice(0, symbols.length, ...keys.map((k) => data.icons[k] || ""));
+  if(refreshList){
+    manage();
+    if(added){
+      const row=$("content").querySelector('[data-act="roomEdit:'+ids.indexOf(added)+'"]');
+      row?.scrollIntoView({block:"nearest"});
+      row?.classList.add("freshHut");
+    }
+  }
   if (first) {
     try {
       const p = JSON.parse(localStorage.getItem("efir.profile." + model.id));
@@ -234,7 +257,6 @@ function updatePanel(data) {
   const rev = data.scene?.rev || 0;
   window.setVillageTitle(data.title);
   if (changed || rev !== lastVersion) {
-    lastVersion = rev;
     waitingScene = false;
     const state = {
       version: 1,
@@ -251,8 +273,10 @@ function updatePanel(data) {
     };
     try {
       restore(validateOffice(state));
+      lastVersion=rev;
       window.dispatchEvent(new Event("bipovo-board"));
     } catch {
+      lastVersion=-1;
       notice("Не удалось загрузить обстановку");
     }
   }
@@ -275,6 +299,7 @@ function updatePanel(data) {
     if (!tx) draw();
     else people();
     musicSync();
+    if(!widgetOnly)window.refreshBoardThumb?.();
   }
   if (!widgetOnly)
     transport.postMessage({

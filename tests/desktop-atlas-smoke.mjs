@@ -80,7 +80,7 @@ try{
   }
   await p.locator(".vEdit").first().click();
   await p.getByText("Запустить без входа").click();
-  await p.getByText("Лера",{exact:true}).waitFor();
+  await p.getByText("Онлайн · 1 — Лера",{exact:true}).waitFor();
   await p.locator(".vEdit").first().click();
   assert.equal(await p.locator(".atlasEdit input").inputValue(),"Рабочий бор");
   const heading=p.locator(".atlasEdit h2");
@@ -88,7 +88,7 @@ try{
   await p.fill(".atlasEdit input","Марквиз");
   await p.getByRole("button",{name:"Переименовать",exact:true}).click();
   await p.locator(".travel b").filter({hasText:"Марквиз"}).waitFor();
-  await p.getByText("Лера",{exact:true}).waitFor();
+  await p.getByText("Онлайн · 1 — Лера",{exact:true}).waitFor();
   await p.locator(".vEdit").first().click();
   assert.equal(await heading.innerText(),"Марквиз");
   assert.equal(await p.locator(".atlasEdit input").inputValue(),"Марквиз");

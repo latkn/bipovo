@@ -108,7 +108,7 @@ function buildStudio() {
       )
       .replace(
         "    rooms[i] = name;",
-        '    bridge("roomSave",{index:roomIndex,name,emoji});manage();return;\n    rooms[i] = name;',
+        '    manage();bridge("roomSave",{index:roomIndex,name,emoji});return;\n    rooms[i] = name;',
       )
       .replace("В этих сессиях", "Активное время")
       .replace(

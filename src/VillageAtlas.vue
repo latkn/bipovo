@@ -67,17 +67,20 @@ onMounted(async()=>{
   if(ended)off();else unlisten=off;
 });
 onUnmounted(()=>{ended=true;clearTimeout(timer);unlisten?.()});
+function rosterLabel(names:string[]){
+  return names.length ? t("Онлайн · ","Online · ")+names.length+" — "+names.join(" · ") : "";
+}
 function neighbors(a:Profile){
   if(isHost(a.server)){
     const host=local(a);
     if(!host?.running)return t("Сервер остановлен", "Server stopped");
-    return presence.value[key(a)]?.rooms.flat().join(" · ") || (host.guests?t("Гостей · ", "Guests · ")+host.guests:t("Никого онлайн", "Nobody online"));
+    return rosterLabel(presence.value[key(a)]?.rooms.flat()||[]) || (host.guests?t("Гостей · ", "Guests · ")+host.guests:t("Никого онлайн", "Nobody online"));
   }
   if(!a.server.startsWith("efir://"))return t("Внешний сервер", "External server");
   const v=presence.value[key(a)];
   if(v===undefined)return t("Проверяем связь…", "Checking connection…");
   if(!v)return t("Нет данных о соседях", "No presence data");
-  return v.rooms.flat().join(" · ")||t("Никого онлайн", "Nobody online");
+  return rosterLabel(v.rooms.flat())||t("Никого онлайн", "Nobody online");
 }
 const scenes=Array.from({length:8},(_,mask)=>{
   // Only the bundled artwork is parsed. Remote names are rendered as text.

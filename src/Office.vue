@@ -349,6 +349,7 @@ function connect(auth: object) {
   last = Date.now();
   heartbeat = window.setInterval(() => {
     if (Date.now() - last > 35000) ws.close();
+    else if(embedded.value && scene.value===undefined) send("studioGet");
     else send("ping");
   }, 10000);
   if (ws instanceof WebSocket)
@@ -414,7 +415,8 @@ function connect(auth: object) {
           name: old?.name || name.value,
         };
         if(old && a.title!==old.title)renameVillage(old,a.title);
-        account.value = a;if(embedded.value)send("studioGet");
+        account.value = a;
+        if(embedded.value){scene.value=undefined;send("studioGet");}
         if (isHost(base) && !old) send("invite");
         update();
         if (!old)
@@ -430,7 +432,10 @@ function connect(auth: object) {
         break;
       }
       case "music":notifyPanel("music",m);break;
-      case "studio":scene.value=m.data;if(m.conflict)notifyPanel("error",t("Стол уже изменился. Попробуй ещё раз", "The table has changed. Try again."));break;
+      case "studio":
+        if((m.data?.rev??0)<(scene.value?.rev??0))break;
+        scene.value=m.data??null;
+        if(m.conflict)notifyPanel("error",t("Стол уже изменился. Попробуй ещё раз", "The table has changed. Try again."));break;
       case "catVisit":receiveCat(m.visit);paintStudio();break;
       case "meow":
         if(me.value && m.room===me.value.room)villageSound("meow");
@@ -781,6 +786,7 @@ function paintStudio(){
     clocksSupported,ball:solo.value?null:ballState,party:solo.value?null:partyState,catVisit:solo.value?null:catVisit,solo:solo.value,id:me.value.id,peers:peers.value,rooms:rooms.value,icons:roomIcons.value,voice:voice.value,
     title:scene.value?.title||account.value.title,admin:admin.value,canCreate:admin.value||open.value,
     online:online.value,speaking:speaking.value,transmitting:transmitting.value,key:roomShortcut.value,
+    scenePending:embedded.value && !solo.value && scene.value===undefined,
     invite:invite.value,scene:scene.value,engine:s.value
   })));
 }
@@ -805,7 +811,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
   if(op==="alarm" || op==="clock-select"){
     if(!clocksSupported || solo.value)return;
     await clockSync;
-    if(op==="alarm")send("alarm",{room:v.room,slot:v.slot,minutes:v.minutes,edit:v.edit});
+    if(op==="alarm")send("alarm",{room:v.room,slot:v.slot,minutes:v.minutes,edit:v.edit,table:v.table,draft:v.draft,relocate:v.relocate});
     else await act("clock-select",v);
     return;
   }

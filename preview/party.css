@@ -211,7 +211,7 @@
   vertical-align: middle;
 }
 #cabin .partyPiece.inGame {
-  cursor: pointer;
+  cursor: grab;
   filter: drop-shadow(0 0 5px #ffdb74);
 }
 #cabin .fruitPiece .gameArt {

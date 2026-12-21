@@ -282,6 +282,15 @@
       icon.setAttribute(name,String(value));
     icon.setAttribute("preserveAspectRatio","none");
   }
+  const occupants = i => team.filter(p=>!p.offline && p.room===i);
+  function showPopulation(i){
+    const names=occupants(i).map(p=>p===me?"Я":p.name);
+    const total=team.filter(p=>!p.offline && rooms[p.room]!=null).length;
+    const inside=names.length
+      ? names.slice(0,4).join(", ")+(names.length>4?" и ещё "+(names.length-4):"")
+      : "Пока никого. Будешь первым?";
+    $("who").textContent="В деревне · "+total+"   /   "+inside;
+  }
   function arrangeHouse(door,j,count){
     const x=([[],[50],[27,73],[16,50,84]][Math.min(3,count)]||[])[j];
     const house=town.querySelector('[data-cabin-slot="'+j+'"]');
@@ -299,20 +308,13 @@
     doors.forEach((b, j) => {
       arrangeHouse(b,j,rooms.length);
       b.classList.toggle("selected", j === i);
-      const count = team.filter((p) => p !== me && p.room === j).length;
+      const count = occupants(j).length;
       b.classList.toggle("vacant", !count);
       b.querySelector("span").textContent =
-        rooms[j] + (count ? " · " + count : "");
+        rooms[j] + " · " + count;
       paintRoof(j,j);
     });
-    const names = team
-      .filter((p) => p !== me && p.room === i)
-      .map((p) => p.name);
-    $("who").textContent = names.length
-      ? "Внутри · " +
-        names.slice(0, 4).join(", ") +
-        (names.length > 4 ? " и ещё " + (names.length - 4) : "")
-      : "Пока никого. Будешь первым?";
+    showPopulation(i);
     $("enterTown").textContent = "Зайти в «" + rooms[i] + "»  →";
   }
   const members = team.slice(1);

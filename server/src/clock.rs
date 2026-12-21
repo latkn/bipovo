@@ -4,6 +4,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Alarm {
     pub slot: u8,
+    #[serde(default)]
+    pub table: Option<[u8; 2]>,
+    #[serde(default)]
+    pub draft: bool,
     pub minutes: u32,
     pub start: u64,
     pub next: Option<(u64, u32)>,
@@ -12,6 +16,7 @@ impl Alarm {
     pub fn valid(&self, now: u64) -> bool {
         let interval = |n| matches!(n, 25 | 30 | 45 | 50);
         matches!(self.slot, 0 | 2 | 4 | 6)
+            && self.table.is_none_or(|[x,y]| x<=100 && y<=100)
             && interval(self.minutes)
             && self.start <= now
             && self
@@ -57,6 +62,8 @@ mod tests {
             minutes: 30,
             start: 123,
             slot: 4,
+            table: None,
+            draft: false,
             next: Some((5123, 45)),
         };
         a.advance(1923);

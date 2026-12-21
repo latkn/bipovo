@@ -219,6 +219,10 @@
   box-shadow: 0 2px #c28a5b;
 }
 #popup #content .roomList {
+  max-height:clamp(155px,calc(92vh - 400px),380px);
+  overflow-y:auto;
+  padding:0 2px 4px;
+  scrollbar-width:thin;
   margin-bottom: 10px;
 }
 #popup #content .selected .dot {
@@ -278,3 +282,12 @@
     padding-inline: 4px;
   }
 }
+
+#popup #content [data-act="roomEdit:-1"]{margin-bottom:20px}
+#popup #content button.action[data-act="archive"]{
+  width:fit-content;min-height:32px;margin:14px auto 0;padding:5px 12px;
+  font-size:14px;gap:7px;box-shadow:none;background:transparent;
+}
+#popup #content [data-act="archive"] small{display:none}
+#popup #content [data-act="archive"] svg{width:16px;height:16px}
+#popup #content .roomList .freshHut{outline:2px solid #9a522a;outline-offset:-3px;background:#ffe59c}

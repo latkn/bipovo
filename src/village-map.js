@@ -17,7 +17,7 @@ function selectHouse(index) {
     door.hidden = i >= rooms.length;
     door.disabled = door.hidden;
     door.classList.toggle("selected", selected === i);
-    const count = team.filter((p) => p.room === i && p !== me).length;
+    const count = occupants(i).length;
 
     arrangeHouse(door,j,rooms.length-start);
     const sign = door.querySelector("span");
@@ -27,20 +27,13 @@ function selectHouse(index) {
     title.textContent = rooms[i] || "";
     const details = document.createElement("small");
     details.textContent =
-      (count ? String(count) : "") +
+      ("· " + count) +
       (team.some((p) => p.room === i && p.dj) ? " ♫" : "");
     sign.append(title);
     if (details.textContent) sign.append(details);
     door.dataset.house = String(i);
   });
-  const names = team
-    .filter((p) => p !== me && p.room === selected)
-    .map((p) => p.name);
-  $("who").textContent = names.length
-    ? "Внутри · " +
-      names.slice(0, 4).join(", ") +
-      (names.length > 4 ? " и ещё " + (names.length - 4) : "")
-    : "Пока никого. Будешь первым?";
+  showPopulation(selected);
   $("enterTown").textContent = "Зайти в «" + rooms[selected] + "» →";
   nav.hidden = rooms.length <= 3;
   nav.querySelector("span").textContent =

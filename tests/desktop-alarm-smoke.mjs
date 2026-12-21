@@ -66,8 +66,19 @@ try {
       speaking: [],
       scene: null,
     };
+    efirUpdate({...data,scenePending:true});
+  });
+  assert.ok(await p.evaluate(()=>document.body.inert));
+  assert.equal(await p.locator(".deskTray:visible").count(),0);
+  await p.evaluate(()=>{
+    data.scene={rev:4,library:[],byRoom:{a:{sky:3,left:0,right:6,objects:[{id:100,x:27,y:42},{id:104,x:73,y:60}]}}};
     efirUpdate(data);
   });
+  const positions=()=>p.evaluate(()=>snapshot().rooms[0].objects.map(({id,x,y})=>[id,x,y]));
+  const before=await positions();
+  assert.deepEqual(before.slice(0,2),[[100,27,42],[104,73,60]]);
+  await p.click('[data-prop="100"]');
+  assert.deepEqual(await positions(),before);
   for (const n of [1,2,1,2,3,4]) {
     await p.evaluate(n=>{
       data.rooms=Object.fromEntries(Object.entries({a:"A",b:"B",c:"C",d:"D"}).slice(0,n));
@@ -77,6 +88,9 @@ try {
     },n);
     assert.equal(await p.locator("[data-cabin-slot]:visible").count(),Math.min(n,3));
     assert.equal(await p.locator(".door:visible").count(),Math.min(n,3));
+    assert.match(await p.locator("#who").textContent(),/В деревне · 2/);
+    assert.equal(await p.locator(".door small").first().textContent(),"· 2");
+    if(n>1)assert.equal(await p.locator(".door small").nth(1).textContent(),"· 0");
     await p.keyboard.press("Escape");
     assert.equal(await p.locator(".signboard").isVisible(),n>1);
     assert.equal(await p.locator(".signboard [data-hint]").count(),n>1?2:0);
@@ -103,18 +117,47 @@ try {
   await drag(".deskTray");
   assert.ok(await p.evaluate(()=>snapshot().rooms[0].boardTable));
   assert.ok((await p.locator(".boardProp").boundingBox()).x<610);
+  for(const count of [2,0]){
+    await p.evaluate(count=>{
+      data.scene.byRoom.a.stickies={day:Math.floor(Date.now()/86400000),
+        notes:Array.from({length:count},()=>({text:"Test",author:"A",color:0,done:false}))};
+      data.scene.rev++;
+      efirUpdate(data);
+    },count);
+    await p.waitForTimeout(100);
+    assert.equal(await p.locator(".standingBoard g").count(),count);
+    await p.click(".boardProp");
+    assert.equal(await p.locator("#stickies .sticky").count(),count);
+    await p.keyboard.press("Escape");
+  }
   await p.locator(".chest").first().click();
-  await p.click("#alarmItem");
-  await p.click("#placeAlarm");
+  await p.locator("#alarmItem").dragTo(p.locator(".deskTray"));
+  const placedAlarm=await p.evaluate(()=>eventsOut.find(e=>e.op==="alarm").value);
+  assert.equal(placedAlarm.table.length,2);
+  assert.equal(await p.locator("#popup").isVisible(),false);
+  assert.equal(await p.evaluate(()=>eventsOut.find(e=>e.op==="alarm").value.draft),true);
   assert.equal(await p.evaluate(()=>eventsOut.find(e=>e.op==="alarm").value.room),"a");
   await p.evaluate(()=>{
     data.engine.rhythm={alarms:{a:{minutes:45,slot:4}},phases:{a:[false,1801]},joined:null,pending:null};
     efirUpdate(data);
   });
+  await p.evaluate(table=>{
+    data.engine.rhythm.alarms.a.table=table;
+    efirUpdate(data);
+  },placedAlarm.table);
+  await p.locator(".deskTray #shelfAlarm").waitFor();
   await p.click("#shelfAlarm");
   await p.click("#alarmChoice");
   assert.equal(await p.evaluate(()=>eventsOut.find(e=>e.op==="clock-select").value),"a");
   await p.evaluate(()=>{data.engine.rhythm.joined="a";efirUpdate(data)});
   assert.equal(await p.locator("#timer strong svg").getAttribute("aria-label"),"30:01");
+  await p.evaluate(()=>{data.canCreate=true;efirUpdate(data)});
+  for(const action of ["settings","manage","roomEdit:-1"])await p.click('[data-act="'+action+'"]');
+  await p.fill("#roomName","Birch");
+  await p.click("#create .primary");
+  await p.evaluate(()=>{data.rooms.new="Birch";efirUpdate(data)});
+  await p.locator(".roomList button").filter({hasText:"Birch"}).waitFor();
+  assert.ok(await p.locator('#content > [data-act="archive"]:last-child').count());
+  await p.screenshot({path:".tmp-huts-new.png"});
   assert.deepEqual(errors,[]);
 } finally { await browser.close(); }

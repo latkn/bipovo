@@ -1671,6 +1671,8 @@ function manage() {
       "<small>Изменения в макете действуют до перезагрузки страницы.</small>",
     "settings",
   );
+  const archive=$("content").querySelector('[data-act="archive"]');
+  if(archive)$("content").append(archive);
 }
 function roomEditor(index) {
   roomIndex = index;

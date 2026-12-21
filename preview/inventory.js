@@ -89,12 +89,14 @@
     childList: true,
   });
   decorate();
+  window.refreshBoardThumb=decorate;
   let syncOpen;
   window.addEventListener("bipovo-board", () => {
     decorate();
     if ($("board") && $("popup").open) syncOpen?.();
   });
   function openBoard() {
+    decorate();
     room = me.room;
     notes = load(room);
     editing = -1;

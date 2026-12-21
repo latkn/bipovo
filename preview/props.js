@@ -644,7 +644,7 @@ function decorateProps() {
 function edge(e, g) {
   const r = document.querySelector(".tableTrack").getBoundingClientRect();
   const x = e.clientX;
-  if (g.drop || rooms.length < 2 || g.el.matches(".boardProp")) return 0;
+  if (g.drop || rooms.length < 2 || g.el.matches(".boardProp,.partyPiece.inGame")) return 0;
   return x <= r.left + 26 ? -1 : x >= r.right - 26 ? 1 : 0;
 }
 function edgePreview(e, g) {

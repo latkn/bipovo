@@ -9,7 +9,10 @@
 #cabin #shelfAlarm[data-state=joined]{color:#87ffd7}
 #cabin #shelfAlarm[data-state=rest]{color:#ffaaa0}
 #chestBox #alarmItem{position:relative;background:#ffdea6;padding:3px;display:grid;justify-items:center;align-content:center}
-#chestBox #alarmItem span{font-size:10px;font-weight:bold;color:#492036}
+#cabin #shelfAlarm{touch-action:none;cursor:grab}
+#cabin #shelfAlarm span{font-size:14px;letter-spacing:2px;line-height:1;text-align:center}
+#cabin .deskTray #shelfAlarm{width:clamp(62px,9vw,88px);translate:none;z-index:5}
+#cabin #shelfAlarm svg,#cabin #shelfAlarm span{pointer-events:none}
 #popup .alarmPanel{text-align:center;padding:6px 0}
 #popup .alarmPanel p{margin:12px auto;line-height:1.45;max-width:380px}
 #popup .alarmPanel .durations,#popup .alarmPanel .actions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}

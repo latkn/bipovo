@@ -10,18 +10,33 @@ function installShelfAlarm({plans,phase,current,getJoined,getPending,save,select
   alarm.hidden=true;
   alarm.innerHTML=art+"<span></span>";
   const wall=document.createElement("div");wall.className="alarmWall";wall.append(alarm);document.querySelector("#cabin .studio").append(wall);
-  window.breakClockOccupies=i=>current()?.slot===(i-i%2);
+  window.breakClockOccupies=i=>!current()?.table && current()?.slot===(i-i%2);
   const freeSlot=()=>[4,6,0,2].find(i=>window.racks.freePair(i));
+  function position(plan){
+    const tray=document.querySelector("#cabin .deskTray");
+    if(plan?.table && tray){
+      if(alarm.parentElement!==tray)tray.append(alarm);
+      window.clockTable.positionDeck(alarm,...plan.table);
+    }else{
+      if(alarm.parentElement!==wall)wall.append(alarm);
+      alarm.style.transform="";
+      if(plan){
+        alarm.style.left=plan.slot<4?"1.25%":"87.5%";
+        alarm.style.top=plan.slot%4?"83.7%":"43.48%";
+      }
+    }
+  }
+  new MutationObserver(()=>position(current())).observe(wall.parentElement,{childList:true});
   function display(plan){
+    position(plan);
+    if(plan)$("alarmItem")?.remove();
     alarm.hidden=!plan;
     if(plan){
-      const {label,rest}=phase(plan);
-      alarm.style.left=plan.slot<4?"1.25%":"87.5%";
-      alarm.style.top=plan.slot%4?"83.7%":"43.48%";
+      const {label,rest}=plan.draft?{label:"--:--",rest:false}:phase(plan);
       alarm.dataset.state=rest?"rest":plan===getJoined()?"joined":"work";
       alarm.setAttribute("aria-label","Общий таймер избы · "+label);
       const screen=alarm.querySelector("span");
-      if(screen.dataset.label!==label){screen.dataset.label=label;screen.innerHTML=heading(label)}
+      if(screen.dataset.label!==label){screen.dataset.label=label;screen.innerHTML=plan.draft?"•••":heading(label)}
     }
     const group=$("rhythmGroup");
     if(group){
@@ -42,7 +57,7 @@ function installShelfAlarm({plans,phase,current,getJoined,getPending,save,select
     show("Общий таймер",`<section class="alarmPanel"><b>Изба «${esc(rooms[room])}»</b>
       <p>Сколько работаем до перерыва?</p>
       <div class="durations">${[25,30,45,50].map(n=>`<button data-min="${n}" aria-pressed="${minutes===n}">${n} мин</button>`).join("")}</div>
-      <p>Отдых — 5 минут. ${existing?"Новый интервал начнёт действовать завтра.":"Каждый решает сам, подключаться ли к будильнику."}</p>
+      <p>Отдых — 5 минут. ${existing && !existing.draft?"Новый интервал начнёт действовать завтра.":"Каждый решает сам, подключаться ли к будильнику."}</p>
       <button id="placeAlarm" class="primary">${existing?"Сохранить":"Поставить на полку"}</button></section>`);
     const options=[...document.querySelectorAll("[data-min]")];
     options.forEach(b=>b.onclick=()=>{
@@ -55,6 +70,7 @@ function installShelfAlarm({plans,phase,current,getJoined,getPending,save,select
     };
   }
   function openAlarm(plan){
+    if(plan?.draft){setup(plan.slot,plan);return;}
     const waiting=getPending()===plan, active=getJoined()===plan;
     const action=active?"Вернуть личный таймер":waiting?"Отменить подключение":"Присоединиться";
     const note=active?"Ты в общем ритме. В гостях таймер останется с тобой.":
@@ -78,19 +94,27 @@ function installShelfAlarm({plans,phase,current,getJoined,getPending,save,select
     if($("alarmSettings"))$("alarmSettings").onclick=()=>setup(plan.slot,plan);
     if($("previewRest"))$("previewRest").onclick=preview;
   }
-  alarm.onclick=()=>openAlarm(current());
+  draggable(alarm,true);
   new MutationObserver(()=>{
     const toys=document.querySelector("#chestBox .toys");
     if(!available()||!toys||current()||$("alarmItem"))return;
     const item=document.createElement("button");
-    item.id="alarmItem";item.setAttribute("aria-label","Общий таймер избы");
-    item.innerHTML=art+"<span>Вместе</span>";
+    item.id="alarmItem";item.setAttribute("aria-label","Вместе");
+    item.innerHTML=art;
     toys.prepend(item);
-    const place=slot=>{$("chestBox")?.querySelector(".foldChest")?.click();setup(slot)};
-    let start,ghost,dragged=false;
+    draggable(item,false);
+  }).observe(document.body,{childList:true});
+  function draggable(item,moving){
+    let start,ghost,dragged=false,room;
+    const place=(slot,table=null)=>{
+      const plan=current();
+      if(moving!==!!plan)return;
+      if(!moving)$("chestBox")?.querySelector(".foldChest")?.click();
+      save(me.room,slot,plan?.minutes||45,false,{table,draft:!moving,relocate:moving});
+    };
     item.onpointerdown=e=>{
       if(e.button!==0||!e.isPrimary)return;
-      dragged=false;
+      room=me.room;dragged=false;
       start=e;
       item.setPointerCapture(e.pointerId);
     };
@@ -111,6 +135,7 @@ function installShelfAlarm({plans,phase,current,getJoined,getPending,save,select
       start=null;
       if(!ghost)return;
       ghost.remove();ghost=null;
+      if(room!==me.room)return;
       const cells=document.querySelectorAll(".rackGuides i");
       for(const slot of [0,2,4,6]){
         const a=cells[slot].getBoundingClientRect(),b=cells[slot+1].getBoundingClientRect();
@@ -118,15 +143,22 @@ function installShelfAlarm({plans,phase,current,getJoined,getPending,save,select
           place(slot);return;
         }
       }
+      const point=window.clockTable.dropPoint(e);
+      if(point && point.slot==null)place(0,[Math.round(point.tapeX),Math.round(point.y)]);
     };
     item.onpointercancel=()=>{ghost?.remove();ghost=start=null;};
-    item.onclick=e=>{if(!dragged||!e.detail)place(freeSlot())};
-  }).observe(document.body,{childList:true});
+    item.onclick=e=>{
+      if(dragged&&e.detail)return;
+      if(moving){if(current())openAlarm(current());return;}
+      const slot=freeSlot();
+      if(slot==null)place(0,[50,60]);else place(slot);
+    };
+  }
   const baseToday=today;
   today=()=>{
     baseToday();
     const plan=getPending()||getJoined()||current();
-    if(!plan)return;
+    if(!plan||plan.draft)return;
     const button=document.createElement("button");
     button.id="alarmLink";
     button.textContent=(getPending()?"После отдыха":getJoined()?"Общий таймер":"Будильник")+" · "+rooms[plan.room];

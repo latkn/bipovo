@@ -479,6 +479,7 @@ function furnish(){
   };
   box.onpointercancel=hideChest;
 }
+window.clockTable={positionDeck,dropPoint};
 function positionDeck(el,x,y){
   el.style.left="clamp(var(--deck-min,120px), "+x+"%, calc(100% - 40px))";
   el.style.top="calc(var(--mat-top,28px) + "+y/100+" * (100% - var(--mat-top,28px) - var(--mat-bottom,39px)))";

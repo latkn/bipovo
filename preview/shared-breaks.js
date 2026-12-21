@@ -11,12 +11,16 @@
   };
   const {display,openAlarm}=installShelfAlarm({
     plans,phase,current,getJoined:()=>joined,getPending:()=>pending,available:()=>true,
-    save(room,slot,minutes,edit){
+    save(room,slot,minutes,edit,placement={}){
       const existing=plans.get(room);
-      if(existing){
+      if(existing && placement.relocate){
+        Object.assign(existing,{slot,table:placement.table});
+      }else if(existing?.draft){
+        Object.assign(existing,{minutes,start:Date.now(),draft:false});
+      }else if(existing){
         const tomorrow=new Date();tomorrow.setHours(24,0,0,0);
         existing.next=existing.minutes===minutes?null:{at:+tomorrow,minutes};
-      }else plans.set(room,{room,minutes,slot,start:Date.now(),participants:[]});
+      }else plans.set(room,{room,minutes,slot,...placement,start:Date.now(),participants:[]});
       paint();
     },
     select(plan,active,waiting){

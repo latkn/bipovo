@@ -9,8 +9,8 @@ if (!widgetOnly && !restOnly) {
     available: () => model?.clocksSupported && !model.solo,
     preview: null,
     phase: plan => plan.phase,
-    save(room, slot, minutes, edit) {
-      bridge("alarm", {room: keys[room], slot, minutes, edit});
+    save(room, slot, minutes, edit, placement = {}) {
+      bridge("alarm", {room: keys[room], slot, minutes, edit, ...placement});
     },
     select(plan, active) {
       bridge("clock-select", active ? "" : plan.id);

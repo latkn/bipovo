@@ -512,7 +512,7 @@ impl Hub {
                 return Ok(());
             }
             "alarmMember" => {
-                if !room.is_empty() && !o.alarms.contains_key(&room) { return Err("Unknown alarm"); }
+                if !room.is_empty() && !o.alarms.get(&room).is_some_and(|a| !a.draft) { return Err("Unknown alarm"); }
                 if p.rhythm==room { return Ok(()); }
                 p.rhythm=room;
             }
@@ -746,13 +746,31 @@ impl Hub {
                             Some(n @ (0|2|4|6))=>n as u8,
                             _=>return Err("Invalid shelf"),
                         };
+                        let table=match &v["table"] {
+                            Value::Null=>None,
+                            point=>{
+                                let [x,y]:[u8;2]=serde_json::from_value(point.clone()).map_err(|_|"Invalid position")?;
+                                if x>100 || y>100 {return Err("Invalid position")}
+                                Some([x,y])
+                            }
+                        };
                         let t=now();
                         if let Some(a)=o.alarms.get_mut(&room) {
-                            if v["edit"]!=true || a.slot!=slot{return Err("Alarm already placed")}
-                            a.change(t,minutes);
+                            if v["relocate"]==true {
+                                a.slot=slot;
+                                a.table=table;
+                            } else if v["edit"]!=true {
+                                return Err("Alarm already placed")
+                            } else if a.draft {
+                                a.draft=false;
+                                a.start=t;
+                                a.minutes=minutes;
+                            } else {
+                                a.change(t,minutes);
+                            }
                         }else{
-                            if v["edit"]==true{return Err("Missing alarm")}
-                            o.alarms.insert(room,clock::Alarm{slot,minutes,start:t,next:None});
+                            if v["edit"]==true || v["relocate"]==true{return Err("Missing alarm")}
+                            o.alarms.insert(room,clock::Alarm{slot,minutes,start:t,next:None,table,draft:v["draft"]==true});
                         }
                     }
                     "invite" if admin => {

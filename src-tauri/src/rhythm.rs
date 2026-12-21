@@ -60,7 +60,7 @@ impl Rhythm {
             self.pending = None;
             self.joined = None;
             self.handled = false;
-        } else if !self.alarms.contains_key(room) {
+        } else if !self.alarms.get(room).is_some_and(|a| !a.draft) {
             return Err("Unknown alarm".into());
         } else if self.pending.as_deref() == Some(room) {
             self.pending = None;

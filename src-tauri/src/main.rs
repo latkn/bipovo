@@ -725,6 +725,7 @@ fn main() {
             }
         })
         .setup(|app| {
+            updates::install_pending(app.handle());
             updates::background(app.handle().clone());
             app.manage(peer::Network::default());
             app.manage(Mutex::new(MiniState {

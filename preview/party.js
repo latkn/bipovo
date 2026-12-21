@@ -28,7 +28,9 @@ function partyStock() {
     moves = allocations();
   for (let i = 0; i < rooms.length; i++) {
     const id = 700 + i;
-    if ((moves[id] ?? i) === me.room && !all[id]) result.push(id);
+    const round = all[id];
+    if (round ? round.room === me.room && !["spent","done"].includes(round.phase)
+              : (moves[id] ?? i) === me.room) result.push(id);
   }
   if ((new Date().getDay() === 5 || (lab && labType === 10)) && !all[melonId])
     result.unshift(melonId);
@@ -38,7 +40,7 @@ const actor = () => (role < 0 ? null : team[role]?.name);
 const whereGame = (id) =>
   document.querySelector('.placed[data-prop="' + id + '"]');
 const gameLocked = (id) =>
-  isParty(id) && (!!games().rounds[id] || id === melonId);
+  isParty(id) && (id === melonId || ["done","spent"].includes(games().rounds[id]?.phase));
 function partySave() {
   try {
     localStorage.setItem(partyKey(), JSON.stringify(games()));
@@ -607,6 +609,7 @@ function paintParty() {
     item.classList.toggle("openSeat", g?.phase === "wait" && !g.players.includes(seatName(g)));
   }
   el = whereGame(shown);
+  if (!el) shown = null;
   fitHelmet();
   let panel = $("partyPanel");
   const active = records[shown],

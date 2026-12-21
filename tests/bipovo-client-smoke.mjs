@@ -157,6 +157,21 @@ try {
   }
   console.log(await p.evaluate(()=>eventsOut.map(e=>e.op+" "+(e.value?.data?.kind||""))));
   assert(await p.evaluate(()=>eventsOut.some(e=>e.op==="party")));
+  const game=p.locator('.partyPiece[data-prop="700"]');
+  await game.waitFor();
+  const dragGame=await game.boundingBox(),chest=await p.locator(".chest").first().boundingBox();
+  await p.mouse.move(dragGame.x+dragGame.width/2,dragGame.y+dragGame.height/2);
+  await p.mouse.down();
+  await p.mouse.move(chest.x+chest.width/2,chest.y+chest.height/2,{steps:14});
+  await p.mouse.up();
+  await game.waitFor({state:"detached"});
+  await p.evaluate(()=>{
+    const latest=eventsOut.findLast(e=>e.op==="scene");
+    data.scene={...latest.value.data,rev:data.scene.rev+1};efirUpdate(data);
+    furnish();
+  });
+  await p.locator('[data-act="toy:700"]').click();
+  await game.waitFor();
   const state = await p.evaluate(()=>beforeCat);
   await p.goto("http://localhost:14642/index.html?widget");
   for (const [size,width,height] of [["normal",158,198],["small",140,160],["tiny",140,70]]) {
