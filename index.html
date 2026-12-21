@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Бипово — виртуальный офис для удалённой команды</title>
+<meta name="description" content="Пиксельная деревня для удалённых команд. Общайтесь по рации, слушайте музыку и делайте перерывы вместе. Для Windows и macOS.">
+<meta property="og:title" content="Бипово — деревня удалёнщиков">
+<meta property="og:description" content="Работаем чёрт знает откуда. Заходи в избу, поболтай с коллегами по рации и отдохни вместе с командой.">
+<meta property="og:image" content="https://latkn.github.io/bipovo/bipovo.png">
+<meta property="og:url" content="https://latkn.github.io/bipovo/">
+<link rel="icon" href="bipovo.svg">
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#171831;color:#fff4da;font:17px/1.5 "Segoe UI",Arial,sans-serif}
+a,button{color:inherit;text-decoration:none;cursor:pointer;font:inherit;font-weight:650}button{background:none;border:0;padding:0}
+a:hover,button:hover{color:#ffdc89}:focus-visible{outline:3px solid #89efde;outline-offset:6px}
+header{background:linear-gradient(#171831 5%,#2e2e60 57%,#685279 79%,#171831 98%);position:relative;isolation:isolate;text-align:center;overflow:hidden}
+header:before{mask-image:radial-gradient(ellipse 32% 28% at 50% 34%,transparent 35%,#000 100%);content:"";position:absolute;inset:50px 0 0;background:url(starsSVG.svg) center top / max(100%,900px) auto no-repeat;z-index:-1}
+nav,footer{margin:auto;max-width:1180px;padding:22px 5%;display:flex;align-items:center;gap:32px;font-size:15px}
+.signature{display:flex;align-items:center;gap:12px;margin-right:auto;font-weight:600}
+.signature img{width:49px}.github{display:flex;align-items:center;gap:7px}.github svg{width:20px}
+h1{margin:clamp(38px,6vh,86px) auto 24px}h1 img{display:block;width:min(480px,76%);margin:auto;filter:drop-shadow(0 6px #ad5b4b) drop-shadow(0 6px #1a142c)}
+h2{font-size:clamp(29px,3vw,44px);line-height:1.13;letter-spacing:-.04em;margin:0 0 22px}
+header h2{margin:32px auto 12px;font-size:clamp(24px,2.4vw,36px);padding:0 18px;letter-spacing:-.035em}
+p{margin:0;color:#e3def8}header p{max-width:600px;margin:auto;font-size:clamp(16px,1.4vw,20px);padding:0 18px;text-wrap:balance}
+.actions{display:flex;align-items:center;justify-content:center;gap:26px;margin:29px auto 0;position:relative;z-index:2}
+.cta{display:inline-flex;align-items:center;justify-content:center;gap:12px;background:#ffcd78;border:3px solid #26172d;color:#2c1d34;padding:14px 24px;box-shadow:inset 0 4px #ffeab0,0 5px #b46440,0 8px #24182f;border-radius:6px;font-weight:750}
+.cta:hover{color:#24182f;background:#ffe19d;transform:translateY(-2px)}.cta:active{transform:translateY(4px)}
+.cta svg{width:19px;fill:currentColor}.other{border-bottom:1px dashed #d1c9df;font-size:16px}
+.scene{position:relative;width:min(1120px,96%);margin:clamp(-58px,-4vw,-20px) auto 0}
+.scene img{display:block;width:100%}
+section{max-width:1180px;margin:auto;padding:85px 5%}
+#inside{display:grid;grid-template-columns:34% 1fr;gap:5%;align-items:center}
+#inside img{display:block;width:100%;border:4px solid #0e1028;box-shadow:0 7px #0e1028}
+.kicker{font:700 14px monospace;text-transform:uppercase;letter-spacing:.13em;color:#93e5cc;margin-bottom:18px}
+#inside button{display:block;text-align:left;width:100%;border-top:1px solid #414161;padding:15px 0;font-size:19px}
+#inside button:before{content:"+";float:right;color:#acaacc}#inside button[aria-expanded=true]{color:#ffcf80}
+#inside button[aria-expanded=true]:before{content:"−"}#inside p{font-size:16px;padding-bottom:22px}
+#download{text-align:center;background:#242448;max-width:none}#download p{max-width:590px;margin:auto}
+#download .actions{flex-wrap:wrap}footer{justify-content:space-between;color:#b9b6d6}
+@media(max-width:760px){nav{gap:15px;font-size:14px;padding-top:14px}.signature span{display:none}.signature img{width:40px}
+header:before{background-size:680px;background-position:70% 0}h1{margin-top:52px}
+.actions{flex-direction:column;gap:21px}.scene{width:106%;margin:6px -3% 0}
+#inside{grid-template-columns:1fr;gap:18px}section{padding:58px 6%}footer{font-size:13px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+<header>
+<nav><div class="signature"><img src="bipovo.svg" alt=""><span>Работаем чёрт знает откуда</span></div>
+<a href="#inside">Как это работает</a><a href="#download">Скачать</a>
+<a class="github" href="https://github.com/latkn/bipovo#readme">GitHub ↗</a></nav>
+<h1><img src="brand.svg" alt="Бипово"></h1>
+<h2>Виртуальный офис для удалённой команды</h2>
+<p>В Бипово видно, кто из коллег на месте. Зажми «В эфир» и поболтай по рации без созвона. О перерыве напомнит таймер.</p>
+<div class="actions"><a class="cta" id="win" href="https://github.com/latkn/bipovo/releases/download/v0.9.6/Bipovo_0.9.6_x64-setup.exe"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M0 3L8 2V9H0ZM10 2L20 0V9H10ZM0 11H8V18L0 17ZM10 11H20V20L10 18Z"/></svg>Скачать для Windows</a><a class="other" href="#download">Выбрать версию для Mac</a></div>
+<div class="scene"><img src="landSVG.svg" alt="Три избы в заснеженной деревне">
+</div>
+</header>
+<main><section id="inside"><div><div class="kicker">Как устроена деревня</div><h2>Каждой команде — своя изба</h2>
+<button aria-expanded="true">Зайди к соседям в гости</button><p>Создай в деревне несколько изб. Пусть в одной сидят дизайнеры, в другой — разработчики. Хочешь взглянуть на новый макет? Загляни к дизайнерам.</p>
+<button aria-expanded="false">Крикни на всю деревню</button><p hidden>В режиме «Только здесь» тебя слышат в твоей избе. А если выберешь «Вся деревня», сможешь позвать всех разом. Зажми «В эфир» — и будто вышел на крыльцо и крикнул «Народ, кто на обед?»</p>
+<button aria-expanded="false">Загляни в сундук</button><p hidden>В сундуке каждый день что-нибудь новенькое. А магнитофон, флипчарт и будильник всегда под рукой. Включи музыку для коллег, оставь записку или поставь напоминание на всю избу.</p>
+<button aria-expanded="false">Время передохнуть</button><p hidden>Выбери удобный ритм. Например, полчаса поработать и пять минут размяться. За 10 секунд до перерыва Бипово предупредит, а потом закроет рабочий стол заставкой. В тихом режиме останется только таймер.</p></div>
+<img src="bipovo.png" alt="Изба Мастерская с коллегами, рацией и таймером"></section>
+<section id="download"><div class="kicker">Бипово · 0.9.6</div><h2>Позови коллег в Бипово</h2><p>Скачай Бипово бесплатно, создай деревню и отправь коллегам ссылку. Сервер запустится на твоём компьютере. Если выключишь компьютер, деревня станет недоступна для всех.</p>
+<div class="actions"><a class="cta" href="https://github.com/latkn/bipovo/releases/download/v0.9.6/Bipovo_0.9.6_x64-setup.exe">Windows x64</a>
+<a class="other" href="https://github.com/latkn/bipovo/releases/download/v0.9.6/Bipovo_0.9.6_aarch64.dmg">Mac · Apple Silicon</a>
+<a class="other" href="https://github.com/latkn/bipovo/releases/download/v0.9.6/Bipovo_0.9.6_x86_64.dmg">Mac · Intel</a></div></section></main>
+<footer><span>Бипово · Деревня удалёнщиков</span><a href="https://github.com/latkn/bipovo/releases">Все версии на GitHub ↗</a></footer>
+<script>
+const buttons=[...document.querySelectorAll('#inside button')];
+function select(i){buttons.forEach((b,j)=>{b.setAttribute('aria-expanded',i===j);b.nextElementSibling.hidden=i!==j})}
+buttons.forEach((b,i)=>b.onclick=()=>select(i));
+if(/Macintosh/.test(navigator.userAgent)){const win=document.querySelector('#win'),mac=win.nextElementSibling;mac.href=win.href;mac.textContent='Скачать для Windows';win.href='#download';win.textContent='Выбрать версию для Mac'}
+</script></html>
+
