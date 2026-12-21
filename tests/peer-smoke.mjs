@@ -7,7 +7,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import path from "node:path";
 const port = String(29000 + Math.floor(Math.random() * 2000));
 const exe = spawn(
-  path.resolve(process.argv[2] || "src-tauri/target/release/efir.exe"),
+  path.resolve(process.argv[2] || "src-tauri/target/release/Bipovo.exe"),
   ["--tray", "--keep-ui"],
   {
     windowsHide: true,

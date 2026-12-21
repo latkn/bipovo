@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 const port = String(29000 + Math.floor(Math.random() * 2000));
 const start = performance.now();
 const exe = spawn(
-  path.resolve(process.argv[2] || "src-tauri/target/release/efir.exe"),
+  path.resolve(process.argv[2] || "src-tauri/target/release/Bipovo.exe"),
   ["--tray", "--keep-ui"],
   {
     windowsHide: true,

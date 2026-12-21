@@ -4,7 +4,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import path from "node:path";
 import assert from "node:assert/strict";
 const exe = path.resolve(
-  process.argv[2] || "src-tauri/target/release/efir.exe",
+  process.argv[2] || "src-tauri/target/release/Bipovo.exe",
 );
 const port = String(29000 + Math.floor(Math.random() * 2000));
 const opts = {

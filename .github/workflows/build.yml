@@ -33,7 +33,6 @@ jobs:
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $release = 'src-tauri/target/x86_64-pc-windows-msvc/release'
-          Copy-Item -LiteralPath "$release/efir.exe" -Destination "$release/Bipovo.exe"
           Compress-Archive -LiteralPath "$release/Bipovo.exe" -DestinationPath "$release/bundle/Bipovo-$version-Windows-x64.zip"
       - name: Archive Mac updater bundle
         if: runner.os == 'macOS'
