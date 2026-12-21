@@ -2145,7 +2145,7 @@ window.addEventListener(
   "keyup",
   (e) => {
     if (
-      heldKey &&
+      heldKey && heldKey !== "plainSpace" &&
       (e.code === heldKey ||
         combo({
           ...{ code: heldKey },

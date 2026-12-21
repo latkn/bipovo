@@ -693,3 +693,37 @@ if (widgetOnly) {
 }
 
 window.addEventListener("efir-open-atlas",()=>bridge("leave"));
+
+// The outer document owns keyboard focus until the first click in the studio.
+if (!widgetOnly && !restOnly) {
+  const keysController = new AbortController();
+  const options = {capture:true, signal:keysController.signal};
+  function releaseSpace() {
+    if (heldKey !== "plainSpace") return;
+    heldKey = null;
+    stop();
+  }
+  for (const host of new Set([window, parent])) {
+    host.addEventListener("keydown", e => {
+      if (e.code !== "Space" || e.isComposing || e.defaultPrevented ||
+          e.altKey || e.ctrlKey || e.shiftKey || e.metaKey ||
+          !window.efirReady || document.hidden || document.body.inert ||
+          model?.engine?.current != null || document.querySelector("dialog[open]") ||
+          host.document.querySelector("dialog[open]") ||
+          e.target?.isContentEditable ||
+          e.target?.closest?.("input, textarea, select, [role=textbox], [role=slider]") ||
+          (host !== window && e.target !== host.document.body)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.repeat || tx || heldKey || ptt.disabled) return;
+      roomStart();
+      if (tx) heldKey = "plainSpace";
+    }, options);
+    host.addEventListener("keyup", e => {
+      if (e.code === "Space") releaseSpace();
+    }, options);
+    host.addEventListener("blur", releaseSpace, {signal:keysController.signal});
+  }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) releaseSpace(); });
+  window.addEventListener("pagehide", () => { releaseSpace(); keysController.abort(); });
+}

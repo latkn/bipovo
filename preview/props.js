@@ -241,7 +241,7 @@ function camera() {
       PermissionPolicy:
         "Встроенное окно блокирует камеру. Открой макет отдельно в Edge.",
       NotAllowedError:
-        "Браузер или система не разрешили доступ. Если разрешение уже дано, открой макет отдельно в Edge.",
+        /Mac/.test(navigator.platform) ? "Открой Системные настройки → Конфиденциальность и безопасность → Камера. Разреши доступ для Бипово и перезапусти приложение." : "Разреши доступ к камере для Бипово в настройках конфиденциальности и повтори попытку.",
       NotFoundError:
         "Браузер не видит камеру. Проверь подключение USB и попробуй в Edge.",
       NotReadableError:
@@ -418,15 +418,18 @@ function drawPhotos() {
     };
     place(photo.x, photo.y);
     mat.append(el);
-    let g;
+    let g, suppressClick = false;
     el.onpointerdown = (e) => {
-      if (e.button) return;
+      if (e.button || g) return;
+      suppressClick = false;
       e.stopPropagation();
       el.setPointerCapture(e.pointerId);
-      g = { x: e.clientX, y: e.clientY };
+      g = { id: e.pointerId, x: e.clientX, y: e.clientY };
     };
     el.onpointermove = (e) => {
-      if (!g || (Math.hypot(g.x - e.clientX, g.y - e.clientY) < 4 && !g.moved))
+      if (!g || g.id !== e.pointerId) return;
+      if (!(e.buttons & 1)) return cancelDrag(e);
+      if (Math.hypot(g.x - e.clientX, g.y - e.clientY) < 4 && !g.moved)
         return;
       g.moved = true;
       const r = mat.getBoundingClientRect(),
@@ -448,25 +451,29 @@ function drawPhotos() {
       emit("trash", { id: photo.id });
       el.remove();
     }
-    el.onpointercancel = () => {
+    function finishDrag(e) {
+      if (!g || e.pointerId !== g.id) return;
+      const drag = g;
       g = null;
+      suppressClick = !!drag.moved;
       document.querySelector(".chest")?.classList.remove("target");
-      place(photo.x, photo.y);
-    };
-    el.onpointerup = () => {
-      document.querySelector(".chest")?.classList.remove("target");
-      if (g?.drop) remove();
-      else if (g?.moved) {
-        photo.x = g.nx;
-        photo.y = g.ny;
-        emit("movePhoto", { id: photo.id, x: g.nx, y: g.ny });
+      return drag;
+    }
+    function cancelDrag(e) {
+      if (finishDrag(e)) place(photo.x, photo.y);
+    }
+    el.onpointercancel = el.onlostpointercapture = cancelDrag;
+    el.onpointerup = (e) => {
+      const drag = finishDrag(e);
+      if (drag?.drop) remove();
+      else if (drag?.moved) {
+        photo.x = drag.nx;
+        photo.y = drag.ny;
+        emit("movePhoto", { id: photo.id, x: drag.nx, y: drag.ny });
       }
     };
-    el.onclick = () => {
-      if (g?.moved) {
-        g = null;
-        return;
-      }
+    el.onclick = (e) => {
+      if (suppressClick && e.detail) return;
       show(
         "Снимок из избы",
         '<section id="printDialog"><div class="photoPaper"><canvas></canvas><b>До полуночи</b></div><div class="actions"><button id="trashPrint">Убрать со стола</button></div></section>',

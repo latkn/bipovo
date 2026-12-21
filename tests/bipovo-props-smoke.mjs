@@ -70,6 +70,29 @@ try {
   );
   await p.click("#publishShot");
   await q.waitForSelector(".instantPrint");
+  const print = p.locator(".instantPrint").first();
+  const pos = el => [el.style.left, el.style.top];
+  const initial = await print.evaluate(pos);
+  await print.hover();
+  await p.mouse.move(10,10,{steps:10});
+  assert.deepEqual(await print.evaluate(pos),initial);
+  await print.click();
+  await p.waitForSelector("#trashPrint");
+  await p.keyboard.press("Escape");
+  await p.waitForSelector("#trashPrint",{state:"hidden"});
+  await print.hover();
+  await p.mouse.move(...await print.evaluate(el=>{const r=el.getBoundingClientRect();return [r.x+r.width/2+6,r.y+r.height/2]}));
+  assert.deepEqual(await print.evaluate(pos),initial);
+  const rect = await print.boundingBox();
+  await p.mouse.down();
+  await p.mouse.move(rect.x+rect.width/2+45,rect.y+rect.height/2,{steps:6});
+  await p.mouse.up();
+  const placed = await print.evaluate(pos);
+  assert.notDeepEqual(placed,initial);
+  await p.mouse.move(10,10,{steps:12});
+  assert.deepEqual(await print.evaluate(pos),placed);
+  await q.waitForFunction(([x,y])=>[...document.querySelectorAll(".instantPrint")].some(el=>el.style.left===x&&el.style.top===y),placed);
+  console.log("Photo hover, click, drag and peer sync OK");
   assert(
     !(await p.evaluate(() =>
       Object.values(localStorage).some((s) => s.includes("pixels")),

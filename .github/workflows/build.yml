@@ -46,8 +46,10 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$mount/Bipovo.app"
           for app in macos/Bipovo.app "$mount/Bipovo.app"; do
             test -n "$(plutil -extract NSMicrophoneUsageDescription raw -o - "$app/Contents/Info.plist")"
-            codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/mic.plist"
-            test "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.device.audio-input' "$RUNNER_TEMP/mic.plist")" = true
+            test -n "$(plutil -extract NSCameraUsageDescription raw -o - "$app/Contents/Info.plist")"
+            codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/media.plist"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.device.audio-input' "$RUNNER_TEMP/media.plist")" = true
+            test "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.device.camera' "$RUNNER_TEMP/media.plist")" = true
           done
           cmp macos/Bipovo.app/Contents/MacOS/Bipovo "$mount/Bipovo.app/Contents/MacOS/Bipovo"
       - name: Archive portable Windows client

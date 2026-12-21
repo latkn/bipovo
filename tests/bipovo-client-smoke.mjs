@@ -68,6 +68,18 @@ try {
     };
     efirUpdate(data);
   });
+  await p.keyboard.down("Space");
+  await p.keyboard.down("Space");
+  await p.keyboard.up("Space");
+  assert.deepEqual(await p.evaluate(()=>eventsOut.filter(e=>["press","release"].includes(e.op)).map(e=>[e.op,e.value??null])), [["press","room"],["release",null]]);
+  await p.evaluate(()=>{const input=document.createElement("textarea");document.body.append(input);input.focus()});
+  await p.keyboard.press("Space");
+  assert.equal(await p.evaluate(()=>document.activeElement.value)," ");
+  await p.evaluate(()=>document.activeElement.remove());
+  await p.keyboard.down("Space");
+  await p.evaluate(()=>window.dispatchEvent(new Event("blur")));
+  await p.keyboard.up("Space");
+  assert.deepEqual(await p.evaluate(()=>eventsOut.filter(e=>["press","release"].includes(e.op)).map(e=>e.op)),["press","release","press","release"]);
   // A sleeping cat leaves A, crosses the yard and enters B at the server's deadline.
   await p.evaluate(()=>{
     window.beforeCat=structuredClone(data);
