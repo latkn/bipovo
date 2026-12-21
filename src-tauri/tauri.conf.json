@@ -1,7 +1,7 @@
 {
   "mainBinaryName": "Bipovo",
   "productName": "Bipovo",
-  "version": "0.9.7",
+  "version": "0.9.8",
   "identifier": "app.efir.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -46,6 +46,7 @@
   "bundle": {
     "active": true,
     "publisher": "Bipovo",
+    "macOS": { "entitlements": "Entitlements.plist" },
     "windows": { "nsis": { "installerHooks": "installer-hooks.nsh" } },
     "icon": [
       "icons/32x32.png",

@@ -42,7 +42,13 @@ try{
   await english.locator("#village").waitFor();
   assert.match(await p.locator("iframe").getAttribute("src"),/studio\/en\//);
   await p.screenshot({path:".tmp-en-cabin.png"});
-  await english.locator("#houseSign").click();
+  async function editOnlyHut(panel) {
+    await panel.locator(".signboard").waitFor({state:"hidden"});
+    for(const action of ["settings","manage","roomEdit:0"]) {
+      await panel.locator('[data-act="'+action+'"]').first().click();
+    }
+  }
+  await editOnlyHut(english);
   await english.locator('.houseGallery button[aria-label="Marketing"]').waitFor();
   await p.keyboard.press("Escape");
   for (const [target, visible] of [[".myDevice",false],[".mood",true],[".myDevice",false]]) {
@@ -106,7 +112,7 @@ try{
   await p.click(".systemPrefs .primary");
   await p.locator(".systemPrefs").waitFor({state:"detached"});
   assert.equal(await p.locator("#menuTune").count(),0);
-  await frame.locator("#houseSign").click();
+  await editOnlyHut(frame);
   const signs = frame.locator(".houseGallery button");
   assert.equal(await signs.count(),36);
   assert(await signs.evaluateAll(nodes => nodes.every(node => !node.textContent.trim() && !node.title && node.querySelector("svg") && node.hasAttribute("aria-label"))));
@@ -114,7 +120,7 @@ try{
   assert.equal(await frame.locator("#roomIcon").inputValue(),"📣");
   await frame.locator("#create .primary").click();
   await p.keyboard.press("Escape");
-  await frame.locator("#houseSign").click();
+  await editOnlyHut(frame);
   assert.equal(await frame.locator("#roomIcon").inputValue(),"📣");
   assert.equal(await frame.locator("#create :is(.signTabs, .signArt, [data-pixel])").count(),0);
   await p.keyboard.press("Escape");

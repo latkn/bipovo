@@ -161,6 +161,18 @@
   window.houseHint=hint;
   const sync = () => {
     main.dataset.room = me.room % 3;
+    const single = rooms.length < 2;
+    header.querySelector(".signboard").hidden = single;
+    if (single) {
+      for (const id of ["prevHouse","nextHouse"]) {
+        const button = $(id);
+        button.disabled = true;
+        delete button.dataset.hint;
+        delete button.dataset.roomHint;
+        button.removeAttribute("aria-label");
+      }
+      return;
+    }
     const title = rooms[me.room];
     $("houseName").innerHTML = heading(title);
     $("houseSign").innerHTML=window.houseGlyph?.(me.room)||"";

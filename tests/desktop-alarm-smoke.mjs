@@ -68,7 +68,7 @@ try {
     };
     efirUpdate(data);
   });
-  for (const n of [1,2,3,4]) {
+  for (const n of [1,2,1,2,3,4]) {
     await p.evaluate(n=>{
       data.rooms=Object.fromEntries(Object.entries({a:"A",b:"B",c:"C",d:"D"}).slice(0,n));
       data.clocksSupported=true;
@@ -78,6 +78,9 @@ try {
     assert.equal(await p.locator("[data-cabin-slot]:visible").count(),Math.min(n,3));
     assert.equal(await p.locator(".door:visible").count(),Math.min(n,3));
     await p.keyboard.press("Escape");
+    assert.equal(await p.locator(".signboard").isVisible(),n>1);
+    assert.equal(await p.locator(".signboard [data-hint]").count(),n>1?2:0);
+    assert.ok(await p.locator("#village").isVisible());
   }
   await p.waitForTimeout(500);
   async function drag(selector){

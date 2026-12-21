@@ -81,6 +81,7 @@ body:has(#cabin) {
   background: #a45649;
   translate: 0 -2px;
 }
+#cabin .signboard[hidden] { display: none; }
 #cabin .signboard {
   position: absolute;
   top: 17px;

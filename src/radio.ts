@@ -5,6 +5,13 @@ import { listen } from "@tauri-apps/api/event";
 import { call, error, t } from "./state";
 import type { Room } from "livekit-client";
 type Scope = "room" | "hall" | "private";
+const macRadio = /Macintosh/.test(navigator.userAgent);
+function micDenied() {
+  return t(
+    "Разреши Бипово доступ в Системных настройках → Конфиденциальность и безопасность → Микрофон.",
+    "Allow Bipovo in System Settings → Privacy & Security → Microphone.",
+  );
+}
 export const voice = ref(false),
   transmitting = ref(""),
   speaker = ref(""),
@@ -89,7 +96,9 @@ export async function activateHome(
     !window.AudioDecoder ||
     !navigator.mediaDevices?.getUserMedia
   )
-    throw Error(t("Для рации обнови WebView2", "Update WebView2 for voice"));
+    throw Error(macRadio
+      ? t("Для рации нужен доступ к аудио в WebKit. Проверь обновления macOS.", "Voice requires WebKit audio support. Check for macOS updates.")
+      : t("Для рации обнови WebView2", "Update WebView2 for voice"));
   const instance = new HomeAudio(level, setActive, meter, () => {
     if (home === instance) {
       closeRadio();
@@ -306,10 +315,11 @@ export async function press(scope: Scope, source: string) {
       audio.stop();
       await r.localParticipant.unpublishTrack(audio);
     }
-  } catch {
+  } catch (reason) {
     if (g === generation) {
       stop();
-      error.value =
+      error.value = macRadio && reason instanceof DOMException && reason.name === "NotAllowedError"
+        ? micDenied() :
         t("Не удалось включить микрофон. Проверь разрешения и устройство.", "Could not enable microphone. Check permissions and your device.");
     }
   }
