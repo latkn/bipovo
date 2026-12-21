@@ -26,7 +26,25 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run build
       - run: cargo test --locked --release --manifest-path src-tauri/Cargo.toml
+      - name: Sign the complete Mac bundle locally for testing
+        if: runner.os == 'macOS'
+        run: echo 'APPLE_SIGNING_IDENTITY=-' >> "$GITHUB_ENV"
       - run: npm run tauri build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundle }}
+      - name: Check both the Mac updater app and the disk image
+        if: runner.os == 'macOS'
+        working-directory: src-tauri/target/${{ matrix.target }}/release/bundle
+        run: |
+          set -euo pipefail
+          codesign --verify --deep --strict --verbose=2 macos/Bipovo.app
+          codesign -dv --verbose=4 macos/Bipovo.app 2>&1 | grep -F 'Signature=adhoc'
+          images=(dmg/*.dmg)
+          test "${#images[@]}" -eq 1
+          hdiutil verify "${images[0]}"
+          mount=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "${images[0]}"
+          trap 'hdiutil detach "$mount"' EXIT
+          codesign --verify --deep --strict --verbose=2 "$mount/Bipovo.app"
+          cmp macos/Bipovo.app/Contents/MacOS/Bipovo "$mount/Bipovo.app/Contents/MacOS/Bipovo"
       - name: Archive portable Windows client
         if: runner.os == 'Windows'
         shell: pwsh
