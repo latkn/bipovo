@@ -334,6 +334,7 @@ function updatePanel(data) {
     $("ptt").classList.remove("active");
     draw();
   }
+  if(!widgetOnly&&!restOnly)window.refreshAir?.();
   finishVisit?.();
   previousSpoken = data.transmitting;
   if (data.invite && $("inviteLink")) $("inviteLink").value = data.invite;
@@ -581,6 +582,7 @@ rhythm = function () {
 };
 window.efirUpdate = updatePanel;
 window.efirNotify = (op, value) => {
+  if(op==="air") return window.receiveAir?.(value);
   if(op==="toy") return window.tableEvent?.(value);
   if (op === "tick") {
     if (!model) return;
@@ -715,7 +717,7 @@ if (!widgetOnly && !restOnly) {
           (host !== window && e.target !== host.document.body)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (e.repeat || tx || heldKey || ptt.disabled) return;
+      if (e.repeat || tx || heldKey || ptt.disabled || window.airRecording?.()) return;
       roomStart();
       if (tx) heldKey = "plainSpace";
     }, options);

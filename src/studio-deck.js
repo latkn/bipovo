@@ -50,6 +50,7 @@ function mixMusic() {
       session.ctx.currentTime,
       0.045,
     );
+  syncMusicAudience();
   updateDeckLamp();
   // The animation represents the room broadcast, independently of local volume.
   const live = !!window.dj && layout(me.room).deckState !== "stored";
@@ -66,6 +67,18 @@ function mixMusic() {
       el.append(mark);
     }
   });
+}
+let audiencePlaying = false;
+function syncMusicAudience() {
+  const s = session;
+  const playing = !!(s?.gain && !s.stream && !deckMuted && volumeLevel > 0 &&
+    !stopped(me) && !me.offline && guest() && s.ctx.state === "running" &&
+    s.room === keys[me.room] && s.id === window.dj?.id &&
+    layout(me.room).deckState !== "stored" && s.time > s.ctx.currentTime);
+  if (playing !== audiencePlaying) {
+    audiencePlaying = playing;
+    window.airAudienceUpdate?.(playing);
+  }
 }
 function musicSync() {
   const dj = window.dj?.id || "";
@@ -96,6 +109,7 @@ function musicSync() {
     if ($("deckPanel") && $("popup").open) deck();
   }
   mixMusic();
+  window.airAudienceUpdate?.(audiencePlaying);
 }
 function finishDeck() {
   if (session?.stream) emitDeck({ op: "dj", source: "" });
@@ -115,6 +129,7 @@ function watchSignal(s) {
   let warned = false;
   s.monitor = setInterval(() => {
     if (session !== s) return;
+    syncMusicAudience();
     const now = performance.now();
     const inactive = now - (s.lastSignal || s.began) > 5000;
     const line = $("deckSignal");
@@ -297,6 +312,7 @@ function listenDeck() {
           if (s.time < ctx.currentTime) s.time = ctx.currentTime + 0.12;
           node.start(s.time);
           s.time += b.duration;
+          if (!audiencePlaying) syncMusicAudience();
         } finally {
           data.close();
         }

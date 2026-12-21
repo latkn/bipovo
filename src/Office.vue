@@ -189,7 +189,7 @@ function update() {
     until: until.value,
   });
 }
-let clocksSupported=false;
+let clocksSupported=false,airSupported=false;
 let clockSync=Promise.resolve();
 function syncClocks(value:unknown){
   clockSync=clockSync.then(async()=>{await call("clock-sync",value)}).catch(()=>{});
@@ -198,6 +198,7 @@ watch(()=>s.value?.rhythm?.joined,room=>{
   if(clocksSupported && !solo.value)send("alarmMember",{room:room||""});
 });
 function leave() {
+  airSupported=false;
   clocksSupported=false;
   syncClocks(null);
   mapOpen.value = false;
@@ -399,6 +400,7 @@ function connect(auth: object) {
         if (voice.value && m.msg.includes("LiveKit")) closeRadio();
         break;
       case "welcome": {
+        airSupported=m.air===true;
         status.value = "";
         key.value = "";
         link.value = "";
@@ -431,6 +433,9 @@ function connect(auth: object) {
         if(embedded.value && profiles.value.some(p=>identity(p)===identity(a)) && socket===ws){auto.value=identity(a); localStorage.setItem("rejoin",auto.value)}
         break;
       }
+      case "listener":case "tapes":case "tapeData":case "tapeSaved":case "reaction":
+        if(airSupported&&m.room===me.value?.room)notifyPanel("air",m);
+        break;
       case "music":notifyPanel("music",m);break;
       case "studio":
         if((m.data?.rev??0)<(scene.value?.rev??0))break;
@@ -783,7 +788,7 @@ function saveSolo(){
 function paintStudio(){
   if(!panel()||!me.value||!account.value)return;
   panel()?.efirUpdate?.(JSON.parse(JSON.stringify({
-    clocksSupported,ball:solo.value?null:ballState,party:solo.value?null:partyState,catVisit:solo.value?null:catVisit,solo:solo.value,id:me.value.id,peers:peers.value,rooms:rooms.value,icons:roomIcons.value,voice:voice.value,
+    airSupported:airSupported&&!solo.value,clocksSupported,ball:solo.value?null:ballState,party:solo.value?null:partyState,catVisit:solo.value?null:catVisit,solo:solo.value,id:me.value.id,peers:peers.value,rooms:rooms.value,icons:roomIcons.value,voice:voice.value,
     title:scene.value?.title||account.value.title,admin:admin.value,canCreate:admin.value||open.value,
     online:online.value,speaking:speaking.value,transmitting:transmitting.value,key:roomShortcut.value,
     scenePending:embedded.value && !solo.value && scene.value===undefined,
@@ -808,6 +813,11 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
   if(!panel()||(!embedded.value&&!solo.value)||!me.value)return;
   const {op,value:v}=(event as CustomEvent).detail;
   const ids=Object.keys(rooms.value);
+  if(op==="air"){
+    if(airSupported&&!solo.value&&v?.room===me.value.room&&["tapePut","tapeGet","tapeList","listener","reaction"].includes(v.op))
+      send(v.op,v);
+    return;
+  }
   if(op==="alarm" || op==="clock-select"){
     if(!clocksSupported || solo.value)return;
     await clockSync;

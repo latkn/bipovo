@@ -1,0 +1,7 @@
+#tuning .airStrip b{max-width:clamp(75px,15vw,155px);overflow:hidden;text-overflow:ellipsis}
+#cabin .deskTray .tape .earList{max-height:230px;overflow:auto;pointer-events:auto}
+#cabin .deskTray .tape .earList:after{content:"";position:absolute;inset:auto 0 -8px;height:9px}
+.airRack footer{flex-wrap:wrap}
+.airRack .cassette>span{min-width:0;overflow-wrap:anywhere}
+.airRack .cassette b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:500px){#tuning .airStrip{gap:1px}#tuning .airStrip b{max-width:62px;padding:0 2px}}

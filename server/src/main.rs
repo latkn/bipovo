@@ -13,6 +13,8 @@ use tokio::{
     sync::mpsc,
     time::{timeout, Duration},
 };
+const CONTROL_LIMIT: usize = 4096;
+const MESSAGE_LIMIT: usize = 200_512;
 async fn send(ws: &mut WebSocket, v: Value) -> bool {
     matches!(
         timeout(
@@ -27,6 +29,9 @@ async fn session(mut ws: WebSocket, h: Shared) {
     let Ok(Some(Ok(Message::Text(line)))) = timeout(Duration::from_secs(8), ws.recv()).await else {
         return;
     };
+    if line.len() > CONTROL_LIMIT {
+        return;
+    }
 
     let (input, rx) = mpsc::channel(16);
     let (tx, mut output) = mpsc::channel(64);
@@ -39,14 +44,18 @@ async fn session(mut ws: WebSocket, h: Shared) {
     ));
     loop {
         tokio::select! {
-         frame=ws.recv()=>{let Some(Ok(Message::Text(s)))=frame else{break};if input.try_send(serde_json::from_str(&s).unwrap_or_default()).is_err(){break}}
+         frame=ws.recv()=>{
+            let Some(Ok(Message::Text(s)))=frame else{break};
+            let value: Value = serde_json::from_str(&s).unwrap_or_default();
+            if (s.len() > CONTROL_LIMIT && value["op"] != "tapePut") || input.try_send(value).is_err(){break}
+         }
          v=output.recv()=>{let Some(v)=v else{break};if !send(&mut ws,v).await{break}}
         }
     }
 }
 async fn upgrade(State(h): State<Shared>, ws: WebSocketUpgrade) -> impl IntoResponse {
-    ws.max_message_size(4096)
-        .max_frame_size(4096)
+    ws.max_message_size(MESSAGE_LIMIT)
+        .max_frame_size(MESSAGE_LIMIT)
         .on_upgrade(move |s| session(s, h))
 }
 #[tokio::main]

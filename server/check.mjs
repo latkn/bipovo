@@ -42,15 +42,15 @@ async function client(auth) {
 try {
   await wait(800);
   assert.equal(proc.exitCode, null);
-  const a = await client({ op: "create", title: "A", name: "one" }),
+  const a = await client({ op: "create", air:true, title: "A", name: "one" }),
     user = await a.take("welcome");
   a.send({ op: "invite" });
   const { code } = await a.take("invite");
-  const auth = { op: "join", office: user.office, code, name: "two" };
+  const auth = { op: "join", air:true, office: user.office, code, name: "two" };
   const b = await client(auth),
     second = await b.take("welcome");
   const initial=await a.take("snapshot", (s) => s.peers.length === 2);
-  const scene={library:[],byRoom:Object.fromEntries(Object.keys(initial.rooms).map(id=>[id,{sky:3,left:0,right:6,objects:[{id:100,x:25,y:50}]}]))};
+  const scene={library:[],byRoom:Object.fromEntries(Object.keys(initial.rooms).map(id=>[id,{sky:3,left:0,right:6,objects:[{id:100,x:25,y:50},{id:199,x:75,y:50}]}]))};
   a.send({op:"studioSave",rev:0,data:scene});
   const saved=(await b.take("studio",s=>s.data?.rev===1)).data;
   scene.byRoom[user.home].objects[0].x=75;
@@ -111,9 +111,34 @@ try {
   a.send({op:"kick",rev:s.ball.rev,target:room});
   const first=(await b.take("ball")).ball;
   assert.equal(first.room,room);
+  const home = user.home;
+  const reaction = {room:home,from:user.id,target:second.id,index:14};
+  a.send({op:"reaction",room:home,target:second.id,index:14});
+  for (const peer of [a,b]) {
+    assert.deepEqual(await peer.take("reaction"), {type:"reaction",...reaction});
+  }
+  a.send({op:"tapePut",room:home,seconds:1,data:"AAE="});
+  assert.equal((await a.take("tapeSaved")).ok,false);
+  await wait(1000);
+  const packet = Buffer.alloc(102);
+  packet.writeUInt16BE(100,0);
+  const data = Buffer.concat(Array(50).fill(packet)).toString("base64");
+  a.send({op:"tapePut",room:home,seconds:1,data});
+  assert.equal((await a.take("tapeSaved")).ok,true);
+  const tape = (await b.take("tapes")).items[0];
+  assert.deepEqual(Object.keys(tape).sort(), ["at","id","name","seconds"]);
+  assert.equal(tape.name,"one");
+  assert.equal(tape.seconds,1);
+  b.send({op:"tapeGet",room:home,id:tape.id});
+  assert.equal((await b.take("tapeData")).data,data);
   b.send({ op: "move", room });
   const split = await a.take("snapshot", (x) => x.peers.some((p) => p.room === room));
   assert.equal(split.ball.room,room);
+  b.send({op:"tapeGet",room:home,id:tape.id});
+  await b.take("error");
+  b.send({op:"tapeList",room});
+  assert.deepEqual((await b.take("tapes")).items,[]);
+  console.log("PASS room reactions, cassette framing, metadata and access");
   a.send({op:"kick",rev:s.ball.rev});
   b.send({op:"kick",rev:first.rev});
   assert.equal((await b.take("ball")).ball.room,user.home);

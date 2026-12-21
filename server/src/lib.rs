@@ -7,6 +7,7 @@ mod voice {
     }
 }
 mod play;
+mod room_air;
 pub mod clock;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -279,11 +280,18 @@ struct Peer {
     #[serde(skip)]
     last_meow: u64,
     #[serde(skip)]
+    air_rate: room_air::Rate,
+    #[serde(skip)]
+    air: bool,
+    #[serde(skip)]
     knock: Option<(String, u64)>,
     rhythm: String,
 }
 impl Peer {
-    fn send(&self, v: Value) {
+    fn send(&self, mut v: Value) {
+        if !self.air && v["type"] == "studio" && v["data"].is_object() {
+            room_air::hide_recorder(&mut v["data"]);
+        }
         let _ = self.tx.try_send(v);
     }
     fn accepts(&self, scope: &str, room: &str) -> bool {
@@ -352,6 +360,7 @@ impl CatVisit {
 }
 #[derive(Default)]
 pub struct Hub {
+    tapes: room_air::Tapes,
     play: Map<String, play::Play>,
     cats: Map<String, CatVisit>,
     local: Option<rusqlite::Connection>,
@@ -445,6 +454,7 @@ impl Hub {
             return Err("Профиль уже подключён");
         }
         let p = Peer {
+            air: v["air"] == true,
             id: uid.clone(),
             name: m.name.clone(),
             role: m.role.clone(),
@@ -459,11 +469,12 @@ impl Hub {
             tx,
             last: 0,
             last_meow: 0,
+            air_rate: Default::default(),
             knock: None, rhythm: String::new(),
             radio: false,
             hall: false,
         };
-        p.send(json!({"type":"welcome","id":uid,"office":oid,"token":token,"title":o.name,"home":m.home}));
+        p.send(json!({"type":"welcome","id":uid,"office":oid,"token":token,"title":o.name,"home":m.home,"air":self.local.is_some()}));
         peers.insert(uid.clone(), p);
         self.snapshot(&oid);
         Ok((oid, uid))
@@ -499,6 +510,9 @@ impl Hub {
         }
     }
     async fn handle(&mut self, oid: &str, uid: &str, v: Value) -> Res<()> {
+        if matches!(v["op"].as_str(), Some("reaction" | "listener" | "tapeList" | "tapePut" | "tapeGet")) {
+            return self.room_air(oid, uid, &v);
+        }
         let op = field(&v, "op");
         let room = field(&v, "room");
         let target = field(&v, "target");
@@ -589,7 +603,13 @@ impl Hub {
                     p.send(json!({"type":"studio","data":o.studio,"conflict":true}));
                     return Ok(());
                 }
-                let changed = decorate(o, &v["data"], import, prior + 1)?;
+                let mut data = v["data"].clone();
+                if !p.air && !import {
+                    if let Some(old) = &o.studio {
+                        room_air::preserve_recorder(old, &mut data);
+                    }
+                }
+                let changed = decorate(o, &data, import, prior + 1)?;
                 let data = changed.studio.clone();
                 self.save(oid, changed).await?;
                 if import {
@@ -904,7 +924,7 @@ impl Hub {
             }
         }
         hub.local = Some(db);
-        Ok(Arc::new(Mutex::new(hub)))
+        Ok(hub.shared())
     }
 }
 // Read-only presence for existing members. Never registers a listener or sends a join event.
@@ -1127,6 +1147,7 @@ mod tests {
 
     fn peer() -> Peer {
         Peer {
+            air: true,
             id: id(),
             name: String::new(),
             role: "member".into(),
@@ -1141,6 +1162,7 @@ mod tests {
             tx: mpsc::channel(4).0,
             last: 0,
             last_meow: 0,
+            air_rate: Default::default(),
             knock: None, rhythm: String::new(),
             radio: false,
             hall: false,
@@ -1339,5 +1361,5 @@ pub async fn standalone() -> (String, Shared) {
         hub.db = Some(db);
         env::var("LISTEN").unwrap_or("127.0.0.1:8787".into())
     };
-    (addr, Arc::new(Mutex::new(hub)))
+    (addr, hub.shared())
 }

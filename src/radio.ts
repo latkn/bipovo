@@ -268,6 +268,8 @@ export async function resumeAudio() {
   for (const r of rooms.values()) await r.startAudio();
 }
 export async function press(scope: Scope, source: string) {
+  const panel = document.querySelector?.<HTMLIFrameElement>('iframe[title="Bipovo"]')?.contentWindow as (Window & {airRecording?:()=>boolean})|null;
+  if (panel?.airRecording?.()) return;
   if (privateName.value && scope === "room") scope = "private";
   const r = rooms.get(scope);
   if (held || !voice.value || (!home && !r) || !connected.value.includes(scope))

@@ -24,7 +24,7 @@ export class PeerSession {
     };
     void invoke("office_connect", {
       server,
-      auth,
+      auth: { ...auth, air: true },
       session: this.session,
       events: this.events,
     }).catch((e) => {

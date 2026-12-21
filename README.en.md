@@ -54,7 +54,7 @@ Working from home, we missed the conversations that happen by chance. We also fo
 
 Windows requires WebView2. For portable use, unpack the ZIP and download a fresh ZIP for each update. Starting with 0.9.9, installed apps download signed updates in the background and apply them on the next full launch. Click Install once to upgrade from 0.9.8.
 
-Set your status to “In a meeting” to pause the timer. You can dismiss the break screen early. It doesn't lock your OS account. Bipovo measures idle time without recording keystrokes or mouse movements. Camera snapshots are shared with the village only after confirmation. [Privacy details in Russian](docs/PRIVACY.md).
+Set your status to “In a meeting” to pause the timer. You can dismiss the break screen early. It doesn't lock your OS account. Bipovo measures idle time without recording keystrokes or mouse movements. Right-click a computer for reactions. In hosted cabins, the DJ can see listeners. The recorder shares up to six 30-second tapes per cabin, only after confirmation. Tapes stay in server memory until midnight on the host or server shutdown. Radio conversations are never recorded. Camera snapshots are shared with the village only after confirmation. [Privacy details in Russian](docs/PRIVACY.md).
 
 </details>
 

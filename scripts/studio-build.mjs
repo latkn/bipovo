@@ -1,3 +1,4 @@
+import {installAir} from "./air-build.mjs";
 import { englishStudio } from "./studio-english.mjs";
 import {installTable} from "./table-build.mjs";
 import {simplifySettings} from "./village-settings.mjs";
@@ -276,4 +277,5 @@ buildStudio();
 installTable("public/studio/");
 
 
+installAir(out);
 englishStudio(out);
