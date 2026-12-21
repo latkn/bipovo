@@ -4,8 +4,9 @@ import { Script } from "node:vm";
 // Translate only bundled UI sources, before any user content is loaded.
 // Never rewrite names, notes, invitations or incoming messages at runtime.
 export function englishStudio(dir) {
+  const version = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
   const dictionary = Object.assign({}, ...["game", "panel", "studio"].map(name =>
-    JSON.parse(fs.readFileSync("src/" + name + "-en.json", "utf8"))));
+    JSON.parse(fs.readFileSync("src/" + name + "-en.json", "utf8").replaceAll("__VERSION__", version))));
   const chunks = /[А-ЯЁа-яё]+(?:[ ,.!?«»…:–—·%0-9()\/+-]+[А-ЯЁа-яё]+)*/g;
   const letters = fs.readFileSync("src/latin.json", "utf8");
   fs.mkdirSync(dir + "en", {recursive:true});

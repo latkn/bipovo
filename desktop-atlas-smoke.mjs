@@ -44,6 +44,11 @@ try{
   await english.locator("#houseSign").click();
   await english.locator('.houseGallery button[aria-label="Marketing"]').waitFor();
   await p.keyboard.press("Escape");
+  for (const [target, visible] of [[".myDevice",false],[".mood",true],[".myDevice",false]]) {
+    await english.locator(".seat "+target).first().hover();
+    const size = await english.locator(".seat .mood > span").first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+    assert.equal(size>0,visible,"status caption on "+target);
+  }
   await english.locator(".seat .mood").first().click();
   await english.locator("#message").waitFor();
   await p.screenshot({path:".tmp-en-status.png"});

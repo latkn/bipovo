@@ -52,7 +52,7 @@
   "Ошибка службы": "Service error",
   "Ошибка аудио": "Audio error",
   "Диагностика": "Diagnostics",
-  "Бипово 0.9.2 · Последние 100 ошибок за 7 дней. Только на этом устройстве": "Bipovo 0.9.2 · Last 100 errors from the past 7 days, stored locally",
+  "Бипово __VERSION__ · Последние 100 ошибок за 7 дней. Только на этом устройстве": "Bipovo __VERSION__ · Last 100 errors from the past 7 days, stored locally",
   "Журнал ошибок": "Error log",
   "Очистить": "Clear",
   "Скопировать отчёт": "Copy report",

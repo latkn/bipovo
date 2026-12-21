@@ -13,7 +13,7 @@ Bipovo is a virtual office with push-to-talk voice chat, a break timer and a cat
 ## Around the village
 
 - **Voice chat.** Talk to people in your cabin or broadcast to the whole village.
-- **Presence.** Each computer shows whether a teammate is around, in a meeting or on a break.
+- **Presence.** Each computer shows whether a teammate is around, in a meeting or on a break. Hover over the status icon above a computer to read the full message.
 - **Break reminders.** Pick your rhythm, say 45 minutes of work and 5 minutes off. You'll get a 10-second warning before a break screen covers your desktop. Quiet mode keeps just the timer. It works solo, too.
 - **Music.** Take the boombox out of the chest and play music for your cabin.
 - **A shared desk.** Leave a note on the flip chart, play a quick game or kick a ball into the next cabin.
@@ -28,7 +28,7 @@ Sometimes the cat drops by. The cat keeps its own hours.
 
 Your computer hosts the village. Keep Bipovo running and your computer awake and online so teammates can join.
 
-The English interface is available in the source build on `main`. Release 0.9.2 is in Russian. In the source build, choose **English** on the welcome screen or open **Settings → Application → Language** and save.
+Starting with 0.9.3, choose **English** on the welcome screen or open **Settings → Application → Language** and save.
 
 ## Why we built it
 
