@@ -263,6 +263,7 @@ function landscape(i) {
 }
 const inventoryKey="efir.workshop.rooms.v1";
 let furniture=[],backup,officeTitle="Наш офис";
+window.setVillageTitle = title => { if (title) officeTitle = title; };
 function layout(i){
   return furniture[i]??={sky:furniture[0]?.sky??5,left:[0,1,2][i%3],right:6};
 }

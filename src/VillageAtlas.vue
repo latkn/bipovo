@@ -53,6 +53,7 @@ async function refresh(){
           const r=await invoke<Presence>("village_roster",params(a));
           if(!Array.isArray(r.rooms)||!r.rooms.every(group=>Array.isArray(group)&&group.every(n=>typeof n==="string"))||typeof r.title!=="string")throw Error();
           presence.value[key(a)]=r;
+          if(r.title && r.title!==a.title)emit("rename",a,r.title);
         }catch{presence.value[key(a)]=null}
       }
     }
@@ -99,12 +100,19 @@ function edit(a:Profile){
 }
 async function save(){
   const a=editing.value;
-  if(!a||busy.value)return;
+  if(!a||busy.value||removing.value&&local(a)?.running)return;
+  const next=title.value.trim();
+  if(!removing.value && (!isHost(a.server)||!next||next===a.title))return;
   busy.value=true;
   try{
-    if(isHost(a.server))await invoke("village_edit",{...params(a),action:removing.value?"delete":"rename",title:title.value.trim()});
+    if(isHost(a.server))await invoke("village_edit",{...params(a),action:removing.value?"delete":"rename",title:next});
     if(removing.value)emit("forget",a);
-    else emit("rename",a,title.value.trim());
+    else {
+      const current=presence.value[key(a)];
+      if(current)current.title=next;
+      emit("rename",a,next);
+      void localRefresh();
+    }
     box.value?.close();
   }catch(e){message.value=String(e)}
   finally{busy.value=false}
@@ -122,25 +130,22 @@ async function save(){
     <span class="neighbors"><i v-if="presence[key(a)]?.rooms.some(g=>g.length)"/>{{neighbors(a)}}</span>
   </div>
 </div>
-<dialog ref="box" class="quest atlasEdit" @cancel="busy && $event.preventDefault()">
+<dialog ref="box" class="quest atlasEdit" aria-labelledby="village-title" @cancel="busy && $event.preventDefault()">
   <form v-if="editing" @submit.prevent="save">
-    <header><h2>{{editing.title}}</h2></header>
+    <header><h2 id="village-title">{{editing.title}}</h2></header>
     <div class="questBody">
-      <template v-if="isHost(editing.server) && local(editing)?.running">
-        <p>{{t("Сервер работает. Остановка отключит всех, кто сейчас в деревне.", "The server is running. Stopping it will disconnect everyone in village.")}}</p>
-        <button type="button" class="danger" :disabled="busy" @click="toggleServer(editing)">{{t("Остановить сервер", "Stop server")}}</button>
-      </template>
-      <template v-else-if="removing">
+      <template v-if="removing">
         <p>{{isHost(editing.server)?t("Удалить деревню вместе с избами и приглашениями с этого компьютера? Это нельзя отменить.", "Delete this village, its cabins and invitations from this computer? This cannot be undone."):t("Убрать деревню из списка? Для нового входа понадобится приглашение.", "Remove this village from the list? You will need an invitation to rejoin.")}}</p>
         <button class="mainKey" :disabled="busy">{{isHost(editing.server)?t("Удалить деревню", "Delete village"):t("Убрать из списка", "Remove from list")}}</button>
       </template>
       <template v-else>
         <template v-if="isHost(editing.server)">
-          <button type="button" class="aquaKey" :disabled="busy" @click="toggleServer(editing)">{{t("Запустить без входа", "Start without joining")}}</button>
-          <label>{{t("Название деревни", "Village name")}}<input required maxlength="30" v-model="title"/></label>
-          <button class="mainKey" :disabled="!title.trim()||busy">{{t("Сохранить", "Save")}}</button>
+          <label>{{t("Название деревни", "Village name")}}<input required maxlength="30" :disabled="busy" v-model="title"/></label>
+          <button class="mainKey" :disabled="!title.trim()||title.trim()===editing.title||busy">{{t("Переименовать", "Rename")}}</button>
+          <button v-if="local(editing)?.running" type="button" class="danger" :disabled="busy" @click="toggleServer(editing)">{{t("Остановить сервер", "Stop server")}}</button>
+          <button v-else type="button" class="aquaKey" :disabled="busy" @click="toggleServer(editing)">{{t("Запустить без входа", "Start without joining")}}</button>
         </template>
-        <button type="button" class="danger" @click="removing=true">{{isHost(editing.server)?t("Удалить деревню", "Delete village"):t("Убрать из списка", "Remove from list")}}</button>
+        <button v-if="!local(editing)?.running" type="button" class="danger" :disabled="busy" @click="removing=true">{{isHost(editing.server)?t("Удалить деревню", "Delete village"):t("Убрать из списка", "Remove from list")}}</button>
       </template>
       <p role="alert" v-if="message">{{message}}</p>
       <button type="button" :disabled="busy" @click="box?.close()">{{t("Отмена", "Cancel")}}</button>
@@ -151,7 +156,8 @@ async function save(){
 <style>
 #prologue .atlasEdit{padding:0;max-width:min(440px,93vw);margin:auto}
 #prologue .atlasEdit:not([open]){display:none}
-#prologue .atlasEdit header{display:block;padding:18px;overflow-wrap:anywhere}
+#prologue .quest.atlasEdit header{display:block;padding:18px;overflow-wrap:anywhere}
+#prologue .atlasEdit #village-title{display:block;text-align:center;line-height:1.25}
 #prologue .atlasEdit button:not(.mainKey){background:#ffdf99;color:#492436;border:2px solid #92483b;justify-content:center}
 #prologue .atlasEdit .danger{color:#8f2f28!important}
 #prologue .atlasEdit::backdrop{background:#12122daa}

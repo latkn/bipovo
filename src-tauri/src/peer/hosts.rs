@@ -391,6 +391,18 @@ mod tests {
                 }
             }
             assert_eq!(hub.lock().await.local_summary(), Some(("Test".into(), 1)));
+            hub.lock().await.rename_local(
+                welcome["office"].as_str().unwrap(), welcome["token"].as_str().unwrap(), "Maple",
+            ).await.unwrap();
+            loop {
+                let frame = read(&mut recv, 65536).await.unwrap();
+                if frame["type"] == "snapshot" {
+                    assert_eq!(frame["title"], "Maple");
+                    assert_eq!(frame["peers"][0]["id"], guest["id"]);
+                    break;
+                }
+            }
+            assert_eq!(hub.lock().await.local_summary(), Some(("Maple".into(), 1)));
             write(&mut send, &json!({"op":"studioGet"})).await.unwrap();
             loop {
                 if read(&mut recv, 65536).await.unwrap()["type"] == "studio" {

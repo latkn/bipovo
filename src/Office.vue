@@ -429,6 +429,11 @@ function connect(auth: object) {
       case "ball":ballState=m.ball;paintStudio();break;
       case "party":partyState=m;paintStudio();break;
       case "snapshot":
+        if(account.value && typeof m.title==="string" && m.title && account.value.title!==m.title){
+          account.value.title=m.title;
+          if(scene.value)scene.value.title=m.title;
+          renameVillage(account.value,m.title);
+        }
         ballState=m.ball||null;partyState=m.party||null;
         receiveCat(m.cat);
         presenceCue(m.peers);

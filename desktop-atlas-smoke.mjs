@@ -23,7 +23,8 @@ try{
     window.__TAURI_INTERNALS__={metadata:{currentWindow:{label:"main"}},transformCallback:()=>1,invoke:async(op,args)=>{
       if(op==="village_hosts")return [{...profiles[0],running,online:running,active:false,guests:0}];
       if(op==="village_host"){running=args.running;return}
-      if(op==="village_roster" && args.server===profiles[0].server)return {rooms:[["Лера"]],title:"Рабочий бор"};
+      if(op==="village_edit" && args.action==="rename"){profiles[0].title=args.title;return}
+      if(op==="village_roster" && args.server===profiles[0].server)return {rooms:[["Лера"]],title:profiles[0].title};
       if(op==="get_language")return localStorage.getItem("testLang")||"ru";
       if(op==="set_language"){localStorage.setItem("testLang",args.language);return;}
       if(op==="village_roster")return {rooms:[["Мама"],[],["Папа"]],title:"Семья"};
@@ -75,10 +76,21 @@ try{
   await p.getByText("Запустить без входа").click();
   await p.getByText("Лера",{exact:true}).waitFor();
   await p.locator(".vEdit").first().click();
-  assert.equal(await p.locator(".atlasEdit input").count(),0);
+  assert.equal(await p.locator(".atlasEdit input").inputValue(),"Рабочий бор");
+  const heading=p.locator(".atlasEdit h2");
+  assert(await heading.evaluate(el=>el.offsetHeight<=Math.ceil(parseFloat(getComputedStyle(el).lineHeight))));
+  await p.fill(".atlasEdit input","Марквиз");
+  await p.getByRole("button",{name:"Переименовать",exact:true}).click();
+  await p.locator(".travel b").filter({hasText:"Марквиз"}).waitFor();
+  await p.getByText("Лера",{exact:true}).waitFor();
+  await p.locator(".vEdit").first().click();
+  assert.equal(await heading.innerText(),"Марквиз");
+  assert.equal(await p.locator(".atlasEdit input").inputValue(),"Марквиз");
+  await p.locator(".atlasEdit").screenshot({path:".tmp-village-rename.png",animations:"disabled"});
   await p.getByText("Остановить сервер",{exact:true}).click();
   await p.getByText("Сервер остановлен").waitFor();
   await p.locator(".vEdit").first().click();
+  await p.getByRole("button",{name:"Переименовать",exact:true}).waitFor();
   await p.fill(".atlasEdit input","Работа");
   await p.click(".atlasEdit .mainKey");
   await p.locator(".travel b").filter({hasText:"Работа"}).waitFor();

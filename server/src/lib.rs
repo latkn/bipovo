@@ -802,6 +802,27 @@ impl Hub {
 }
 
 impl Hub {
+    /// Only callable by the local host, never through an incoming peer command.
+    pub async fn rename_local(&mut self, oid: &str, token: &str, title: &str) -> Res<()> {
+        if self.local.is_none() { return Err("Только локальная деревня"); }
+        let office = self.offices.get(oid).ok_or("Деревня не найдена")?;
+        if !office.members.get(&hash(token)).is_some_and(|m| m.role == "owner") {
+            return Err("Нужен профиль владельца");
+        }
+        let name = village_name(title)?;
+        if name == office.name { return Ok(()); }
+        let mut changed = office.clone();
+        changed.name = name.to_owned();
+        if let Some(Value::Object(studio)) = &mut changed.studio {
+            studio.insert("title".into(), json!(name));
+        }
+        self.save(oid, changed).await?;
+        if self.live.contains_key(oid) {
+            self.snapshot(oid);
+        }
+        Ok(())
+    }
+
     /// Local tray summary. Do not copy user details or credentials into the UI.
     pub fn local_summary(&self) -> Option<(String, usize)> {
         let (oid, office) = self.offices.iter().next()?;
@@ -848,6 +869,12 @@ fn village_roster(hub: &Hub, auth: &Value) -> Option<Value> {
     Some(json!({"type":"roster","rooms":rooms,"title":o.name}))
 }
 
+fn village_name(title: &str) -> Res<&str> {
+    let name = title.trim();
+    if name.is_empty() || name.chars().count() > 30 {return Err("Проверь название")}
+    Ok(name)
+}
+
 pub fn edit_local(db: &mut rusqlite::Connection, oid: &str, token: &str, title: Option<String>) -> Res<()> {
     let tx=db.transaction().map_err(|_|"Деревня занята")?;
     let raw:String=tx.query_row("SELECT data FROM office WHERE id=?1",[oid],|row|row.get(0))
@@ -855,8 +882,7 @@ pub fn edit_local(db: &mut rusqlite::Connection, oid: &str, token: &str, title: 
     let mut office:Value=serde_json::from_str(&raw).map_err(|_|"Ошибка чтения деревни")?;
     if office["members"][hash(token)]["role"]!="owner" {return Err("Нужен профиль владельца")}
     if let Some(name)=title {
-        let name=name.trim();
-        if name.is_empty() || name.chars().count()>30 {return Err("Проверь название")}
+        let name=village_name(&name)?;
         office["name"]=json!(name);
         if office["studio"].is_object(){office["studio"]["title"]=json!(name);}
         tx.execute("UPDATE office SET data=?1 WHERE id=?2",[office.to_string(),oid.to_string()])
@@ -979,6 +1005,40 @@ mod tests {
             assert!(h.live["v"].contains_key("owner"));
             assert_eq!(h.offices["v"].members.len(), 2);
         }
+    }
+
+    #[tokio::test]
+    async fn live_rename_reaches_both_clients_and_survives_restart() {
+        let shared = Hub::local(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+        let mut h = shared.lock().await;
+        let mut village = village_fixture();
+        village.studio = Some(json!({"title":"Oak","rev":8,"library":[]}));
+        h.save("v", village).await.unwrap();
+        let mut clients = Vec::new();
+        for token in ["owner", "member"] {
+            let (tx, rx) = mpsc::channel(16);
+            h.login(json!({"op":"login","office":"v","token":token}), tx).await.unwrap();
+            clients.push(rx);
+        }
+        for client in &mut clients {
+            while client.try_recv().is_ok() {}
+        }
+        for (token, name) in [("member","Hidden"),("invalid","Hidden"),("owner","  ")] {
+            assert!(h.rename_local("v",token,name).await.is_err());
+        }
+        assert_eq!(h.offices["v"].name, "Oak");
+        h.rename_local("v","owner","  Марквиз  ").await.unwrap();
+        for client in &mut clients {
+            let frame = client.try_recv().unwrap();
+            assert_eq!(frame["type"], "snapshot");
+            assert_eq!(frame["title"], "Марквиз");
+            assert_eq!(frame["peers"].as_array().unwrap().len(), 2);
+        }
+        let reopened = Hub::local(h.local.take().unwrap()).unwrap();
+        let db = reopened.lock().await;
+        assert_eq!(db.offices["v"].name, "Марквиз");
+        assert_eq!(db.offices["v"].studio.as_ref().unwrap()["title"], "Марквиз");
+        assert_eq!(db.offices["v"].studio.as_ref().unwrap()["rev"], 8);
     }
 
     #[tokio::test]

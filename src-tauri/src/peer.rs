@@ -608,8 +608,13 @@ pub async fn village_edit(
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let network = app.state::<Network>();
     let _guard = network.2.lock().await;
-    if hosts::running(&app, host).is_some() {
-        return Err(crate::language::tr("Сначала останови сервер этой деревни", "Stop this village's server first").into());
+    if let Some((_, hub)) = hosts::running(&app, host) {
+        let title = name.as_deref().ok_or(crate::language::tr(
+            "Перед удалением останови сервер", "Stop the server before deleting this village",
+        ))?;
+        hub.lock().await.rename_local(&office, &token, title).await?;
+        hosts::edited(&app, host, name);
+        return Ok(());
     }
     let mut db = rusqlite::Connection::open_with_flags(
         dir.join(format!("office-{host}.sqlite")),

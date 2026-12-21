@@ -232,6 +232,7 @@ function updatePanel(data) {
   );
   window.dj = data.peers.find((p) => p.room === own.room && p.dj);
   const rev = data.scene?.rev || 0;
+  window.setVillageTitle(data.title);
   if (changed || rev !== lastVersion) {
     lastVersion = rev;
     waitingScene = false;

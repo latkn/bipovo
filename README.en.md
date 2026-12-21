@@ -28,7 +28,7 @@ Sometimes the cat drops by. The cat keeps its own hours.
 
 Your computer hosts the village. Keep Bipovo running and your computer awake and online so teammates can join.
 
-To rename a village you host, open **My villages → ⋯**. If the server is running, stop it first. This disconnects everyone. In 0.9.3, open **⋯** again. Enter the new name, save it and start the village again.
+To rename a village you host, open **My villages → ⋯**, enter a new village name and select **Rename**. Everyone stays connected.
 
 Starting with 0.9.3, choose **English** on the welcome screen or open **Settings → Application → Language** and save.
 
