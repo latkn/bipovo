@@ -6,7 +6,7 @@ Windows x64, 14 декабря 2026. Пройдены npm run build, 16 тест
 
 # Проверка сборки 0.3.1
 
-Windows x64, 13 декабря 2026. Пройдены npm run build, 15 тестов клиента и 5 тестов сервера. Для проверки совместимости в peer-smoke.mjs использованы тестовый владелец 0.3.1 и гость 0.3.0. На одном компьютере проверены расположение студии и кнопки передачи при ширине окна 360 пикселей, выбор рабочего места гостя, передача синтетического сигнала в обе стороны без LiveKit, остановка при отпускании, разделение кабинетов, общий коридор, отключение приёма, отзыв приглашения и повторный запуск офиса. Физические микрофоны и динамики, разные провайдеры, установка, macOS и Linux в этой проверке не участвовали.
+Windows x64, 13 декабря 2026. Пройдены npm run build, 15 тестов клиента и 5 тестов сервера. Для проверки совместимости в tests/peer-smoke.mjs использованы тестовый владелец 0.3.1 и гость 0.3.0. На одном компьютере проверены расположение студии и кнопки передачи при ширине окна 360 пикселей, выбор рабочего места гостя, передача синтетического сигнала в обе стороны без LiveKit, остановка при отпускании, разделение кабинетов, общий коридор, отключение приёма, отзыв приглашения и повторный запуск офиса. Физические микрофоны и динамики, разные провайдеры, установка, macOS и Linux в этой проверке не участвовали.
 
 # Проверка сборки 0.3.0
 
@@ -21,13 +21,13 @@ Windows x64, 13 декабря 2026. Пройдены 15 тестов насто
 ```powershell
 cargo test --release --manifest-path src-tauri/Cargo.toml
 cargo test --release --manifest-path src-tauri/Cargo.toml via_relay -- --ignored
-npm.cmd run tauri build -- --no-bundle --config test.config.json
+npm.cmd run tauri build -- --no-bundle --config tests/test.config.json
 Copy-Item src-tauri/target/release/efir.exe .tmp-host.exe
-npm.cmd run tauri build -- --no-bundle --config guest.config.json
+npm.cmd run tauri build -- --no-bundle --config tests/guest.config.json
 Copy-Item src-tauri/target/release/efir.exe .tmp-guest.exe
 $env:GUEST_EXE='.tmp-guest.exe'
-node peer-smoke.mjs .tmp-host.exe
-node smoke.mjs .tmp-host.exe
+node tests/peer-smoke.mjs .tmp-host.exe
+node tests/smoke.mjs .tmp-host.exe
 ```
 
 Эти тесты используют временные ключи, сетевые обращения к Iroh и тестовые профили. Чтобы собрать обычный клиент после тестов, выполните npm run tauri build -- --bundles nsis без конфигурации теста.
@@ -41,7 +41,7 @@ node smoke.mjs .tmp-host.exe
 - `cargo test --locked --release --manifest-path src-tauri/Cargo.toml` проверяет 14 сценариев с управляемым шагом. Включены интервалы, сон, естественный отдых, краткая блокировка, пересечение и предупреждение, статистика, фокус, расписание, пауза, перенос и SQLite.
 - `cargo test --locked --release --manifest-path server/Cargo.toml` проверяет 4 сценария сервера. `node server/check.mjs` поднимает временный сервер на 127.0.0.1:8787, подключает несколько WebSocket-клиентов и проверяет изоляцию, отзыв приглашений, права, TTL, домашний кабинет, переподключение, жесты, выдачу разрешений и приоритет тишины.
 - `node server/persistence.mjs` использует DATABASE_URL выделенной тестовой PostgreSQL, оставляет одну тестовую запись. Проверяет сохранение профиля и комнат после перезапуска, исчезновение настроения. Выполнено с локальным PostgreSQL 17 под Windows.
-- `node tray-test.mjs` проверяет выгрузку окна и повторное открытие запуском второго экземпляра. `node smoke.mjs` проверяет интерфейс и повторный вход. TEST_REST=1 включает полноэкранный тест с кратким изменением параметров и проверкой аварийной кнопки. PREVIEW=1 сохраняет только содержимое тестируемой страницы приложения. MEASURE=1 запускает measure.ps1 для дерева WebView2.
+- `node tests/tray-test.mjs` проверяет выгрузку окна и повторное открытие запуском второго экземпляра. `node tests/smoke.mjs` проверяет интерфейс и повторный вход. TEST_REST=1 включает полноэкранный тест с кратким изменением параметров и проверкой аварийной кнопки. PREVIEW=1 сохраняет только содержимое тестируемой страницы приложения. MEASURE=1 запускает tests/measure.ps1 для дерева WebView2.
 - TEST_LIVEKIT=1 требует Edge и .tmp-livekit/livekit-server.exe версии 1.14.0. Для проверки используйте [релиз LiveKit](https://github.com/livekit/livekit/releases/tag/v1.14.0) и сверяйте контрольную сумму архива. Тест использует случайный секрет, loopback и искусственную аудиодорожку Web Audio. Проверяет количество принятых RTP-пакетов и состояние дорожки после отпускания. WATCHDOG=1 повторяет захват без отпускания и ждёт срабатывания ограничения. Аудиофайлы не создаются.
 
 ## Ручная приёмка перед выпуском
@@ -75,11 +75,11 @@ node smoke.mjs .tmp-host.exe
 
 ## 0.5.0 · студия встроенного офиса
 
-Рабочий экран собирается командой npm run build из preview и src/studio-* через studio-build.mjs. Не редактируйте public/studio вручную. Генератор проверяет привязки основных действий. После сборки выполните node studio-smoke.mjs в Windows с Edge. Упрощённый макет и экспериментальный экран можно экспортировать раздельно.
+Рабочий экран собирается командой npm run build из preview и src/studio-* через scripts/studio-build.mjs. Не редактируйте public/studio вручную. Генератор проверяет привязки основных действий. После сборки выполните node tests/studio-smoke.mjs в Windows с Edge. Упрощённый макет и экспериментальный экран можно экспортировать раздельно.
 
 Для Windows x64 выполните node_modules/.bin/tauri.cmd build --bundles nsis. Проверки Rust выполняются через cargo test --manifest-path src-tauri/Cargo.toml и cargo test --manifest-path server/Cargo.toml --no-default-features. Тест прямого соединения поднимает локальных участников, проверяет статус, редактирование стола гостем и доставку синтетического пакета магнитофона. Это не проверка воспроизведения звука.
 
 Ручная проверка на двух компьютерах нужна для подключения из разных сетей, реального микрофона, перехвата трансляции, захвата звука приложений, режима сна и поведения виджета на нескольких мониторах. macOS и Linux для этой сборки не проверены. Отдельный сервер и автономный режим сохранили прежний интерфейс.
 
 ## Бипово 0.7.0 · Windows x64
-Проверки клиента и сервера выполняются последовательно при ограниченной памяти. Команды для тестов — cargo test --manifest-path src-tauri/Cargo.toml, cargo test --manifest-path server/Cargo.toml, npm run build, node desktop-village-smoke.mjs, node desktop-music-smoke.mjs, node desktop-widget-smoke.mjs. Последний тест использует собранный dist. Сценарии ручной проверки двух компьютеров описаны в release/0.7.0/README.txt. macOS и Linux не проверялись. Внешние relay-тесты по умолчанию отключены.
+Проверки клиента и сервера выполняются последовательно при ограниченной памяти. Команды для тестов — cargo test --manifest-path src-tauri/Cargo.toml, cargo test --manifest-path server/Cargo.toml, npm run build, node tests/desktop-village-smoke.mjs, node tests/desktop-music-smoke.mjs, node tests/desktop-widget-smoke.mjs. Последний тест использует собранный dist. Сценарии ручной проверки двух компьютеров описаны в release/0.7.0/README.txt. macOS и Linux не проверялись. Внешние relay-тесты по умолчанию отключены.

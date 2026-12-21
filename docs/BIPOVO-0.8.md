@@ -1,6 +1,6 @@
 # Бипово 0.8.0
 
-Клиент использует прежний идентификатор app.efir.desktop. Внешнее имя изменено на Bipovo. Для совместного теста обновите и хост, и участников. Сборка для Windows x64 выполняется через npm run tauri build -- --bundles nsis. Общие правила переноса интерактивного стола находятся в table-build.mjs. Код макета и десктопного клиента используют те же изображения и обработчики предметов.
+Клиент использует прежний идентификатор app.efir.desktop. Внешнее имя изменено на Bipovo. Для совместного теста обновите и хост, и участников. Сборка для Windows x64 выполняется через npm run tauri build -- --bundles nsis. Общие правила переноса интерактивного стола находятся в scripts/table-build.mjs. Код макета и десктопного клиента используют те же изображения и обработчики предметов.
 
 ## Совместная игра
 
@@ -13,6 +13,6 @@
 ## Проверки
 
 - npm run build, cargo test --manifest-path src-tauri/Cargo.toml, cargo test --manifest-path server/Cargo.toml --no-default-features --lib.
-- node bipovo-client-smoke.mjs, node desktop-village-smoke.mjs, node desktop-widget-smoke.mjs. Для проверки макета запустите node bipovo-export.mjs и node bipovo-ball-smoke.mjs.
+- node tests/bipovo-client-smoke.mjs, node tests/desktop-village-smoke.mjs, node tests/desktop-widget-smoke.mjs. Для проверки макета запустите node scripts/bipovo-export.mjs и node tests/bipovo-ball-smoke.mjs.
 - Windows x64 и Edge. Полный сценарий между физическими компьютерами, обновление поверх старого клиента, аппаратные камера и звук, macOS и Linux требуют отдельной проверки.
 - Выпуск и проверка обновлений описаны в [UPDATES.md](UPDATES.md).

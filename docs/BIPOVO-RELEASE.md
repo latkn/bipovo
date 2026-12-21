@@ -21,7 +21,7 @@ npm.cmd ci
 cargo test --manifest-path server/Cargo.toml --lib
 cargo test --manifest-path src-tauri/Cargo.toml
 npm.cmd run tauri -- build --bundles nsis
-node desktop-village-smoke.mjs
+node tests/desktop-village-smoke.mjs
 ```
 
 Команда Tauri сама вызывает npm run build. Версии в package.json, package-lock.json, src-tauri/Cargo.toml, Cargo.lock и tauri.conf.json должны совпадать. Установщик появляется в src-tauri/target/release/bundle/nsis. Проверьте чистую установку, переход с предыдущей версии, подключение двух устройств, фоновый и холодный запуск, звук и возврат в последнюю комнату. Отдельно проверяйте macOS и Linux на этих системах.

@@ -68,6 +68,46 @@ try {
     };
     efirUpdate(data);
   });
+  // A sleeping cat leaves A, crosses the yard and enters B at the server's deadline.
+  await p.evaluate(()=>{
+    window.beforeCat=structuredClone(data);
+    data.online=true;
+    data.rooms={a:"Oak"};
+    data.peers.forEach(peer=>peer.room="a");
+    data.catVisit={room:"a",start:Date.now()-4000,rise:Date.now()+10000};
+    efirUpdate(data);
+  });
+  const windowView=p.locator(".studio .view");
+  await p.waitForSelector('#kitty[data-visit="nap"]');
+  const soloView=await windowView.evaluate(el=>el.style.backgroundImage);
+  await windowView.screenshot({path:".tmp-yard-empty.png"});
+  await p.evaluate(()=>{
+    data.rooms.b="Maple";
+    data.catVisit.rise=Date.now()-650;
+    efirUpdate(data);
+  });
+  await p.waitForSelector('#kitty[data-visit="leave"]',{state:"attached"});
+  assert.notEqual(await windowView.evaluate(el=>el.style.backgroundImage),soloView);
+  await p.waitForSelector('#kitty[data-visit="gone"]',{state:"attached"});
+  await p.evaluate(()=>{
+    const start=Date.now()+7000;
+    data.catVisit={room:"b",start,rise:start+60000};efirUpdate(data);
+  });
+  await p.waitForTimeout(2400);
+  await windowView.screenshot({path:".tmp-yard-cross.png"});
+  await p.waitForFunction(()=>{
+    const c=document.querySelector(".studio .vistaLife").getContext("2d");
+    const [r,g,b]=c.getImageData(210,40,1,1).data;
+    return r===255&&g===207&&b===120;
+  });
+  await p.waitForTimeout(1140);
+  await windowView.screenshot({path:".tmp-yard-door.png"});
+  await p.waitForFunction(()=>Date.now()>=data.catVisit.start);
+  await p.evaluate(()=>{data.peers[0].room="b";efirUpdate(data)});
+  await p.waitForSelector('#kitty[data-visit="nap"]');
+  await p.screenshot({path:".tmp-yard-arrival.png"});
+  await p.evaluate(()=>{window.data=window.beforeCat;efirUpdate(data)});
+  console.log("Cat route OK");
   await p.waitForTimeout(500);
 
   await p.evaluate(() => window.addEventListener("bipovo-check", () => window.checkedUpdate = true));

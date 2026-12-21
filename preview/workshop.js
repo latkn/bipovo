@@ -4,12 +4,25 @@ const items=["Монстера","Аквариум","Кот","Кактус","Кн
 // Paint each panorama once. Only its original numeric slot travels over the wire.
 const landscapes = [];
 const still=matchMedia("(prefers-reduced-motion: reduce)");
+// Keep the path above the monitors, in the same coordinates as the cabin doors.
+const doorstep=n=>48+(n%2)*2;
+const pathY=56;
 let catWalk;
-window.catOutside=(delay=0)=>{catWalk={room:me.room,start:performance.now()+delay}};
+window.catOutside=(delay=0)=>{
+  const start=performance.now()+Math.max(0,delay);
+  catWalk={room:me.room,start};
+  if(rooms.length===1)Object.assign(catWalk,{target:-1,duration:5400});
+};
 window.catDestination=(room,start)=>{
-  if(catWalk && room>=0 && start>Date.now() && catWalk.target==null){
-    catWalk.target=room;
-    catWalk.duration=Math.max(2000,Math.min(10400,start-Date.now()-500));
+  if(!catWalk||catWalk.target!=null||room<0||start<=Date.now())return;
+  const now=performance.now();
+  catWalk.start=Math.max(now,catWalk.start);
+  catWalk.target=room===catWalk.room?-1:room;
+  catWalk.duration=Math.max(1,Math.min(8000,start-Date.now()-(catWalk.start-now)));
+  // A wide village has six visible plots. Keep the actual destination in view.
+  const layer=document.querySelector(".studio .vistaLife");
+  if(layer && room!==catWalk.room && !landscapes[+layer.dataset.sky]?.ids.includes(room)){
+    layer.parentElement.style.backgroundImage="url("+landscape(+layer.dataset.sky)+")";
   }
 };
 function drawLife(layer,i,now){
@@ -17,9 +30,9 @@ function drawLife(layer,i,now){
   c.clearRect(0,0,288,96);
   const t=still.matches?0:now/1000;
   const hover=document.querySelector("#nextHouse:hover,#prevHouse:hover");
-  const pos=hover && scene.ids.indexOf(Number(hover.dataset.roomHint));
-  if(hover && pos>=0){
-    const x=scene.plots[pos]+7,y=29+(pos%2)*6;
+  const hint=hover && scene.ids.indexOf(Number(hover.dataset.roomHint));
+  if(hover && hint>=0){
+    const x=scene.plots[hint]+7,y=doorstep(hint)-33;
     for(let n=0;n<5;n++){
       c.fillStyle="#492337";c.fillRect(x-5+n,y+n,11-n*2,2);
       c.fillStyle="#ffe99c";c.fillRect(x-4+n,y+n,9-n*2,1);
@@ -46,66 +59,50 @@ function drawLife(layer,i,now){
     const y=(n*31+t*(2+n%4))%96;
     dot((n*83+6*Math.sin(t*.33+n))%288,y,1,1,"#fff9e6aa");
   }
-  if(catWalk && !still.matches && catWalk.room===me.room){
-    const pos=scene.ids.indexOf(catWalk.target);
-    if(pos<0){if(now-catWalk.start>16000)catWalk=null;return}
-    const u=(now-catWalk.start)/catWalk.duration;
-    const door=scene.plots[pos]+13, ground=62+(pos%2)*6;
-    if(u>=1)catWalk=null;
-    else if(u>=0){
-      const from=door<144?240:48;
-      const step=Math.floor(t*4)%2;
-      if(u>=.64){
-        dot(door-5,ground-14,11,15,"#472941");
-        dot(door-4,ground-13,9,13,"#ffcf78");
-        dot(door+5,ground-12,2,13,"#803d39");
-      }
-      if(u<.68){
-        const x=Math.round(from+(door-from)*u/.68);
-        c.save();
-        c.translate(x,74);
-        if(from<door)c.scale(-1,1);
-        dot(-8,2,16,1,"#3d263655");
-        dot(-6,-5,12,6,"#45273b");dot(-5,-4,10,4,"#ff9952");
-        dot(-8,-8,6,6,"#45273b");dot(-8,-9,1,2,"#45273b");dot(-3,-9,1,2,"#45273b");
-        dot(-7,-7,4,4,"#ffb666");dot(-7,-6,1,1,"#402631");
-        dot(6,-8+step,2,5,"#f6964a");
-        dot(-6+step,1,3,2,"#442038");dot(3-step,1,3,2,"#442038");
-        c.restore();
-      }else{
-        // Fixed-size rear view. The lintel and the door occlude the sprite.
-        const feet=Math.round(76+(ground-5-76)*Math.min(1,(u-.68)/.29));
-        const ink="#45273b", fur="#ff9952", cream="#ffe1a3";
-        c.save();
-        c.beginPath();
-        c.rect(door-4,ground-13,9,13);
-        c.rect(door-9,ground,19,24);
-        c.clip();
-        c.translate(door,feet);
-        dot(-3,-11,7,6,ink);
-        dot(-3,-12,2,2,ink);dot(2,-12,2,2,ink);
-        dot(-2,-10,5,4,fur);
-        for(const side of [-1,1]){
-          const lift=side===1?step:1-step;
-          dot(side*2-1,-3-lift,3,4,ink);
-          dot(side*2-1,-1-lift,2,1,cream);
-        }
-        dot(-3,-8,7,6,ink);dot(-4,-6,9,4,ink);
-        dot(-3,-6,7,4,fur);dot(-2,-7,5,5,fur);
-        dot(-3,-5,2,1,"#bc5538");dot(2,-5,2,1,"#bc5538");
-        dot(-2,-3,2,1,cream);dot(1,-3,2,1,cream);
-        const sway=Math.round(2*Math.sin(t*5));
-        for(let j=0;j<9;j++){
-          const dx=Math.round(sway*j*j/64);
-          dot(dx-1,-6-j,3,2,ink);
-          dot(dx,-5-j,1,1,j>=7?cream:j%3===0?"#bc5538":fur);
-        }
-        c.restore();
-        const closed=Math.round(9*Math.max(0,(u-.92)/.08));
-        if(closed)dot(door+5-closed,ground-13,closed,13,"#803d39");
-      }
-    }
+  if(!catWalk || still.matches || catWalk.room!==me.room)return;
+  if(catWalk.target==null)return;
+  const u=(now-catWalk.start)/catWalk.duration;
+  if(u>=1){catWalk=null;return}
+  if(u<0)return;
+  const pos=scene.ids.indexOf(catWalk.target);
+  const visiting=pos>=0;
+  const door=visiting?scene.plots[pos]+13:296;
+  const ground=doorstep(pos);
+  const from=door<144?228:62;
+  const step=Math.floor(t*5)%2;
+  const ink="#432639",fur="#ff994c",cream="#ffe2a6";
+  // Use exactly the five-by-ten opening painted by cottage().
+  if(visiting && u>=.64){
+    dot(door-2,ground-9,5,10,"#653843");
+    dot(door-2,ground-8,5,9,"#ffcf78");
   }
+  if(!visiting || u<.68){
+    const x=Math.round(from+(door-from)*u/(visiting ? .68 : 1));
+    c.save();
+    c.translate(x,pathY);
+    if(from<door)c.scale(-1,1);
+    dot(-5,1,10,1,"#3d263655");
+    dot(-4,-4,8,5,ink);dot(-3,-3,6,3,fur);
+    dot(-5,-6,5,5,ink);dot(-5,-7,1,1,ink);dot(-1,-7,1,1,ink);
+    dot(-4,-5,3,3,"#ffbc74");dot(-4,-4,1,1,ink);
+    dot(4,-6+step,2,5,ink);dot(4,-5+step,1,3,fur);dot(4,-6+step,1,1,cream);
+    dot(-4+step,0,2,2,ink);dot(2-step,0,2,2,ink);
+    c.restore();
+    return;
+  }
+  // Turn away from the viewer and walk through the doorway without fading.
+  const feet=Math.round(pathY+2+(ground-1-pathY-2)*Math.min(1,(u-.68)/.25));
+  c.save();
+  c.translate(door,feet);
+  dot(-2,-6,5,6,ink);dot(-2,-7,1,1,ink);dot(2,-7,1,1,ink);
+  dot(-1,-5,3,5,fur);dot(-2,-3,5,2,fur);
+  dot(-2,-step,2,1,ink);dot(1,step-1,2,1,ink);
+  const tail=step?1:-1;
+  dot(0,-6,1,5,ink);dot(tail,-8,1,3,ink);
+  dot(tail,-8,1,1,cream);dot(0,-4,1,1,"#be5838");
+  c.restore();
+  const closed=Math.round(5*Math.max(0,(u-.92)/.08));
+  if(closed)dot(door+3-closed,ground-9,closed,10,"#803d39");
 }
 function attachLife(el,i,custom){
   let layer=el.querySelector(".vistaLife");
@@ -125,8 +122,12 @@ setInterval(()=>{
 },200);
 
 function landscape(i) {
-  const ids = Array.from({length:Math.min(rooms.length,6)},(_,n)=>
-    rooms.length<=6?n:(me.room + rooms.length + n - 2)%rooms.length);
+  const ids=rooms.map((_,id)=>id).filter(id=>id!==me.room);
+  if(ids.length>6){
+    ids.splice(0,ids.length,...[-3,-2,-1,1,2,3].map(d=>(me.room+rooms.length+d)%rooms.length));
+    const target=catWalk?.room===me.room?catWalk.target:null;
+    if(target!=null && target>=0 && target!==me.room && rooms[target] && !ids.includes(target))ids[0]=target;
+  }
   const lit=ids.map(id=>team.some(p=>p.room===id&&!p.offline));
   const stamp=ids.join()+":"+lit.join();
   if (landscapes[i]?.stamp===stamp) return landscapes[i].url;
@@ -151,10 +152,10 @@ function landscape(i) {
   const grad=ctx.createLinearGradient(0,4,0,57);
   grad.addColorStop(0,sky);grad.addColorStop(1,light);
   box(0,0,288,96,grad);
-  const sun=[91,177,116,203][i];
-  disc(sun,i===1?41:30,9,"#fff4c2");
+  const sun=[91,177,116,174][i];
+  disc(sun,i===1?29:22,9,"#fff4c2");
   if(i===2){
-    disc(sun+4,27,8,"#514880");
+    disc(sun+4,19,8,"#514880");
     for(let n=0;n<65;n++)box(rand(288),rand(44),1,1,"#fff2cd");
   }else{
     for(let n=0;n<9;n++){
@@ -167,11 +168,11 @@ function landscape(i) {
     }
   }
   for(let x=0;x<288;x+=2){
-    box(x,45+6*Math.cos(x*Math.PI/48+i),2,55,haze);
-    box(x,53+4*Math.sin(x*Math.PI/36),2,50,hill);
+    box(x,33+6*Math.cos(x*Math.PI/48+i),2,55,haze);
+    box(x,41+4*Math.sin(x*Math.PI/36),2,50,hill);
   }
-  box(0,61,288,35,meadow);
-  for(let n=0;n<130;n++)box(rand(288),62+rand(34),2+rand(6),1,n%2?hill:light);
+  box(0,47,288,49,meadow);
+  for(let n=0;n<130;n++)box(rand(288),48+rand(48),2+rand(6),1,n%2?hill:light);
   function pine(x,y,h){
     box(x-1,y-h,2,h,shade);
     for(let a=0;a<3;a++)for(let b=0;b<6;b++){
@@ -185,11 +186,11 @@ function landscape(i) {
     for(let x=0;x<288;x+=2){
       const offset=4*Math.sin(x*Math.PI/72);
       for(let j=0;j<6;j++){
-        const y=55+offset+j*7;
+        const y=45+offset+j*7;
         box(x,y,2,7,j%2?"#72aa47":"#96c257");box(x,y,2,2,"#347656");box(x,y+2,2,1,"#b8d85c");
       }
     }
-  }else for(let x=1;x<286;x+=5+rand(8))pine(x,60+rand(5),15+rand(10));
+  }else for(let x=1;x<286;x+=5+rand(8))pine(x,46+rand(5),15+rand(10));
   const chimneys=[];
   function cottage(x,y,n){
     const glow=lit[n], trim=["#bc564c","#419181","#7760a0","#4676a4","#b77946","#8a5465"][ids[n]%6];
@@ -220,8 +221,8 @@ function landscape(i) {
     }
     box(x+11,y-9,5,10,shade);box(x+14,y-5,1,1,light);
   }
-  const plots=[[],[177],[60,191],[49,141,209],[45,119,164,215],[42,77,139,174,211],[34,68,132,162,192,222]][ids.length];
-  plots.forEach((x,n)=>cottage(x,62+(n%2)*6,n));
+  const plots=[[],[199],[59,199],[51,131,201],[45,123,162,207],[40,76,138,174,210],[34,68,132,162,192,222]][ids.length];
+  plots.forEach((x,n)=>cottage(x,doorstep(n),n));
   if(i===0){
     for(let y=0;y<28;y++){
       const x=118+23*Math.sin(y/7);box(x-y,61+y,17+2*y,1,"#629fb5");

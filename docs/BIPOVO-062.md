@@ -20,8 +20,8 @@
 
 ## Проверки разработки
 
-- npm run build и node desktop-music-smoke.mjs. Два интерфейса, синтетический тон, WebCodecs Opus, автоприём, приглушение, тишина, громкость и локальное отключение. Транспорт между окнами имитируется.
-- node desktop-village-smoke.mjs. Проверки карты, статусов, предметов и общей доски.
+- npm run build и node tests/desktop-music-smoke.mjs. Два интерфейса, синтетический тон, WebCodecs Opus, автоприём, приглушение, тишина, громкость и локальное отключение. Транспорт между окнами имитируется.
+- node tests/desktop-village-smoke.mjs. Проверки карты, статусов, предметов и общей доски.
 - cargo test --manifest-path src-tauri/Cargo.toml. Локальный прямой канал в обе стороны, таймеры, автоматический виджет.
 - cargo test --manifest-path server/Cargo.toml --lib. Серверные ограничения и доставка звукового события в домике.
 

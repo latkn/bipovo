@@ -20,7 +20,7 @@ async function measure(label) {
   if (!process.env.MEASURE) return;
   const child = spawn(
     "powershell.exe",
-    ["-NoProfile", "-File", "measure.ps1", "-RootProcess", String(exe.pid)],
+    ["-NoProfile", "-File", "tests/measure.ps1", "-RootProcess", String(exe.pid)],
     { windowsHide: true },
   );
   let output = "";

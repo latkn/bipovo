@@ -1,4 +1,4 @@
-import { parseInvite } from "./src/invite.ts";
+import { parseInvite } from "../src/invite.ts";
 // Run on a clean Windows test account, with no existing EFIR instance.
 import { chromium } from "@playwright/test";
 import { spawn } from "node:child_process";

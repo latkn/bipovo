@@ -27,9 +27,11 @@
     if (!model || !window.efirReady || !$("town")?.hidden) return paint("gone");
     const now = Date.now();
     if (model.solo && (!local || now >= local.rise + 2160)) {
-      const start = now + 10000 + Math.random() * 85000;
+      const neighbors=keys.filter(key=>key!==local?.room);
+      const travel=local && neighbors.length>0;
+      const start = now + (travel ? 7000 : 10000 + Math.random() * 85000);
       local = {
-        room: keys[me.room],
+        room: travel ? neighbors[Math.floor(Math.random()*neighbors.length)] : keys[me.room],
         start,
         rise: start + 43000 + Math.random() * 260000,
       };

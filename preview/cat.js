@@ -52,7 +52,7 @@
         : (choices[Math.floor(Math.random() * choices.length)] ?? me.room);
     const start =
       Date.now() +
-      (demo
+      (previous!=null && room!==previous ? 7000 : demo
         ? previous == null
           ? 550
           : 11800

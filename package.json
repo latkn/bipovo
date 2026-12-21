@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "prebuild": "node studio-build.mjs",
-    "predev": "node studio-build.mjs",
+    "preview:export": "node scripts/bipovo-export.mjs",
+    "prebuild": "node scripts/studio-build.mjs",
+    "predev": "node scripts/studio-build.mjs",
     "dev": "vite --port 1420 --strictPort",
     "build": "vue-tsc --noEmit && vite build",
     "tauri": "tauri"

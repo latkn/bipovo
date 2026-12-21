@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {randomBytes} from "node:crypto";
-import {inviteLink,parseInvite} from "./src/invite.ts";
+import {inviteLink,parseInvite} from "../src/invite.ts";
 for(let n=0;n<128;n++){
   const host=randomBytes(32).toString("hex");
   const office=randomBytes(16).toString("hex");

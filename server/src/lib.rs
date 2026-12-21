@@ -316,17 +316,25 @@ struct CatVisit {
     petted: bool,
 }
 impl CatVisit {
-    fn next(peers: &Map<String, Peer>, previous: Option<&str>, t: u64) -> Self {
+    fn next(peers: &Map<String, Peer>, cabins: &Map<String, String>, previous: Option<&str>, t: u64) -> Self {
         let mut rooms: Vec<_> = peers.values().map(|p| p.room.as_str()).collect();
         rooms.sort_unstable();
         rooms.dedup();
-        if rooms.len() > 1 {
-            rooms.retain(|r| Some(*r) != previous);
+        if let Some(from) = previous {
+            rooms.retain(|r| *r != from);
+            if rooms.is_empty() {
+                rooms.extend(cabins.keys().map(String::as_str).filter(|id| *id != from));
+            }
+            if rooms.is_empty() {
+                rooms.push(from);
+            }
         }
         let seed = uuid::Uuid::new_v4().as_u128();
-        let start = t + 10 + (seed as u64 % 85);
+        let room = rooms[seed as usize % rooms.len()].to_owned();
+        let walking = previous.is_some_and(|from| from != room);
+        let start = t + if walking { 7 } else { 10 + (seed as u64 % 85) };
         Self {
-            room: rooms[seed as usize % rooms.len()].to_owned(),
+            room,
             start,
             petted: false,
             rise: start + 43 + ((seed >> 64) as u64 % 260),
@@ -468,7 +476,7 @@ impl Hub {
                 return;
             }
         }
-        let next = CatVisit::next(peers, previous.map(|v| v.room.as_str()), t);
+        let next = CatVisit::next(peers, &self.offices[oid].rooms, previous.map(|v| v.room.as_str()), t);
         let frame = json!({"type":"catVisit","visit":next.frame()});
         self.cats.insert(oid.into(), next);
         for p in peers.values() {
@@ -1115,11 +1123,18 @@ mod tests {
         let a = first.room.clone();
         let b = other.room.clone();
         let mut peers = Map::from([(first.id.clone(), first)]);
-        assert_eq!(CatVisit::next(&peers, Some(&a), 100).room, a);
+        let mut cabins = Map::from([(a.clone(), "Home".into())]);
+        let alone = CatVisit::next(&peers, &cabins, Some(&a), 100);
+        assert_eq!(alone.room, a);
+        assert!(alone.start >= 110);
+        cabins.insert(b.clone(), "Neighbor".into());
+        assert_eq!(CatVisit::next(&peers, &cabins, Some(&a), 100).room, b);
+        cabins.insert("empty".into(), "Empty".into());
         peers.insert(other.id.clone(), other);
-        let visit = CatVisit::next(&peers, Some(&a), 100);
+        let visit = CatVisit::next(&peers, &cabins, Some(&a), 100);
         assert_eq!(visit.room, b);
-        assert!(visit.start >= 110 && visit.rise >= visit.start + 43);
+        assert_eq!(visit.start,107);
+        assert!(visit.rise >= visit.start + 43);
     }
     #[test]
     fn meow_only_reaches_available_room_neighbours() {

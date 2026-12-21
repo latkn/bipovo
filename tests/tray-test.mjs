@@ -21,7 +21,7 @@ try {
   assert.equal(child.exitCode, null);
   const m = spawn(
     "powershell.exe",
-    ["-NoProfile", "-File", "measure.ps1", "-RootProcess", String(child.pid)],
+    ["-NoProfile", "-File", "tests/measure.ps1", "-RootProcess", String(child.pid)],
     { windowsHide: true, stdio: "inherit" },
   );
   await new Promise((resolve) => m.on("close", resolve));
