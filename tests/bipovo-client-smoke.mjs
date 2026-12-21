@@ -157,5 +157,28 @@ try {
   }
   console.log(await p.evaluate(()=>eventsOut.map(e=>e.op+" "+(e.value?.data?.kind||""))));
   assert(await p.evaluate(()=>eventsOut.some(e=>e.op==="party")));
+  const state = await p.evaluate(()=>beforeCat);
+  await p.goto("http://localhost:14642/index.html?widget");
+  for (const [size,width,height] of [["normal",158,198],["small",140,160],["tiny",140,70]]) {
+    await p.setViewportSize({width,height});
+    await p.evaluate(({size,state})=>{
+      localStorage.setItem("efir.widgetSize",size);
+      window.data=state;
+      efirUpdate(state);
+    },{size,state});
+    const clock=p.locator("#mini .miniClock");
+    for (const progress of [0,50,100,null]) {
+      await p.evaluate(progress=>efirNotify("tick",{...data.engine,
+        away:progress!==null,idle_progress:progress}),progress);
+      assert.equal(await clock.evaluate(el=>el.classList.contains("idlePause")),progress!==null);
+      assert.equal(await clock.evaluate(el=>el.classList.contains("idleReset")),progress===100);
+      assert.equal(await clock.evaluate(el=>el.style.getPropertyValue("--idle-fill")),(progress??0)+"%");
+      if(progress===50) {
+        await p.screenshot({path:".tmp-idle-"+size+".png"});
+        const box=await clock.boundingBox();
+        assert(box && box.x>=0 && box.y>=0 && box.x+box.width<=width && box.y+box.height<=height);
+      }
+    }
+  }
   assert.deepEqual(errors,[]);
 }finally{await browser.close()}

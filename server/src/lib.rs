@@ -7,6 +7,7 @@ mod voice {
     }
 }
 mod play;
+pub mod clock;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -171,6 +172,7 @@ fn decorate(o: &Office, src: &Value, import: bool, rev: u64) -> Res<Office> {
         changed.name = title.into();
         changed.rooms.clear();
         changed.room_icons.clear();
+        changed.alarms.clear();
         let mut names = std::collections::HashSet::new();
         for d in rooms {
             let name = d["name"].as_str().ok_or(err)?.trim();
@@ -245,6 +247,8 @@ struct Office {
     rooms: Map<String, String>,
     #[serde(default)]
     room_icons: Map<String, String>,
+    #[serde(default, skip_serializing_if="Map::is_empty")]
+    alarms: Map<String,clock::Alarm>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     studio: Option<Value>,
     members: Map<String, Member>,
@@ -276,6 +280,7 @@ struct Peer {
     last_meow: u64,
     #[serde(skip)]
     knock: Option<(String, u64)>,
+    rhythm: String,
 }
 impl Peer {
     fn send(&self, v: Value) {
@@ -396,7 +401,7 @@ impl Hub {
             Office {
                 name: field(&v, "title"),
                 rooms: Map::from([(id(), "Общий".into())]),
-                room_icons: Map::new(),
+                room_icons: Map::new(), alarms: Map::new(),
                 studio: None,
                 members: Map::new(),
                 invites: Map::new(),
@@ -454,7 +459,7 @@ impl Hub {
             tx,
             last: 0,
             last_meow: 0,
-            knock: None,
+            knock: None, rhythm: String::new(),
             radio: false,
             hall: false,
         };
@@ -487,7 +492,7 @@ impl Hub {
         self.refresh_play(oid);
         let o = &self.offices[oid];
         let peers = &self.live[oid];
-        let mut frame = json!({"type":"snapshot","cat":self.cats.get(oid).map(CatVisit::frame),"title":o.name,"rooms":o.rooms,"roomIcons":o.room_icons,"open":o.open,"peers":peers.values().collect::<Vec<_>>()});
+        let mut frame = json!({"type":"snapshot","cat":self.cats.get(oid).map(CatVisit::frame),"title":o.name,"rooms":o.rooms,"roomIcons":o.room_icons,"alarms":o.alarms,"serverNow":now(),"open":o.open,"peers":peers.values().collect::<Vec<_>>()});
         self.play_snapshot(oid,&mut frame);
         for p in peers.values() {
             p.send(frame.clone())
@@ -505,6 +510,11 @@ impl Hub {
             "kick" | "party" | "toy" => {
                 self.play_event(oid,uid,&v);
                 return Ok(());
+            }
+            "alarmMember" => {
+                if !room.is_empty() && !o.alarms.contains_key(&room) { return Err("Unknown alarm"); }
+                if p.rhythm==room { return Ok(()); }
+                p.rhythm=room;
             }
             "ping" => {
                 p.send(json!({"type":"pong"}));
@@ -727,6 +737,24 @@ impl Hub {
                 }
                 let mut reply = None;
                 match op.as_str() {
+                    "alarm" if room==p.room && o.rooms.contains_key(&room) => {
+                        let minutes=match v["minutes"].as_u64() {
+                            Some(n @ (25|30|45|50))=>n as u32,
+                            _=>return Err("Invalid interval"),
+                        };
+                        let slot=match v["slot"].as_u64() {
+                            Some(n @ (0|2|4|6))=>n as u8,
+                            _=>return Err("Invalid shelf"),
+                        };
+                        let t=now();
+                        if let Some(a)=o.alarms.get_mut(&room) {
+                            if v["edit"]!=true || a.slot!=slot{return Err("Alarm already placed")}
+                            a.change(t,minutes);
+                        }else{
+                            if v["edit"]==true{return Err("Missing alarm")}
+                            o.alarms.insert(room,clock::Alarm{slot,minutes,start:t,next:None});
+                        }
+                    }
                     "invite" if admin => {
                         let code = id();
                         o.invites.retain(|_, t| *t > now());
@@ -980,7 +1008,7 @@ mod tests {
         Office {
             name: "Oak".into(),
             rooms: Map::from([("a".into(), "First".into()), ("b".into(), "Second".into())]),
-            room_icons: Map::new(), studio: None, members, invites: Map::new(), open: true,
+            room_icons: Map::new(), alarms: Map::new(), studio: None, members, invites: Map::new(), open: true,
         }
     }
 
@@ -1095,7 +1123,7 @@ mod tests {
             tx: mpsc::channel(4).0,
             last: 0,
             last_meow: 0,
-            knock: None,
+            knock: None, rhythm: String::new(),
             radio: false,
             hall: false,
         }
@@ -1207,7 +1235,7 @@ mod tests {
         let office = Office {
             name: "A".into(),
             rooms: Map::new(),
-            room_icons: Map::new(),
+            room_icons: Map::new(), alarms: Map::new(),
             studio: None,
             members: Map::new(),
             invites: Map::new(),
@@ -1233,7 +1261,7 @@ mod tests {
         let o = Office {
             name: "A".into(),
             rooms: Map::new(),
-            room_icons: Map::new(),
+            room_icons: Map::new(), alarms: Map::new(),
             studio: None,
             members: Map::new(),
             invites: Map::new(),

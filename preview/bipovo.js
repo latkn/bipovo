@@ -223,7 +223,7 @@
       for (let j = -38; j < 40; j += 9)
         s += r(j, 75, 2, 1 + ((j + 38) % 4), "#e2f5ff");
     }
-    land += g(x, 0, s);
+    land += g(x, 0, s).replace("<g ", '<g data-cabin-slot="'+i+'" ');
   }
   [64, 200, 336].forEach(building);
   for (const x of [20, 105, 158, 242, 300, 382]) pine(x, 112, 1);
@@ -282,11 +282,22 @@
       icon.setAttribute(name,String(value));
     icon.setAttribute("preserveAspectRatio","none");
   }
+  function arrangeHouse(door,j,count){
+    const x=([[],[50],[27,73],[16,50,84]][Math.min(3,count)]||[])[j];
+    const house=town.querySelector('[data-cabin-slot="'+j+'"]');
+    door.hidden=door.disabled=x==null;
+    house.style.display=door.style.display=x==null?"none":"";
+    if(x!=null){
+      door.style.left=x+"%";
+      house.setAttribute("transform","translate("+4*x+" 0)");
+    }
+  }
   let selected = 0;
   const doors = [...town.querySelectorAll(".door")];
   function select(i) {
     selected = i;
     doors.forEach((b, j) => {
+      arrangeHouse(b,j,rooms.length);
       b.classList.toggle("selected", j === i);
       const count = team.filter((p) => p !== me && p.room === j).length;
       b.classList.toggle("vacant", !count);

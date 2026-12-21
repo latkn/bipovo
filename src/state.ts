@@ -29,6 +29,7 @@ export type Day = {
   longest: number;
 };
 export type State = {
+  rhythm?: {joined:string|null; pending:string|null};
   day: Day;
   cfg: Config;
   used: number[];

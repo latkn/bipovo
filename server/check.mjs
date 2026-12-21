@@ -50,6 +50,25 @@ try {
   const b = await client(auth),
     second = await b.take("welcome");
   await a.take("snapshot", (s) => s.peers.length === 2);
+  const place={op:"alarm",room:user.home,slot:4,minutes:45};
+  b.send({...place,minutes:1});
+  await b.take("error");
+  a.send(place);
+  await a.take("ok",x=>x.op==="alarm");
+  const alarm=client=>client.take("snapshot",s=>s.alarms?.[user.home]);
+  const [host,guest]=await Promise.all([alarm(a),alarm(b)]);
+  assert.deepEqual(host.alarms,guest.alarms);
+  assert.equal(guest.alarms[user.home].start,host.alarms[user.home].start);
+  assert(guest.peers.every(p=>!p.rhythm));
+  b.send({op:"alarmMember",room:user.home});
+  await a.take("snapshot",s=>s.peers.some(p=>p.id===second.id&&p.rhythm===user.home));
+  a.send({...place,edit:true,minutes:25});
+  await a.take("ok",x=>x.op==="alarm");
+  const future=(await b.take("snapshot",s=>s.alarms?.[user.home]?.next)).alarms[user.home];
+  assert.equal(future.minutes,45);
+  assert.equal(future.next[1],25);
+  assert.equal(future.start,host.alarms[user.home].start);
+  console.log("PASS two clients: shared alarm, opt-in and deferred changes");
   b.send({ op: "invite" });
   await b.take("error");
   a.send({ op: "revoke" });

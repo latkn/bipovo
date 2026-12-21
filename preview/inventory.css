@@ -463,7 +463,7 @@ body:has(#cabin) {
     left: 4px;
   }
 }
-#cabin .studio .deskTray .boardProp:not(.movingProp):not(.onTable) {
+#cabin .studio .deskTray .boardProp:not(.movingProp):not(.onTable):not(.onRack) {
   left: auto !important;
   right: -107px;
   top: -89px !important;
@@ -482,7 +482,7 @@ body:has(#cabin) {
 }
 
 @media (max-width: 600px) {
-  #cabin .studio .deskTray .boardProp:not(.movingProp):not(.onTable) {
+  #cabin .studio .deskTray .boardProp:not(.movingProp):not(.onTable):not(.onRack) {
     width: 66px;
     right: -75px;
     top: -25px !important;

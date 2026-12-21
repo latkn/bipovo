@@ -9,6 +9,7 @@ import {
 } from "lucide-vue-next";
 import { release } from "./radio";
 import { listen } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
 import {
   state as s,
   cfg,
@@ -32,15 +33,35 @@ import Settings from "./Settings.vue";
 import Office from "./Office.vue";
 import Station from "./Station.vue";
 const miniWindow = label==="widget" && location.search==="?widget";
-const studioRest = computed(()=>label.startsWith("rest-") && ["studio","quiet","paused"].includes(s.value?.cfg.mode||""));
+const restWindow=label.startsWith("rest-");
+const restFallback=ref(false);
+const studioRest = computed(()=>restWindow && !restFallback.value && ["studio","quiet","paused"].includes(s.value?.cfg.mode||""));
 const panel=ref<HTMLIFrameElement>();
 if(miniWindow)document.documentElement.classList.add("miniWindow");
+let showingRest=false;
+let fallbackTimer:number|undefined;
 function syncRest(){
-  if(!studioRest.value||s.value?.current==null)return;
-  const target=panel.value?.contentWindow as (Window & {efirRest?:(engine:unknown)=>void}) | null;
-  target?.efirRest?.(s.value);
+  if(!restWindow || s.value?.current==null)return;
+  if(studioRest.value){
+    if(!showingRest && fallbackTimer===undefined){
+      fallbackTimer=window.setTimeout(()=>{restFallback.value=true},4000);
+    }
+    const target=panel.value?.contentWindow as (Window & {efirRest?:(engine:unknown)=>void}) | null;
+    if(!target?.efirRest)return;
+    try {
+      target.efirRest(s.value);
+      if(!target.document.querySelector("#popup[open] #restTime svg")?.getBoundingClientRect().width)return;
+    } catch {
+      restFallback.value=true;
+      return;
+    }
+  } else if(!document.querySelector(".rest strong")?.getBoundingClientRect().width)return;
+  if(showingRest)return;
+  window.clearTimeout(fallbackTimer);
+  showingRest=true;
+  void invoke("rest_ready").catch(()=>{showingRest=false;});
 }
-watch(s,syncRest);
+if(restWindow)watch([s,studioRest],syncRest,{flush:"post"});
 if(label.startsWith("rest-"))window.addEventListener("efir-studio",event=>{
   const op=(event as CustomEvent).detail.op;
   if(studioRest.value && (op==="resume" || op==="hold-rest"))void act(op);

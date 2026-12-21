@@ -245,7 +245,7 @@ function buildStudio() {
 
   fs.writeFileSync(out+"extras.js", [read("src/diagnostics.js").replaceAll("__VERSION__",JSON.parse(fs.readFileSync("package.json","utf8")).version),read("src/house-icons.js")].join("\n;\n"));
   fs.writeFileSync(out+"sounds.js",read("src/village-sounds.js").replace("!settings.meow || ",""));
-  fs.copyFileSync("src/studio-runtime.js", out + "runtime.js");
+  fs.writeFileSync(out+"runtime.js",["src/studio-runtime.js","src/shelf-alarm.js","src/desktop-alarm.js"].map(f=>read(f)).join("\n;\n"));
   const additions=["src/no-tooltips.js","preview/output.js","src/desktop-mixer.js","preview/controls.js","src/desktop-greeting.js","src/desktop-rest.js","src/desktop-visits.js"];
   fs.writeFileSync(out+"features.js",additions.map(read).join("\n;\n").replace("bipovo.preview.output","bipovo.output")+';window.notifyOutput=id=>bridge("output",id);');
   fs.copyFileSync("src/desktop-cat.js",out+"cat.js");
@@ -255,7 +255,7 @@ function buildStudio() {
       .replace("</body>", '<script src="village.js"></script><script src="extras.js"></script><script src="features.js"></script><script src="runtime.js"></script><script src="sounds.js"></script><script src="cat.js"></script></body>')
       .replace(
         "</style>",
-        () => read("src/studio-runtime.css")+read("src/deck-motion.css")+read("src/house-icons.css")+["mixer","controls","pocket","greeting","cat","holiday","output","resume"].map(n=>read("preview/"+n+".css")).join("\n") + "</style>",
+        () => read("src/studio-runtime.css")+read("src/deck-motion.css")+read("src/house-icons.css")+["mixer","controls","pocket","greeting","cat","holiday","output","resume","shared-breaks"].map(n=>read("preview/"+n+".css")).join("\n") + "</style>",
       ),
   );
   for(const name of ["panel2.js","panel3.js","village.js","runtime.js","sounds.js","extras.js","index.html"]){

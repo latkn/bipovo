@@ -388,7 +388,13 @@ mod tests {
         let office = out.recv().await.unwrap()["office"].clone();
         out.recv().await.unwrap();
         owner.send(json!({"op":"invite"})).await.unwrap();
-        let code = out.recv().await.unwrap()["code"].clone();
+        let code = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            loop {
+                let frame = out.recv().await.unwrap();
+                if frame["type"] == "invite" { break frame["code"].clone(); }
+                assert_eq!(frame["type"], "snapshot");
+            }
+        }).await.unwrap();
         assert!(code.is_string());
         let endpoint = || {
             Endpoint::builder(presets::Minimal).relay_mode(if relay {

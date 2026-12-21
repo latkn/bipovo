@@ -189,7 +189,17 @@ function update() {
     until: until.value,
   });
 }
+let clocksSupported=false;
+let clockSync=Promise.resolve();
+function syncClocks(value:unknown){
+  clockSync=clockSync.then(async()=>{await call("clock-sync",value)}).catch(()=>{});
+}
+watch(()=>s.value?.rhythm?.joined,room=>{
+  if(clocksSupported && !solo.value)send("alarmMember",{room:room||""});
+});
 function leave() {
+  clocksSupported=false;
+  syncClocks(null);
   mapOpen.value = false;
   if(embedded.value||solo.value)void call("widget-close");scene.value=null;look="";badge="";receiveAway.value=false;
   clearTimeout(expiration);
@@ -429,6 +439,13 @@ function connect(auth: object) {
       case "ball":ballState=m.ball;paintStudio();break;
       case "party":partyState=m;paintStudio();break;
       case "snapshot":
+        clocksSupported=Number.isSafeInteger(m.serverNow);
+        if(clocksSupported){
+          syncClocks({serverNow:m.serverNow,alarms:m.alarms||{}});
+          const mine=m.peers.find((p:Peer)=>p.id===account.value?.id);
+          const joined=s.value?.rhythm?.joined;
+          if(joined && m.alarms?.[joined] && mine && mine.rhythm!==joined)send("alarmMember",{room:joined});
+        }
         if(account.value && typeof m.title==="string" && m.title && account.value.title!==m.title){
           account.value.title=m.title;
           if(scene.value)scene.value.title=m.title;
@@ -761,7 +778,7 @@ function saveSolo(){
 function paintStudio(){
   if(!panel()||!me.value||!account.value)return;
   panel()?.efirUpdate?.(JSON.parse(JSON.stringify({
-    ball:solo.value?null:ballState,party:solo.value?null:partyState,catVisit:solo.value?null:catVisit,solo:solo.value,id:me.value.id,peers:peers.value,rooms:rooms.value,icons:roomIcons.value,voice:voice.value,
+    clocksSupported,ball:solo.value?null:ballState,party:solo.value?null:partyState,catVisit:solo.value?null:catVisit,solo:solo.value,id:me.value.id,peers:peers.value,rooms:rooms.value,icons:roomIcons.value,voice:voice.value,
     title:scene.value?.title||account.value.title,admin:admin.value,canCreate:admin.value||open.value,
     online:online.value,speaking:speaking.value,transmitting:transmitting.value,key:roomShortcut.value,
     invite:invite.value,scene:scene.value,engine:s.value
@@ -785,6 +802,13 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
   if(!panel()||(!embedded.value&&!solo.value)||!me.value)return;
   const {op,value:v}=(event as CustomEvent).detail;
   const ids=Object.keys(rooms.value);
+  if(op==="alarm" || op==="clock-select"){
+    if(!clocksSupported || solo.value)return;
+    await clockSync;
+    if(op==="alarm")send("alarm",{room:v.room,slot:v.slot,minutes:v.minutes,edit:v.edit});
+    else await act("clock-select",v);
+    return;
+  }
   if(op==="profile" && !!s.value?.meeting !== (v.mode==="meeting"))
     void act("meeting",v.mode==="meeting");
   if(op==="mapOpen"){mapOpen.value = v === true;return;}

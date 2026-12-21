@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod engine;
+mod rhythm;
 mod language;
 mod updates;
 mod integration;
@@ -66,6 +67,7 @@ fn panel(a: &AppHandle, compact: bool) {
 #[derive(Default)]
 struct MiniState {
     size: Option<String>,
+    seen_main: bool,
     minimized: bool,
     automatic: bool,
     dismissed: bool,
@@ -92,6 +94,12 @@ impl MiniState {
     }
 
     // Only react to transitions. Dismissing an automatic mini must not reopen it.
+    fn sync_window(&mut self, visible: bool, minimized: bool, exists: bool) -> Option<bool> {
+        // An app launched to the tray has not yet been put away by its user.
+        self.seen_main |= visible;
+        self.transition(minimized || (self.seen_main && !visible), exists)
+    }
+
     fn transition(&mut self, minimized: bool, widget_exists: bool) -> Option<bool> {
         if self.minimized == minimized || self.size.is_none() {
             return None;
@@ -119,8 +127,9 @@ fn mini_command(app: &AppHandle, op: &str, value: &Value) -> Result<(), String> 
     let size = if sync {
         if mini.size.is_none() {return Ok(());}
         let Some(main) = app.get_webview_window("main") else {return Ok(())};
-        let Ok(minimized) = main.is_minimized() else { return Ok(()) };
-        if mini.transition(minimized, existing.is_some()).is_none() {
+        let visible = main.is_visible().map_err(|e| e.to_string())?;
+        let minimized = main.is_minimized().map_err(|e| e.to_string())?;
+        if mini.sync_window(visible, minimized, existing.is_some()).is_none() {
             return Ok(());
         }
         mini.size.as_deref()
@@ -139,7 +148,10 @@ fn mini_command(app: &AppHandle, op: &str, value: &Value) -> Result<(), String> 
             w.set_size(tauri::LogicalSize::new(width, height)).map_err(|e| e.to_string())?;
         } else {
             let _ = app.emit_to("main", "widget-release", ());
-            w.destroy().map_err(|e| e.to_string())?;
+            w.destroy().map_err(|e| {
+                if sync { mini.minimized = true; mini.automatic = true; }
+                e.to_string()
+            })?;
             if op == "widget" { mini.remember(app, true); }
         }
     } else if op == "widget" || sync {
@@ -154,7 +166,10 @@ fn mini_command(app: &AppHandle, op: &str, value: &Value) -> Result<(), String> 
             .always_on_top(true)
             .skip_taskbar(true)
             .focused(false)
-            .build().map_err(|e| e.to_string())?;
+            .build().map_err(|e| {
+                if sync { mini.minimized = false; mini.automatic = false; }
+                e.to_string()
+            })?;
         if op == "widget" { mini.remember(app, false); }
     }
     Ok(())
@@ -163,6 +178,18 @@ fn mini_command(app: &AppHandle, op: &str, value: &Value) -> Result<(), String> 
 #[cfg(test)]
 mod mini_tests {
     use super::*;
+    #[test]
+    fn tray_launch_hide_restore_and_minimize() {
+        let mut m = MiniState { size: Some("tiny".into()), ..Default::default() };
+        assert_eq!(m.sync_window(false, false, false), None);
+        assert_eq!(m.sync_window(true, false, false), None);
+        assert_eq!(m.sync_window(false, false, false), Some(true));
+        assert_eq!(m.sync_window(false, false, true), None);
+        assert_eq!(m.sync_window(true, false, true), Some(false));
+        assert_eq!(m.sync_window(true, true, false), Some(true));
+        m.end_session();
+        assert_eq!(m.sync_window(false, false, false), None);
+    }
     #[test]
     fn dismissed_until_manual_reopen() {
         let mut m = MiniState { size: Some("small".into()), ..MiniState::default() };
@@ -403,10 +430,35 @@ async fn control(app: AppHandle, op: String, value: Option<Value>) -> Result<Val
     if op == "report" {
         return Ok(s.report(v.as_i64().unwrap_or(1)));
     }
-    if op != "get" {
+    if op == "clock-sync" {
+        s.e.rhythm.sync(v)?;
+    } else if op == "clock-select" {
+        s.e.rhythm.select(v.as_str().ok_or("Invalid selection")?)?;
+    } else if op != "get" {
         change(&mut s, &op, v)?
     }
     Ok(json!({"e":s.e,"error":s.error}))
+}
+// A hidden WebView may suspend animation frames, so the renderer signals
+// readiness after layout, without waiting for requestAnimationFrame.
+#[tauri::command]
+fn rest_ready(window: tauri::WebviewWindow) -> Result<(), String> {
+    let Some(index) = window.label().strip_prefix("rest-").and_then(|n| n.parse::<usize>().ok()) else {
+        return Err("Not a break window".into());
+    };
+    let monitors = window.available_monitors().map_err(|e| e.to_string())?;
+    let Some(screen) = monitors.get(index) else { return Ok(()) };
+    let state = window.state::<Shared>();
+    let active = {
+        let s = state.lock().map_err(|_| "Timer unavailable")?;
+        s.e.current.is_some() && s.e.cfg.mode != "soft"
+    };
+    if !active { return Ok(()) }
+    window.set_position(*screen.position()).map_err(|e| e.to_string())?;
+    window.set_size(*screen.size()).map_err(|e| e.to_string())?;
+    window.show().map_err(|e| e.to_string())?;
+    if index == 0 { let _ = window.set_focus(); }
+    Ok(())
 }
 fn windows(a: &AppHandle, e: &Engine, day_end: bool) {
     let full = e.current.is_some() && e.cfg.mode != "soft";
@@ -449,11 +501,8 @@ fn windows(a: &AppHandle, e: &Engine, day_end: bool) {
                     if w.inner_size().ok() != Some(size) {
                         let _ = w.set_size(size);
                     }
-                    if !w.is_visible().unwrap_or(false) {
+                    if !full && !w.is_visible().unwrap_or(false) {
                         let _ = w.show();
-                        if full && i == 0 {
-                            let _ = w.set_focus();
-                        }
                     }
                 }
                 keep.push(name);
@@ -547,6 +596,8 @@ fn run(a: AppHandle) {
             e.left
         } else if e.pause > 0 {
             e.pause
+        } else if let Some((_,seconds))=e.rhythm.phase() {
+            seconds
         } else {
             e.next().map(|i| e.remaining(i)).unwrap_or_default()
         };
@@ -643,6 +694,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             control,
+            rest_ready,
             language::get_language, language::set_language,
             updates::check_update, updates::install_update,
             integration::credential,

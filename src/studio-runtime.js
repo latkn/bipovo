@@ -336,8 +336,10 @@ function tickPanel(e) {
     count: e.day.done,
     minutes: Math.floor(e.day.active / 60),
   };
+  window.paintShelfClock?.(e);
+  const shared=e.rhythm?.joined && e.rhythm.phases?.[e.rhythm.joined];
   const left =
-    e.current !== null ? e.left : i < 0 ? 0 : cfg.every[i] - e.used[i];
+    e.current !== null ? e.left : shared ? shared[1] : i < 0 ? 0 : cfg.every[i] - e.used[i];
   const overdue = left <= 0 && e.current === null && i >= 0,
     normal = restMode === "normal" && !e.outside;
   document.body.classList.toggle("warning", normal && e.current === null && !overdue && left <= 10);
@@ -381,6 +383,7 @@ function tickPanel(e) {
       ? "Перерыв"
       : e.outside
         ? "Вне расписания"
+        : shared ? (shared[0]?"Перерыв":"Общий таймер")
         : e.away
           ? "Пауза"
           : overdue
@@ -388,12 +391,22 @@ function tickPanel(e) {
             : "До перерыва";
   const paused = restMode === "paused";
   $("timer").setAttribute("aria-label", paused ? "Продолжить таймер" : "Сегодня · " + digits);
-  if (widgetOnly) $("mini").querySelector(".miniClock")?.setAttribute(
-    "aria-label", paused ? "Продолжить таймер" : "Открыть деревню"
-  );
+  const miniClock = widgetOnly && $("mini").querySelector(".miniClock");
+  if (miniClock) {
+    const idle = !shared && !paused && e.away && e.current === null && !e.outside;
+    const progress = idle ? e.idle_progress : null;
+    miniClock.classList.toggle("idlePause", !!idle);
+    miniClock.classList.toggle("idleReset", progress === 100);
+    miniClock.style.setProperty("--idle-fill", (progress ?? 0) + "%");
+    const label = progress === 100 ? "Новый цикл" : "Пауза";
+    miniClock.setAttribute("aria-label", paused ? "Продолжить таймер" : idle
+      ? label + " · " + digits + (progress == null ? "" : " · " + progress + "%")
+      : "Открыть деревню");
+  }
   if (widgetOnly)
     $("mini").classList.toggle("breakReady",
       e.current === null &&
+      !e.away &&
       restMode !== "paused" &&
       !e.outside &&
       (overdue || (normal && left <= 10))
@@ -613,7 +626,7 @@ if (widgetOnly) {
   };
   loadPacks().finally(() => bridge("refresh"));
 } else if (restOnly) {
-  document.body.style.visibility = "visible";
+  document.body.classList.add("nativeRest");
   window.efirRest = (e) => {
     if (!$("restTime")) {
       if (e.cfg.mode !== "paused")
@@ -629,6 +642,7 @@ if (widgetOnly) {
     $("restBar").max = e.cfg.duration[e.current] || 60;
     $("restBar").value = e.left;
     restProgress($("restBar").max, e.left);
+    document.body.style.visibility = "visible";
   };
   $("popup").addEventListener("cancel", () => bridge("resume"));
   document.addEventListener(

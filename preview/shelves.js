@@ -27,9 +27,11 @@
   function put(id, index) {
     const a = slots();
     for (let i = 0; i < a.length; i++) if (a[i] === id) a[i] = null;
+    if(id===110){layout(me.room).boardTable=index==null;if(index!=null)index-=index%2;}
     if (index != null) a[index] = id;
   }
   function reserved(index, id) {
+    if (window.breakClockOccupies?.(index)) return true;
     const a = slots();
     if (
       (index === 2 || index === 3) &&
@@ -39,6 +41,8 @@
       layout(me.room).objects.some((o) => o.id === 110)
     )
       return true;
+    if (id===110) return [index,index^1].some(i=>a[i]!=null && a[i]!==110);
+    if(a[index^1]===110)return true;
     return a[index] != null && a[index] !== id;
   }
   function hover(e, id) {
@@ -60,7 +64,7 @@
   function clear() {
     guides.classList.remove("visible");
   }
-  window.racks = { put, hover, clear };
+  window.racks = { put, hover, clear, freePair: i => !reserved(i,-1) && !reserved(i+1,-1) };
   function place() {
     const tray = studio.querySelector(".deskTray");
     if (!tray) return;
@@ -71,6 +75,8 @@
         ? 6
         : d.objects[Number(el.dataset.object)]?.id;
       const i = a.indexOf(id);
+      if(id===110)el.classList.toggle("onTable",i<0 && !!d.boardTable);
+      if(i<0)el.classList.remove("onRack");
       if (i < 0 || i > 7 || el.matches(".movingProp")) continue;
       const r = cells[i].getBoundingClientRect(),
         area = el.parentNode.getBoundingClientRect();
@@ -78,12 +84,12 @@
       el.classList.add("onRack");
       el.style.setProperty(
         "--rack-x",
-        (r.left + r.width / 2 - area.left) / scale + "px",
+        ((id===110 ? (r.left+cells[i^1].getBoundingClientRect().left)/2 : r.left) + r.width / 2 - area.left) / scale + "px",
       );
       el.style.setProperty("--rack-y", (r.bottom - area.top) / scale + "px");
       el.style.setProperty(
         "--rack-w",
-        Math.min(r.width * 0.99, r.height * 1.1) / scale + "px",
+        Math.min(r.width * (id===110?1.6:0.99), r.height * 1.1) / scale + "px",
       );
     }
   }

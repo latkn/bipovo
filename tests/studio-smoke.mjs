@@ -13,6 +13,12 @@ try {
     });
     p.on("pageerror", (e) => errors.push(e.message));
     await p.goto(pathToFileURL("public/studio/index.html").href + q);
+    if(q==="?rest"){
+      assert.equal(await p.locator("#cabin").isVisible(),false);
+      assert.equal(await p.locator("body").evaluate(el=>getComputedStyle(el).visibility),"hidden");
+      await p.waitForTimeout(300);
+      assert.equal(await p.locator("#cabin").isVisible(),false);
+    }
     await p.evaluate((q) => {
       const engine = {
         cfg: {
@@ -47,8 +53,11 @@ try {
       });
     }, q);
 
-    if (q === "?rest")
+    if (q === "?rest"){
       assert.equal(await p.locator("#restBar").evaluate((el) => el.value), 242);
+      assert.equal(await p.locator("#popup[open] #restTime svg").isVisible(),true);
+      assert.equal(await p.locator("#cabin").isVisible(),false);
+    }
     else {
       assert.equal(
         await p

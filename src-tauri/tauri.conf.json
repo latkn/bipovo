@@ -1,7 +1,7 @@
 {
   "mainBinaryName": "Bipovo",
   "productName": "Bipovo",
-  "version": "0.9.5",
+  "version": "0.9.6",
   "identifier": "app.efir.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",

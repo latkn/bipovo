@@ -1186,7 +1186,7 @@ dependencies = [
 
 [[package]]
 name = "efir"
-version = "0.9.5"
+version = "0.9.6"
 dependencies = [
  "chrono",
  "efir-server",
@@ -1210,6 +1210,7 @@ name = "efir-server"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "rusqlite",
  "serde",
  "serde_json",

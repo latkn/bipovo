@@ -201,7 +201,7 @@ const page = simplifySettings(villagePage(workshop(html)))
   .replaceAll("Комната на 15 человек", "Изба на 15 человек")
   .replaceAll("обычную комнату", "обычную избу")
   .replaceAll("всей комнаты", "всей избы");
-const routed = tableFeatures(page
+const basePage = tableFeatures(page
   .replace("Выбери другой режим, чтобы продолжить.", "Нажми на таймер, чтобы продолжить.")
   .replace("</style>", () => read("props.css") + read("daily.css") + read("tricks.css") + read("party.css") + read("parcels.css") + read("status-hover.css") + read("football.css") + read("visits.css") + "</style>")
   .replace(
@@ -248,6 +248,14 @@ const routed = tableFeatures(page
     "</head>",
     () => "<script>" + read("output.js") + "</script></head>",
   );
+const routed = basePage.replace(/<\/body>\s*<\/html>\s*$/i, () =>
+  "<style>" + read("shared-breaks.css") + "</style><script>" +
+  fs.readFileSync("src/shelf-alarm.js","utf8") + "\n" + read("shared-breaks.js") + "</script></body></html>");
+fs.writeFileSync(out + "Bipovo-shared-breaks.html", routed
+  .replaceAll("location.hash === \"#music\"", "true")
+  .replace("if(location.hash==='#music')", "if(true)")
+  .replace("bipMap.select(new URLSearchParams(location.search).has('rest')", "bipMap.select(true")
+  .replaceAll("bipovo.lastDoor.v1","bipovo.sharedPreview.v1"));
 const crowd = routed.replace('<html lang="ru"', '<html data-crowd lang="ru"');
 for (const name of ["Bipovo"]) {
   fs.writeFileSync(out + name + ".html", routed);

@@ -64,6 +64,7 @@ pub struct Day {
 #[derive(Default, Serialize, Clone)]
 pub struct Engine {
     pub cfg: Config,
+    pub rhythm:crate::rhythm::Rhythm,
     pub day: Day,
     pub used: [u32; 3],
     pub current: Option<usize>,
@@ -72,6 +73,8 @@ pub struct Engine {
     pub meeting: bool,
     pub reason: String,
     pub away: bool,
+    // Local display only. Do not send idle durations to village peers.
+    pub idle_progress: Option<u8>,
     pub outside: bool,
     pub unsupported: bool,
     pub focus: bool,
@@ -119,6 +122,7 @@ impl Engine {
     pub fn begin(&mut self, i: usize) {
         if i < 3 && self.current.is_none() {
             self.current = Some(i);
+            self.rhythm.shared_rest=false;
             self.left = self.cfg.duration[i]
         }
     }
@@ -152,6 +156,7 @@ impl Engine {
                 return;
             }
             if how == "done" {
+                if i==1 {self.rhythm.rested();}
                 self.streak = 0;
                 if self.cfg.stats {
                     self.day.done += 1
@@ -166,7 +171,35 @@ impl Engine {
     pub fn tick(&mut self, dt: u32, idle: Option<u32>, minute: u32) {
         self.step(dt, idle, minute, false)
     }
+    fn shared_step(&mut self, dt:u32, paused:bool)->bool {
+        let Some((rest,left))=self.rhythm.phase() else { return false };
+        if !rest {self.rhythm.handled=false;}
+        if paused || self.outside || self.away {
+            if rest {self.rhythm.handled=true;}
+            return true;
+        }
+        if rest && !self.rhythm.handled {
+            self.rhythm.handled=true;
+            if self.cfg.mode!="quiet" && dt<=5 {
+                self.begin(1);
+                self.rhythm.shared_rest=true;
+                self.left=left;
+                return true;
+            }
+        }
+        // Keep personal progress for an explicit return to the personal timer.
+        if dt<=5 {
+            self.used[1]=self.used[1].saturating_add(dt);
+            if self.cfg.stats {
+                self.streak+=dt;
+                self.day.active+=dt;
+                self.day.longest=self.day.longest.max(self.streak);
+            }
+        }
+        true
+    }
     pub fn step(&mut self, dt: u32, idle: Option<u32>, minute: u32, locked: bool) {
+        self.rhythm.tick();
         self.unsupported = idle.is_none();
         let quiet = idle.unwrap_or(0);
         self.outside = self.cfg.schedule && !(self.cfg.start..self.cfg.end).contains(&minute);
@@ -176,7 +209,28 @@ impl Engine {
             self.reason.clear()
         }
         self.away = locked || quiet >= self.cfg.idle;
-        if (self.meeting || self.cfg.mode == "paused") && self.current.is_none() { return; }
+        self.idle_progress = None;
+        if (self.meeting || self.cfg.mode == "paused") && self.current.is_none() {
+            self.rhythm.handled = matches!(self.rhythm.phase(),Some((true,_)));
+            return;
+        }
+        if self.current.is_none() && !paused && !self.outside && quiet >= 300 && self.rhythm.pending.is_some() {
+            self.rhythm.rested();
+        }
+        if self.current.is_none() && self.shared_step(dt,paused){return;}
+        if self.away && self.current.is_none() && !paused && !self.outside {
+            if let Some(i) = self.next() {
+                let full = self.cfg.duration[i];
+                let limit = match self.cfg.idle_reset {
+                    0 => full,
+                    n => n.min(full),
+                };
+                let span = limit.saturating_sub(self.cfg.idle);
+                self.idle_progress = Some(if quiet >= limit { 100 } else {
+                    (quiet.saturating_sub(self.cfg.idle) * 100 / span.max(1)) as u8
+                });
+            }
+        }
         if dt > 5 {
             if self.current.is_some() && self.left > dt {
                 self.left -= dt;
@@ -207,6 +261,7 @@ impl Engine {
             if self.cfg.idle_reset > 0 && quiet >= self.cfg.idle_reset && !self.idle_reset_done {
                 self.used = [0; 3];
                 self.streak = 0;
+                if quiet>=300 {self.rhythm.rested();}
                 self.idle_reset_done = true;
                 self.natural = true;
                 return;
@@ -219,6 +274,7 @@ impl Engine {
                 }
                 self.natural = true;
                 self.streak = 0;
+                if quiet>=300 {self.rhythm.rested();}
                 self.reset(quiet, false)
             }
             return;
@@ -377,6 +433,26 @@ mod tests {
         assert_eq!(e.day.done, 0)
     }
     #[test]
+    fn shared_clock_requires_consent_and_rest() {
+        let mut e = Engine::default();
+        let now=chrono::Utc::now().timestamp() as u64;
+        e.rhythm.sync(serde_json::json!({"serverNow":now,"alarms":{"a":{"slot":4,"minutes":25,"start":now-1510}}})).unwrap();
+        assert_eq!(e.rhythm.phase(),None);
+        e.rhythm.select("a").unwrap();
+        assert_eq!(e.rhythm.phase(),None);
+        e.begin(1);
+        e.finish("done");
+        assert_eq!(e.rhythm.phase(),Some((true,290)));
+        e.step(1,Some(0),600,false);
+        assert!(e.current.is_none());
+        e.rhythm.handled=false;
+        e.step(1,Some(0),600,false);
+        assert_eq!(e.current,Some(1));
+        assert!(e.left<=290 && e.left>280);
+        e.rhythm.select("").unwrap();
+        assert_eq!(e.rhythm.phase(),None);
+    }
+    #[test]
     fn cycle() {
         let mut e = Engine::default();
         for _ in 0..600 {
@@ -411,6 +487,34 @@ mod tests {
         assert_eq!(e.used, [0, 0, 800]);
         assert_eq!(e.day.active, 0)
     }
+    #[test]
+    fn studio_short_idle_pauses_then_resumes_without_reset() {
+        let mut e = Engine::default();
+        e.cfg.mode = "studio".into();
+        e.cfg.enabled = [false, true, false];
+        e.cfg.idle = 30;
+        e.cfg.idle_reset = 300;
+        e.cfg.every[1] = 1800;
+        e.cfg.duration[1] = 300;
+        e.used[1] = 600;
+        for n in 1..=59 {
+            e.tick(1, Some(n), 600);
+            assert_eq!(e.used[1], 600 + n.min(29));
+            if n == 30 { assert_eq!(e.idle_progress, Some(0)); }
+        }
+        e.tick(1, Some(0), 601);
+        assert_eq!(e.used[1], 630);
+        assert_eq!(e.idle_progress, None);
+        for n in 1..300 {
+            e.tick(1, Some(n), 601);
+            assert_eq!(e.used[1], 630 + n.min(29));
+            if n == 165 { assert_eq!(e.idle_progress, Some(50)); }
+        }
+        e.tick(1, Some(300), 606);
+        assert_eq!(e.used[1], 0);
+        assert_eq!(e.idle_progress, Some(100));
+    }
+
     #[test]
     fn idle_reset_follows_short_rest() {
         let mut e = Engine::default();
