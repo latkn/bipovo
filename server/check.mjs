@@ -50,9 +50,10 @@ try {
   const b = await client(auth),
     second = await b.take("welcome");
   const initial=await a.take("snapshot", (s) => s.peers.length === 2);
-  const scene={library:[],byRoom:Object.fromEntries(Object.keys(initial.rooms).map(id=>[id,{sky:3,left:0,right:6,objects:[{id:100,x:25,y:50},{id:199,x:75,y:50}]}]))};
+  const scene={library:[{title:"Читос",url:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="}],byRoom:Object.fromEntries(Object.keys(initial.rooms).map(id=>[id,{sky:3,left:0,right:6,objects:[{id:100,x:25,y:50},{id:199,x:75,y:50}]}]))};
   a.send({op:"studioSave",rev:0,data:scene});
   const saved=(await b.take("studio",s=>s.data?.rev===1)).data;
+  assert.deepEqual(saved.toyOwners,["one"]);
   scene.byRoom[user.home].objects[0].x=75;
   b.send({op:"studioSave",rev:0,data:scene});
   assert.deepEqual((await b.take("studio",s=>s.conflict)).data,saved);
@@ -167,9 +168,15 @@ try {
   const c = await client({
     op: "login",
     office: user.office,
-    token: second.token,
+    token: second.token, air:true, initialTable:true,
   });
-  assert.equal((await c.take("welcome")).home, room);
+  const welcome = await c.take("welcome");
+  assert.equal(welcome.home,room);
+  assert.equal(welcome.initialTable,true);
+  const onEntry=(await c.take("studio")).data;
+  assert.deepEqual(onEntry.byRoom[user.home].objects,saved.byRoom[user.home].objects);
+  c.send({op:"ping"});
+  assert.equal((await c.take("pong")).tableRev,onEntry.rev);
   c.send({ op: "state", quiet: false, availability: "available" });
   await wait(2100);
   a.send({ op: "social", target: second.id, kind: "👋" });

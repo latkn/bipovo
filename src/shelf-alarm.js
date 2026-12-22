@@ -112,6 +112,10 @@ function installShelfAlarm({plans,phase,current,getJoined,getPending,save,select
       if(!moving)$("chestBox")?.querySelector(".foldChest")?.click();
       save(me.room,slot,plan?.minutes||45,false,{table,draft:!moving,relocate:moving});
     };
+    function clearDrag(){
+      ghost?.remove();ghost=start=null;
+      item.style.removeProperty("opacity");
+    }
     item.onpointerdown=e=>{
       if(e.button!==0||!e.isPrimary)return;
       room=me.room;dragged=false;
@@ -126,6 +130,12 @@ function installShelfAlarm({plans,phase,current,getJoined,getPending,save,select
         ghost=document.createElement("div");
         ghost.className="alarmGhost";
         ghost.innerHTML=art;
+        if(moving){
+          ghost.append(item.querySelector("span").cloneNode(true));
+          ghost.style.width=item.getBoundingClientRect().width+"px";
+          ghost.style.color=getComputedStyle(item).color;
+        }
+        item.style.opacity="0";
         document.body.append(ghost);
       }
       ghost.style.left=e.clientX+"px";
@@ -134,7 +144,7 @@ function installShelfAlarm({plans,phase,current,getJoined,getPending,save,select
     item.onpointerup=e=>{
       start=null;
       if(!ghost)return;
-      ghost.remove();ghost=null;
+      clearDrag();
       if(room!==me.room)return;
       const cells=document.querySelectorAll(".rackGuides i");
       for(const slot of [0,2,4,6]){
@@ -146,7 +156,7 @@ function installShelfAlarm({plans,phase,current,getJoined,getPending,save,select
       const point=window.clockTable.dropPoint(e);
       if(point && point.slot==null)place(0,[Math.round(point.tapeX),Math.round(point.y)]);
     };
-    item.onpointercancel=()=>{ghost?.remove();ghost=start=null;};
+    item.onpointercancel=item.onlostpointercapture=clearDrag;
     item.onclick=e=>{
       if(dragged&&e.detail)return;
       if(moving){if(current())openAlarm(current());return;}

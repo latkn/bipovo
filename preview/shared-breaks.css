@@ -27,3 +27,5 @@
 #timer[data-shared] span{font-size:12px;color:#ffe1a0;white-space:nowrap}
 #chestBox #alarmItem{touch-action:none}
 .alarmGhost{position:fixed;translate:-50% -50%;width:82px;pointer-events:none;z-index:99999;filter:drop-shadow(0 5px 0 #23182e66)}
+
+.alarmGhost>svg{width:100%;display:block}.alarmGhost>span{position:absolute;inset:44.45% 17% auto;height:33.33%;display:grid;align-items:center;text-align:center;font-size:14px;letter-spacing:2px;line-height:1}

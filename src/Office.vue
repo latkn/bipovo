@@ -189,7 +189,7 @@ function update() {
     until: until.value,
   });
 }
-let clocksSupported=false,airSupported=false;
+let clocksSupported=false,airSupported=false,toyEditing=false;
 let clockSync=Promise.resolve();
 function syncClocks(value:unknown){
   clockSync=clockSync.then(async()=>{await call("clock-sync",value)}).catch(()=>{});
@@ -276,15 +276,25 @@ function start() {
     error.value = String(x);
   }
 }
+const retryProfile = ref("");
 async function login(a: Account) {
+  retryProfile.value="";
+  error.value="";
   status.value=t("Возвращаемся в деревню…", "Returning to village…");
   try {
     base = isPeer(a.server) ? a.server : address(a.server);
     const secret = await invoke<string>("credential", { account: identity(a) });
     connect({ op: "login", office: a.office, token: secret });
-  } catch {
+  } catch (reason) {
     void call("session", false);
-    status.value="";error.value = t("Профиль недоступен. Используй новое приглашение.", "Profile unavailable. Use a new invitation.");
+    status.value="";
+    choosing.value=true;
+    retryProfile.value=identity(a);
+    error.value = String(reason)==="keychain_access"
+      ? t("Связка ключей Mac не дала доступ. Повтори вход и разреши доступ для Бипово.", "Mac Keychain access failed. Retry and allow access for Bipovo.")
+      : String(reason)==="profile_missing"
+        ? t("В связке ключей не найден ключ входа. Деревня сохранена.", "Login key not found in Keychain. Your village is still saved.")
+        : t("Не удалось войти. Профиль сохранён. Попробуй ещё раз.", "Could not sign in. Your profile is saved. Try again.");
   }
 }
 function reorderVillage(from:number,to:number){
@@ -406,7 +416,7 @@ function connect(auth: object) {
         if (voice.value && m.msg.includes("LiveKit")) closeRadio();
         break;
       case "welcome": {
-        airSupported=m.air===true;
+        airSupported=m.air===true;toyEditing=m.toyEditing===true;
         status.value = "";
         key.value = "";
         link.value = "";
@@ -424,7 +434,10 @@ function connect(auth: object) {
         };
         if(old && a.title!==old.title)renameVillage(old,a.title);
         account.value = a;
-        if(embedded.value){scene.value=undefined;send("studioGet");}
+        if(embedded.value){
+          scene.value=undefined;
+          if(m.initialTable!==true)send("studioGet");
+        }
         if (isHost(base) && !old) send("invite");
         update();
         if (!old)
@@ -443,6 +456,10 @@ function connect(auth: object) {
         if(airSupported&&m.room===me.value?.room)notifyPanel("air",m);
         break;
       case "music":notifyPanel("music",m);break;
+      case "pong":
+        // Recover a missed broadcast without waiting for a conflicting edit.
+        if(embedded.value && Number.isSafeInteger(m.tableRev) && m.tableRev > (scene.value?.rev ?? 0)) send("studioGet");
+        break;
       case "studio":
         if((m.data?.rev??0)<(scene.value?.rev??0))break;
         scene.value=m.data??null;
@@ -815,7 +832,7 @@ function saveSolo(){
 function paintStudio(){
   if(!panel()||!me.value||!account.value)return;
   panel()?.efirUpdate?.(JSON.parse(JSON.stringify({
-    airSupported:airSupported&&!solo.value,clocksSupported,ball:solo.value?null:ballState,party:solo.value?null:partyState,catVisit:solo.value?null:catVisit,solo:solo.value,id:me.value.id,peers:peers.value,rooms:rooms.value,icons:roomIcons.value,voice:voice.value,
+    toyEditing,airSupported:airSupported&&!solo.value,clocksSupported,ball:solo.value?null:ballState,party:solo.value?null:partyState,catVisit:solo.value?null:catVisit,solo:solo.value,id:me.value.id,peers:peers.value,rooms:rooms.value,icons:roomIcons.value,voice:voice.value,
     title:scene.value?.title||account.value.title,admin:admin.value,canCreate:admin.value||open.value,
     online:online.value,speaking:speaking.value,transmitting:transmitting.value,key:roomShortcut.value,
     scenePending:embedded.value && !solo.value && scene.value===undefined,
@@ -939,7 +956,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
     <template v-else-if="!account">
       <template v-if="choosing">
 
-        <VillageAtlas @reorder="reorderVillage" v-if="profiles.length" :profiles="profiles" @enter="login" @forget="forget" @rename="renameVillage"/>
+        <VillageAtlas @reorder="reorderVillage" v-if="profiles.length" :profiles="profiles" :retry-profile="retryProfile" @enter="login" @forget="forget" @rename="renameVillage"/>
         <div class="startButtons">
           <button
             class="mainKey" :aria-label="t('Создать деревню', 'Create village')"

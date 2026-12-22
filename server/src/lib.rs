@@ -220,6 +220,65 @@ fn decorate(o: &Office, src: &Value, import: bool, rev: u64) -> Res<Office> {
     changed.studio = Some(json!({"title":changed.name,"library":library,"byRoom":decor,"rev":rev}));
     Ok(changed)
 }
+// Profile ids come from the authenticated connection, never from scene data.
+fn owned_scene(o: &Office, request: &Value, mut data: Value, import: bool, rev: u64,
+               uid: &str, name: &str) -> Res<Office> {
+    let old = o.studio.as_ref().unwrap_or(&Value::Null);
+    let before = old["library"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let mut ids: Vec<_> = (0..before.len()).map(|i| old["toyCreators"][i].clone()).collect();
+    let mut names: Vec<_> = (0..before.len()).map(|i| old["toyOwners"][i].clone()).collect();
+    if let Some(edit) = request.get("toyChange") {
+        let i = edit["index"].as_u64().filter(|n| *n < before.len() as u64)
+            .ok_or("Предмет не найден")? as usize;
+        if import || ids[i].as_str() != Some(uid) { return Err("Изменить предмет может только его автор"); }
+        data = old.clone();
+        // Room creation and removal need not have triggered a furniture save yet.
+        let rooms = data["byRoom"].as_object_mut().ok_or("Нет изб")?;
+        rooms.retain(|key,_| o.rooms.contains_key(key));
+        for key in o.rooms.keys() {
+            rooms.entry(key.clone()).or_insert_with(|| json!({"sky":5,"left":0,"right":6}));
+        }
+        let value = edit.get("value").ok_or("Нет данных предмета")?;
+        if value.is_null() {
+            ids.remove(i);
+            names.remove(i);
+            data["library"].as_array_mut().unwrap().remove(i);
+            let id = i as u64 + 8;
+            let shift = |v: &mut Value| {
+                if let Some(n) = v.as_u64().filter(|n| *n > id && *n < 8 + before.len() as u64) {
+                    *v = json!(n - 1);
+                }
+            };
+            for room in data["byRoom"].as_object_mut().ok_or("Нет изб")?.values_mut() {
+                if let Some(objects) = room["objects"].as_array_mut() {
+                    objects.retain(|obj| obj["id"] != id);
+                    for obj in objects { shift(&mut obj["id"]); }
+                }
+                if let Some(slots) = room["slots"].as_array_mut() {
+                    for slot in slots {
+                        if *slot == id { *slot = Value::Null; } else { shift(slot); }
+                    }
+                }
+            }
+        } else {
+            data["library"][i] = value.clone();
+        }
+    } else {
+        let items = data["library"].as_array().ok_or("Нет библиотеки")?;
+        if !items.starts_with(before) {
+            return Err("Нельзя заменять общую коллекцию. Для другой копии создай новую деревню");
+        }
+        for _ in before.len()..items.len() {
+            ids.push(if import {Value::Null} else {json!(uid)});
+            names.push(if import {Value::Null} else {json!(name)});
+        }
+    }
+    let mut changed = decorate(o, &data, import, rev)?;
+    let scene = changed.studio.as_mut().unwrap();
+    scene["toyCreators"] = json!(ids);
+    scene["toyOwners"] = json!(names);
+    Ok(changed)
+}
 // Same press, five 20 ms frames behind. Never store audio on the host.
 fn valid_repair(current: &[u8], old: &[u8]) -> bool {
     (13..=1287).contains(&old.len()) && old[0] == 128 && old[1] & 127 == 111
@@ -481,7 +540,12 @@ impl Hub {
             radio: false,
             hall: false,
         };
-        p.send(json!({"type":"welcome","id":uid,"office":oid,"token":token,"title":o.name,"home":m.home,"air":self.local.is_some()}));
+        let initial_table = v["initialTable"] == true;
+        p.send(json!({"type":"welcome","toyEditing":true,"initialTable":initial_table,"id":uid,"office":oid,"token":token,"title":o.name,"home":m.home,"air":self.local.is_some()}));
+        // Queue the saved table before the roster makes the cabin visible.
+        if initial_table {
+            p.send(json!({"type":"studio","data":o.studio}));
+        }
         peers.insert(uid.clone(), p);
         self.snapshot(&oid);
         Ok((oid, uid))
@@ -538,7 +602,8 @@ impl Hub {
                 p.rhythm=room;
             }
             "ping" => {
-                p.send(json!({"type":"pong"}));
+                let rev = o.studio.as_ref().and_then(|s| s["rev"].as_u64()).unwrap_or_default();
+                p.send(json!({"type":"pong","tableRev":rev}));
                 if !p.expire() {
                     return Ok(());
                 }
@@ -616,7 +681,7 @@ impl Hub {
                         room_air::preserve_recorder(old, &mut data);
                     }
                 }
-                let changed = decorate(o, &data, import, prior + 1)?;
+                let changed = owned_scene(o, &v, data, import, prior + 1, uid, &p.name)?;
                 let data = changed.studio.clone();
                 self.save(oid, changed).await?;
                 if import {
@@ -1304,6 +1369,31 @@ mod tests {
         room["slots"] = json!([]);
         room["stickies"]["notes"][0]["color"] = json!(4);
         assert!(!valid_room(&room,0));
+    }
+    #[test]
+    fn toy_permissions_follow_profile_not_name_or_seat() {
+        let o=Office{name:"A".into(), rooms:Map::from([("a".into(),"Home".into()),("b".into(),"Two".into())]),
+            room_icons:Map::new(),alarms:Map::new(),studio:None,members:Map::new(),invites:Map::new(),open:true};
+        let toy=json!({"title":"cat","url":"data:image/png;base64,iVBORw0KGgo="});
+        let room=json!({"sky":1,"left":1,"right":6,"slots":[8,9],"objects":[{"id":8,"x":1,"y":1},{"id":9,"x":2,"y":3}]});
+        let mut data=json!({"library":[toy,toy],"byRoom":{"a":room,"b":room},"toyCreators":["fake"]});
+        let a=owned_scene(&o,&Value::Null,data.clone(),false,1,"alice","Sam").unwrap();
+        let del=json!({"toyChange":{"index":0,"value":null}});
+        let mut edit=json!({"toyChange":{"index":0,"value":toy}});
+        edit["toyChange"]["value"]["title"]=json!("new");
+        for req in [&edit,&del] {
+            assert!(owned_scene(&a,req,Value::Null,false,2,"bob","Sam").is_err());
+        }
+        data["library"][0]["title"]=json!("fake");
+        assert!(owned_scene(&a,&Value::Null,data,false,2,"bob","Sam").is_err());
+        let b=owned_scene(&a,&edit,Value::Null,false,2,"alice","Sam").unwrap();
+        assert_eq!(b.studio.as_ref().unwrap()["library"][0]["title"],"new");
+        let c=owned_scene(&b,&del,Value::Null,false,3,"alice","Sam").unwrap().studio.unwrap();
+        assert_eq!(c["toyCreators"],json!(["alice"]));
+        for key in ["a","b"] {
+            assert_eq!(c["byRoom"][key]["slots"],json!([null,8]));
+            assert_eq!(c["byRoom"][key]["objects"],json!([{"id":8,"x":2,"y":3}]));
+        }
     }
     #[test]
     fn archive_decorations_only() {

@@ -64,22 +64,33 @@ try {
       voice: true,
       admin: true,
       title: "Привет",
-      airSupported:true, speaking:[],
+      toyEditing:true,airSupported:true, speaking:[],
       scene: null,
     };
-    efirUpdate(data);
+    efirUpdate({...data,scenePending:true});
   });
-  await p.evaluate(()=>{data.scene={rev:3,library:[{title:"Кот",url:document.createElement("canvas").toDataURL()}],byRoom:{a:{sky:3,left:0,right:6,objects:[{id:8,x:18,y:55},{id:106,x:45,y:50}]}}};efirUpdate(data)});
+  assert.equal(await p.evaluate(()=>document.body.inert),true);
+  await p.evaluate(()=>{data.scene={rev:3,toyCreators:["2"],toyOwners:["Саша П."],library:[{title:"Кот",url:document.createElement("canvas").toDataURL()}],byRoom:{a:{sky:3,left:0,right:6,objects:[{id:8,x:18,y:55},{id:106,x:45,y:50}]}}};efirUpdate(data)});
+  await p.waitForSelector('[data-prop="8"]');
+  assert.equal(await p.evaluate(()=>eventsOut.some(e=>e.op==="scene")),false);
   // A second view receives only transient messages until the pointer is released.
   const q = await p.context().newPage();
   q.on("pageerror", e=>errors.push(e.message));
   await q.goto("http://localhost:14642/index.html");
-  await q.evaluate(d=>efirUpdate({...d,id:"2"}),await p.evaluate(()=>data));
+  await q.evaluate(d=>{window.eventsOut=[];window.addEventListener("efir-studio",e=>eventsOut.push(e.detail));efirUpdate({...d,id:"2"})},await p.evaluate(()=>data));
   const visibleOrder=page=>page.evaluate(()=>[...document.querySelectorAll("#desks .seat")].sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(el=>el.classList.contains("yourself")?me.name:el.querySelector("b").textContent));
   assert.deepEqual(await visibleOrder(q),await visibleOrder(p));
   const cat=q.locator("[data-prop=\"8\"]");
   await cat.hover();
-  assert.equal(await cat.evaluate(el=>getComputedStyle(el,"::before").content),JSON.stringify("Кот"));
+  assert.equal(await cat.locator(".toyPlaque").isVisible(),true);
+  assert.equal(await cat.locator(".toyPlaque small").textContent(),"Саша П.");
+  await p.locator('[data-prop="8"]').click({button:"right"});
+  assert.equal(await p.locator("#toyName").count(),0);
+  await cat.click({button:"right"});
+  await q.fill("#toyName","Читос");
+  await q.click("#keepToy");
+  const edit=await q.evaluate(()=>eventsOut.find(e=>e.op==="scene").value);
+  assert.equal(edit.toyChange.value.title,"Читос");
   const selector='[data-prop="106"]';
   const start = await p.locator(selector).boundingBox();
   const remote = q.locator(selector);
@@ -103,6 +114,9 @@ try {
   await q.evaluate(d=>efirUpdate(d),await p.evaluate(scene=>({...data,scene:{...scene,rev:4}}),saved));
   await deliver('a');
   assert.equal(await remote.evaluate(el=>el.getAnimations().some(a=>a.effect.getKeyframes().some(k=>k.translate))),false);
+  await q.evaluate(d=>efirUpdate({...d,id:"2",scene:{...d.scene,rev:5}}),await p.evaluate(()=>data));
+  await cat.click({button:"right"});await q.click("#removePet");await q.click("#confirmPet");
+  assert.equal(await q.evaluate(()=>eventsOut.filter(e=>e.op==="scene").at(-1).value.toyChange.value),null);
   await q.close();
   await p.click('[data-prop="106"]');await p.click('#openLens');await p.click('#snap');await p.click('#publishShot');
   await p.waitForSelector('.instantPrint');

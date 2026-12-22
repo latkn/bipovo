@@ -391,5 +391,18 @@
   "За работу": "Back to work",
   "Приостановить таймер": "Pause timer",
   "Пора отдохнуть": "Time to rest",
-  "Окно и занавески": "Window and curtains"
+  "Окно и занавески": "Window and curtains",
+  "Мои предметы": "My items",
+  "Мой предмет": "My item",
+  "Изменить": "Edit",
+  "Без имени": "Unnamed",
+  "Добавить предмет": "Add item",
+  "Здесь появятся твои предметы.": "Your items will appear here.",
+  "Здесь появятся твои предметы": "Your items will appear here",
+  "Удалить предмет": "Delete item",
+  "Оставить": "Keep",
+  "Удалить у всех": "Delete for everyone",
+  "исчезнет из сундука и со всех столов деревни": "will disappear from the chest and every table in the village",
+  "Изменения увидят все в деревне": "Everyone in the village will see the changes",
+  "Коллекция изменилась. Выбери предмет ещё раз": "Collection changed. Select the item again"
 }

@@ -29,3 +29,5 @@
 .hamlet.tone2 g rect:not(.warmPane){filter:hue-rotate(220deg)}
 
 #prologue .island .hamlet{overflow:hidden;mask-image:linear-gradient(to right,transparent,#000 5% 95%,transparent)}
+
+#prologue .island .travel.retryLogin .neighbors{background:#ffcf80;color:#382139;padding:4px 10px;border-radius:4px;font-weight:800}

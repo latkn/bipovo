@@ -146,6 +146,13 @@ try {
     efirUpdate(data);
   },placedAlarm.table);
   await p.locator(".deskTray #shelfAlarm").waitFor();
+  const clock=p.locator("#shelfAlarm"), rect=await clock.boundingBox();
+  await p.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);
+  await p.mouse.down();await p.mouse.move(rect.x+90,rect.y+10);
+  assert.equal(await clock.evaluate(el=>getComputedStyle(el).opacity),"0");
+  assert.equal(await p.locator(".alarmGhost span").getAttribute("data-label"),"30:01");
+  await p.mouse.move(2,2);await p.mouse.up();
+  assert.equal(await clock.evaluate(el=>getComputedStyle(el).opacity),"1");
   await p.click("#shelfAlarm");
   await p.click("#alarmChoice");
   assert.equal(await p.evaluate(()=>eventsOut.find(e=>e.op==="clock-select").value),"a");

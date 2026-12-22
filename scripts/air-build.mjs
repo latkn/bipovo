@@ -11,6 +11,13 @@ export function installAir(dir){
    fs.writeFileSync(dir+file,s);
  };
  patch("panel3.js",[
+   ['function customToy(){',read('src/pet-book.js')+'\nfunction customToy(editIndex){const original=library[editIndex];'],
+   ['icon("plus")+"Свой предмет"', '"Мои предметы"'],
+   ['case "customToy":customToy()', 'case "customToy":managePets()'],
+   ['let url;\n  $("toyFile").onchange','let url=original?.url;\n  $("toyFile").onchange'],
+   ['if(!url||library.length>=24)', 'if(!url||(editIndex===undefined&&library.length>=24))'],
+   ['library.push({trick:$("toyTrick").value,title:$("toyName").value.trim(),url});saveRooms();furnish()', 'commitPet(editIndex,original,{trick:$("toyTrick").value,title:$("toyName").value.trim(),url})'],
+
    ["const ids=[...dailyStock()", "const ids=[...(window.airRoom?.()?[199]:[]),...dailyStock()"],
    ["function itemName(id){",'function itemName(id){if(id===199)return "Диктофон";'],
    ["function art(id){","function art(id){if(id===199)return window.tapeArt();"],

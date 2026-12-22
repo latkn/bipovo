@@ -608,8 +608,14 @@ function decorateProps() {
     const id = d.objects[+el.dataset.object]?.id;
     el.dataset.prop = id;
     const title = library[id - 8]?.title?.trim();
-    if (title && !["Мой предмет","My item"].includes(title)) el.dataset.toyName = title;
-    else delete el.dataset.toyName;
+    el.querySelector(".toyPlaque")?.remove();
+    if (title && !["Мой предмет","My item"].includes(title)) {
+      const plaque=document.createElement("span");
+      plaque.className="toyPlaque";plaque.textContent=title;
+      const owner=window.toyOwner?.(id-8);
+      if(owner){const line=document.createElement("small");line.textContent=owner;plaque.append(line)}
+      el.append(plaque);
+    }
     const obj=d.objects[+el.dataset.object];
     dressToy(el,obj);
     if(id===100 || id===goldId || (isParcel(id)&&parcelKind(id)===1)){

@@ -161,7 +161,7 @@ function sendScene(data, change) {
     return;
   }
   waitingScene = true;
-  bridge("scene", { rev: lastVersion, data: scene });
+  bridge("scene", change?.toyChange ? {rev:lastVersion,toyChange:change.toyChange} : { rev: lastVersion, data: scene });
   return true;
 }
 function profiles(p) {
@@ -192,6 +192,10 @@ function profiles(p) {
     speaking: model.speaking.includes(p.id),
   };
 }
+window.toyOwner = index => {
+  const name=model?.scene?.toyOwners?.[index];
+  return typeof name==="string"?name.trim().slice(0,48):"";
+};
 function updatePanel(data) {
   // The roster can arrive before studioGet. Never expose the sample table.
   if (!widgetOnly && !restOnly) {

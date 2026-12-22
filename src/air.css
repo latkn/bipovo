@@ -5,3 +5,5 @@
 .airRack .cassette>span{min-width:0;overflow-wrap:anywhere}
 .airRack .cassette b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:500px){#tuning .airStrip{gap:1px}#tuning .airStrip b{max-width:62px;padding:0 2px}}
+
+.petBook{display:grid;gap:12px;text-align:center}.petRow{display:flex;align-items:center;gap:14px;text-align:left}.petRow span{flex:1;overflow-wrap:anywhere}.petRow img,.petPicture{image-rendering:pixelated;width:56px;height:52px;object-fit:contain;margin:auto}.petRow b{font-size:13px}.petRemove{width:100%;margin-top:8px;color:#8f3136!important}.petPicture{display:block}

@@ -11,7 +11,7 @@ type Presence={rooms:string[][];title:string};
 type Host={server:string;title:string;running:boolean;active:boolean;online:boolean;guests:number};
 const hosts=ref<Host[]>([]);
 const local=(a:Profile)=>hosts.value.find(h=>h.server===a.server);
-const props=defineProps<{profiles:Profile[]}>();
+const props=defineProps<{profiles:Profile[];retryProfile?:string}>();
 const emit=defineEmits<{reorder:[from:number,to:number];enter:[p:Profile];forget:[p:Profile];rename:[p:Profile,name:string]}>();
 const presence=ref<Record<string,Presence|null>>({});
 const editing=ref<Profile>(), box=ref<HTMLDialogElement>(), title=ref(""), removing=ref(false), busy=ref(false), message=ref("");
@@ -71,6 +71,7 @@ function rosterLabel(names:string[]){
   return names.length ? t("Онлайн · ","Online · ")+names.length+" — "+names.join(" · ") : "";
 }
 function neighbors(a:Profile){
+  if(props.retryProfile===key(a))return t("↻ Попробовать снова","↻ Try again");
   if(isHost(a.server)){
     const host=local(a);
     if(!host?.running)return t("Сервер остановлен", "Server stopped");
@@ -165,7 +166,7 @@ async function save(){
       @lostpointercapture="stopDrag()" @keydown.up.prevent="reorder(i,i-1)" @keydown.down.prevent="reorder(i,i+1)">
       <svg width="12" height="20" viewBox="0 0 12 20" fill="currentColor" aria-hidden="true"><path d="M1 1h3v3H1zM8 1h3v3H8zM1 8h3v3H1zM8 8h3v3H8zM1 15h3v3H1zM8 15h3v3H8z"/></svg>
     </button>
-    <button class="travel" @click="emit('enter',a)">
+    <button class="travel" :class="{retryLogin:retryProfile===key(a)}" @click="emit('enter',a)">
       <small>{{isHost(a.server)?(local(a)?.running?t("● Сервер работает", "● Server running"):t("Своя деревня", "Your village")):t("В гостях", "Visiting")}} · {{a.name}}</small>
       <img class="hamlet" :src="scene(a)" alt="" draggable="false" />
       <b>{{presence[key(a)]?.title || a.title}}</b>

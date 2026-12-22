@@ -529,14 +529,16 @@ mod tests {
     }
 }
 
-fn profile_token(server: &str, office: &str, member: &str) -> Result<String> {
+fn profile_token(background: bool, server: &str, office: &str, member: &str) -> Result<String> {
     if ![office, member]
         .iter()
         .all(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()))
     {
         return Err(crate::language::tr("Неверный профиль", "Invalid profile").into());
     }
-    crate::integration::credential(format!("{server}|{office}|{member}"), None)
+    let account = format!("{server}|{office}|{member}");
+    if background { return crate::integration::roster_credential(account); }
+    crate::integration::credential(account, None)
         .map_err(|_| crate::language::tr("Профиль недоступен", "Profile unavailable").into())
 }
 
@@ -549,7 +551,7 @@ pub async fn village_roster(
 ) -> Result<Value> {
     if server.starts_with(hosts::PREFIX) {
         let host = hosts::host_id(&server)?;
-        let token = profile_token(&server, &office, &member)?;
+        let token = profile_token(true, &server, &office, &member)?;
         let (_, hub) = hosts::running(&app, host).ok_or(crate::language::tr("Сервер остановлен", "The server has stopped"))?;
         let (tx, mut rx) = mpsc::channel(1);
         let (_, requests) = mpsc::channel(1);
@@ -571,7 +573,7 @@ pub async fn village_roster(
         .strip_prefix("efir://")
         .and_then(|s| s.parse::<EndpointId>().ok())
         .ok_or(crate::language::tr("Неверный адрес", "Invalid address"))?;
-    let token = profile_token(&server, &office, &member)?;
+    let token = profile_token(true, &server, &office, &member)?;
     let probe = async {
         let ep = Endpoint::builder(presets::Minimal)
             .relay_mode(RelayMode::Default)
@@ -615,7 +617,7 @@ pub async fn village_edit(
         "delete" => None,
         _ => return Err(crate::language::tr("Неизвестная операция", "Unknown operation").into()),
     };
-    let token = profile_token(&server, &office, &member)?;
+    let token = profile_token(false, &server, &office, &member)?;
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let network = app.state::<Network>();
     let _guard = network.2.lock().await;
