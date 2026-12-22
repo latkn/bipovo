@@ -55,7 +55,7 @@ try {
   await p.click("#village");
   await p.click("#fullHouse");
   await p.click(".chest");
-  await drag('[data-act="toy:2"]', ".rackGuides i:nth-child(1)");
+  await drag('[data-act="toy:100"]', ".rackGuides i:nth-child(1)");
   await shot("shelf");
   assert.equal(await p.locator(".onRack").count(), 1);
   await drag(".tape", ".rackGuides i:nth-child(6)");

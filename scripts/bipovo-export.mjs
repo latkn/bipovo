@@ -9,7 +9,7 @@ fs.mkdirSync(out, { recursive: true });
 const icon = read("bipovo.svg");
 import { villagePage } from "./village-build.mjs";
 import { simplifySettings } from "./village-settings.mjs";
-const page = simplifySettings(villagePage(workshop(html)))
+const page = simplifySettings(villagePage(workshop(html)).replaceAll("\r\n","\n"))
   .replace(
     /case "invite":[\s\S]*?case "policy":/,
     'case "invite":close();window.openBipPost();break;case "policy":',

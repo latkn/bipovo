@@ -501,9 +501,7 @@ function dropPoint(e){
   const mat=document.querySelector(".playmat").getBoundingClientRect();
   const chest=document.querySelector(".chest").getBoundingClientRect();
   if(e.clientY<desk.top||e.clientY>desk.bottom||e.clientX<chest.right||e.clientX>desk.right)return null;
-  const clamp=x=>Math.max(0,Math.min(100,x));
-  return {x:clamp((e.clientX-mat.left)*100/mat.width),y:clamp((e.clientY-mat.top)*100/mat.height),
-    tapeX:Math.max((chest.right-desk.left+38)*100/desk.width,Math.min(100-4000/desk.width,(e.clientX-desk.left)*100/desk.width))};
+  return BipovoCabin.placement({x:e.clientX,y:e.clientY},mat,desk,chest);
 }
 window.addEventListener("resize",alignChest);
 window.addEventListener("scroll",alignChest);
@@ -635,31 +633,39 @@ document.addEventListener("pointerdown",e=>{
   const el=e.target.closest(".placed,.tape");if(!el||e.button!==0||dragging)return;
   el.setPointerCapture(e.pointerId);
   const idx=+el.dataset.object;
-  dragging={room:me.room,item:layout(me.room).objects[idx],tape:el.matches(".tape"),el,p:e.pointerId,x:e.clientX,y:e.clientY,idx,area:el.parentNode.getBoundingClientRect()};
+  dragging={room:me.room,item:layout(me.room).objects[idx],tape:el.matches(".tape"),el,p:e.pointerId,x:e.clientX,y:e.clientY,idx};
 });
 document.addEventListener("pointermove",e=>{
   const g=dragging;if(!g||g.p!==e.pointerId)return;
   if(!g.moved&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<4)return;
-  g.moved=true;
-  const clamp=v=>Math.max(0,Math.min(100,v));
+  window.slideProp?.(e);
   const chest=document.querySelector(".chest"),r=chest.getBoundingClientRect();
+  const mat=document.querySelector(".playmat").getBoundingClientRect();
+  const desk=document.querySelector(".deskTray").getBoundingClientRect();
+  const point={x:e.clientX,y:e.clientY};
+  const pos=BipovoCabin.placement(point,mat,desk,r);
+  const visual=BipovoCabin.relative(point,g.tape?desk:mat);
+  if(!pos||!visual)return;
+  g.moved=true;
+  g.el.classList.add("movingProp");
+  g.nx=g.tape?pos.tapeX:pos.x;
+  g.ny=pos.y;
   g.drop=e.clientX>=r.left-14&&e.clientX<=r.right+14&&e.clientY>=r.top-14&&e.clientY<=r.bottom+14;
   chest.classList.toggle("target",g.drop);
+  if(typeof edgePreview==="function")edgePreview(e,g);
+  g.slot=window.racks?.hover(e,g.tape?6:g.item?.id);
+  g.el.style.left=visual.x+"%";
+  g.el.style.top=visual.y+"%";
   if(g.tape){
-    g.nx=Math.min(100-4000/g.area.width,Math.max((r.right-g.area.left+38)*100/g.area.width,(e.clientX-g.area.left)/g.area.width*100));
-    const mat=document.querySelector(".playmat").getBoundingClientRect();
-    g.ny=clamp((e.clientY-mat.top)*100/mat.height);
-    g.el.style.left=(e.clientX-g.area.left)*100/g.area.width+"%";
-    g.el.style.top=(e.clientY-g.area.top)*100/g.area.height+"%";
-    g.el.style.transform="translate(-50%,-50%)";g.el.style.bottom="auto";
+    g.el.style.transform="translate(-50%,-50%)";
+    g.el.style.bottom="auto";
     g.el.style.opacity=g.drop?".34":"1";
     if(g.drop)chest.dataset.tip="Выключить для всех";
     else delete chest.dataset.tip;
-    return;
+  }else{
+    g.el.style.zIndex=5;
+    g.el.style.opacity=g.drop?".4":"1";
   }
-  g.nx=clamp(100*(e.clientX-g.area.left)/g.area.width);
-  g.ny=clamp(100*(e.clientY-g.area.top)/g.area.height);
-  Object.assign(g.el.style,{left:((e.clientX-g.area.left)/g.area.width*100)+"%",top:((e.clientY-g.area.top)/g.area.height*100)+"%",zIndex:5,opacity:g.drop?.4:1});
 });
 function returnToChest(idx){
   layout(me.room).objects.splice(idx,1);
@@ -672,11 +678,24 @@ document.addEventListener("pointerup",e=>{
   if(!g.moved&&!stale)return;
   suppressDropClick(e);
   if(stale){window.racks?.clear();document.getElementById("carryDoor")?.remove();return}
+  if(typeof carry==="function"&&carry(e,g))return;
+  window.racks?.clear();
+  const objectId=g.tape?6:g.item.id;
+  if(!g.drop&&!g.tape)turnDuck(g.item);
+  window.racks?.put(objectId,g.drop?null:g.slot??null);
   if(g.drop){if(g.tape)storeDeck();else returnToChest(g.idx);return}
+  if(g.slot!=null){
+    if(typeof announceToy==="function")announceToy(objectId);
+    saveRooms();renderDecor();return;
+  }
+  if(g.el.matches(".boardProp"))layout(me.room).boardTable=true;
   if(g.tape){
     Object.assign(layout(me.room),{tapeX:g.nx,tapeY:g.ny});
   }else{
-    const arr=layout(me.room).objects;arr.push(placed(arr.splice(g.idx,1)[0].id,g.nx,g.ny));
+    const arr=layout(me.room).objects;
+    arr.splice(g.idx,1);
+    arr.push({...g.item,x:g.nx,y:g.ny});
+    if(typeof announceToy==="function")announceToy(objectId);
   }
   saveRooms();renderDecor();
 });

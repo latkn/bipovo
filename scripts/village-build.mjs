@@ -22,14 +22,9 @@ const board = [
 ];
 export function villagePage(app){return app
   .replace(
-    '  const chest=document.querySelector(".chest"),r=chest.getBoundingClientRect();',
-    '  g.area=g.el.parentNode.getBoundingClientRect();\n  const chest=document.querySelector(".chest"),r=chest.getBoundingClientRect();',
-  )
-  .replace(
     "  const point=dropPoint(e);\n    pull.ghost.classList",
     "  window.slideProp?.(e);const point=dropPoint(e);\n    pull.ghost.classList",
   )
-  .replace("  g.moved=true;", "  window.slideProp?.(e);g.moved=true;")
   .replace(
     "function dropPoint(e){",
     "function dropPoint(e){const slot=window.racks?.hover(e,pull?.id);if(slot!=null)return {slot,x:50,y:75,tapeX:75};",
@@ -41,14 +36,6 @@ export function villagePage(app){return app
   .replace(
     "  pull?.ghost?.remove();",
     "  window.racks?.clear();pull?.ghost?.remove();",
-  )
-  .replace(
-    '  chest.classList.toggle("target",g.drop);',
-    '  chest.classList.toggle("target",g.drop);g.slot=window.racks?.hover(e,g.tape?6:layout(me.room).objects[g.idx]?.id);',
-  )
-  .replace(
-    "  if(g.drop){if(g.tape)",
-    "  window.racks?.clear();const objectId=g.tape?6:layout(me.room).objects[g.idx]?.id;if(!g.drop&&!g.tape)turnDuck(layout(me.room).objects[g.idx]);if(!g.drop&&g.slot!=null){window.racks.put(objectId,g.slot);saveRooms();renderDecor();return}window.racks?.put(objectId,null);if(g.drop){if(g.tape)",
   )
   .replace(
     '  d.deckState="stored";',
@@ -82,11 +69,6 @@ export function villagePage(app){return app
   .replace(
     "tapeY,day,deckState:[",
     "tapeY,day,slots:Array.isArray(slots)?slots.slice(0,8):[],boardStored:boardStored===true,boardTable:boardTable===true,deckState:[",
-  )
-  .replace("g.moved=true;", '  g.moved=true;g.el.classList.add("movingProp");')
-  .replace(
-    "  if(g.tape){\n    Object.assign(layout",
-    '  if(g.el.matches(".boardProp"))layout(me.room).boardTable=true;\n  if(g.tape){\n    Object.assign(layout',
   )
   .replace(
     'esc(p.name) + (i ? "" : " · ты")',

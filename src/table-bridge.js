@@ -31,11 +31,9 @@ function previewMotion(id, e) {
   const now = performance.now();
   if (now - lastMotion < 65) return;
   const box = document.querySelector(".playmat")?.getBoundingClientRect();
-  if (!box?.width || !box.height) return;
+  const packet = BipovoCabin.motion(id, keys[me.room], lastVersion, {x:e.clientX, y:e.clientY}, box);
+  if (!packet) return;
   lastMotion = now;
-  const coord = n => Math.round(Math.min(200, Math.max(-100, n * 100)) * 10) / 10;
-  const packet = {id, hut:keys[me.room], rev:lastVersion,
-    x:coord((e.clientX-box.left)/box.width), y:coord((e.clientY-box.top)/box.height)};
   emit("drag", packet);
   clearInterval(holdMotion);
   const target = e.target.closest(".placed,.tape,.instantPrint"), pointer = e.pointerId;
@@ -53,8 +51,7 @@ function stopMotion(el) {
   motions.delete(el);
 }
 function showMotion(m) {
-  if (m.room !== me.room || m.hut !== keys[me.room] || m.rev !== lastVersion ||
-      ![m.x,m.y].every(n=>Number.isFinite(n) && n>=-100 && n<=200)) return;
+  if (!BipovoCabin.accepts(m, keys, me.room, lastVersion)) return;
   const mat = document.querySelector(".playmat");
   if (!mat) return;
   const el = typeof m.id === "string"

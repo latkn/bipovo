@@ -8,24 +8,12 @@ export function tableFeatures(source){return source
     "mixMusic();attachLamp();decorateProps();paintFootball();",
   )
   .replace(
-    "  window.racks?.clear();const objectId=",
-    "  if(carry(e,g))return;window.racks?.clear();const objectId=",
-  )
-  .replace(
-    'chest.classList.toggle("target",g.drop);',
-    'chest.classList.toggle("target",g.drop);edgePreview(e,g);',
-  )
-  .replace(
     "0,1,2,3,4,5,...collectibles.map",
     "106,109,100,104,0,1,3,4,5,...collectibles.map",
   )
   .replace(
     "  if(d.day&&d.day!==dayKey())",
     "  if(d.objects.some(o=>o.id===2||o.id===102))d.objects=d.objects.filter(o=>o.id!==2&&o.id!==102);if(d.day&&d.day!==dayKey())",
-  )
-  .replace(
-    "arr.push(placed(arr.splice(g.idx,1)[0].id,g.nx,g.ny))",
-    "arr.push({...arr.splice(g.idx,1)[0],x:g.nx,y:g.ny})",
   )
   .replace(
     "const rows=collectibles[id-100][1];",
@@ -46,11 +34,6 @@ export function tableFeatures(source){return source
     "isDaily(o.id)||o.id>=100&&collectibles[o.id-100]",
   )
 
-  .replace(
-    "window.racks.put(objectId,g.slot);saveRooms()",
-    "window.racks.put(objectId,g.slot);announceToy(objectId);saveRooms()",
-  )
-  .replace("x:g.nx,y:g.ny});", "x:g.nx,y:g.ny});announceToy(objectId);")
   .replace(
     "delete d.slots;delete d.boardTable;",
     "delete d.slots;delete d.boardTable;delete d.deckState;",
@@ -129,7 +112,7 @@ export function installTable(out){
  .replace('day,magicDay,spent:Array','day,transfers,craterX,magicDay,spent:Array')
  .replace('if(window.efirReady)sendScene(snapshot());','if(window.efirReady&&!receiving)sendScene(snapshot());')
  .replace('Object.assign(window,{snapshot',()=> 'const goldDemo=false;\n'+toys+'\n;'+read('src/table-bridge.js')+'\nObject.assign(window,{snapshot');
- for(const marker of ['decorateProps();paintFootball()', 'function deliverParcel','function partyStock','...dailyStock()', 'function tableReceive','if(carry(e,g))'])if(!panel.includes(marker))throw Error(marker);
+ for(const marker of ['decorateProps();paintFootball()', 'function deliverParcel','function partyStock','...dailyStock()', 'function tableReceive','carry(e,g))return'])if(!panel.includes(marker))throw Error(marker);
  fs.writeFileSync(out+'panel3.js',panel);
  fs.writeFileSync(out+'index.html',read(out+'index.html').replace('</style>',()=>css+'</style>').replace('</head>','<meta name="bipovo-toys"></head>'));
 }

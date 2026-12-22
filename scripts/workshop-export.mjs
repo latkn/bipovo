@@ -7,7 +7,7 @@ const clean=original.replace(/<path d="M0 0h18[^>]+>/,'').split('<g stroke="#224
 const data=s=>Buffer.from(s).toString("base64");
 let html=base.replaceAll(data(original),data(clean));
 if(!html.includes(data(clean)))throw Error("studio background missing");
-const js=read("preview/workshop.js");
+const js=read("src/game/cabin.js")+"\n"+read("preview/workshop.js");
 html=html.replace('roomScene(i) + "<strong>" + esc(symbols[i]===["🏡","🚀","🍕"][i]?rooms[i]:roomLabel(i))','"<strong>" + esc(rooms[i])').replace('</style>',()=>read("preview/workshop.css")+'</style>')
 .replace('</body>',()=>'<script>'+js+'</script></body>')
 .replace('case "room":','case "room":\n      if(+n===me.room)break;')

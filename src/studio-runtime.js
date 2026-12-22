@@ -142,20 +142,8 @@ function sendScene(data, change) {
     notice("Обновляем стол…");
     return;
   }
-  const scene = {
-    title: model.title,
-    library: data.library,
-    byRoom: Object.fromEntries(
-      keys.map((k, i) => [
-        k,
-        {
-          ...data.rooms[i],
-          objects:data.rooms[i].objects?.map(({arrives,...obj})=>obj),
-          stickies: change?.key === k ? change.pins : currentPins(k),
-        },
-      ]),
-    ),
-  };
+  const scene = BipovoCabin.pack(model.title, keys, data, key =>
+    change?.key === key ? change.pins : currentPins(key));
   if (new TextEncoder().encode(JSON.stringify(scene)).length > 840000) {
     notice("В офисе слишком много изображений");
     return;
@@ -226,16 +214,13 @@ function updatePanel(data) {
     delete document.documentElement.dataset.loadingTable;
     document.body.inert=false;
   }
+  const transition = BipovoCabin.transition(keys, me.room, data);
+  if (!transition) return;
   model = data;
   window.vistaProfile=data.id;
   document.body.classList.toggle("solo", !!data.solo);
-  const own = data.peers.find((p) => p.id === data.id);
-  if (!own) return;
-  const ids = Object.keys(data.rooms);
-  if (!ids.includes(own.room)) return;
-  const first = !window.efirReady,
-    changed = keys.length !== ids.length || keys.some((key,i)=>key!==ids[i]);
-  const switchedHut = keys[me.room] !== own.room || changed;
+  const {own, ids, changed, switchedHut} = transition;
+  const first = !window.efirReady;
   // Keep the last good layout attached to its hut if a new scene fails validation.
   const priorLayouts = changed && !first && !widgetOnly && !restOnly
     ? new Map(keys.map((key,i)=>[key,layout(i)])) : null;
@@ -287,19 +272,7 @@ function updatePanel(data) {
   window.setVillageTitle(data.title);
   if (sceneChanged) {
     waitingScene = false;
-    const state = {
-      version: 1,
-      title: data.title,
-      library: data.scene?.library || [],
-      rooms: keys.map((k, i) => ({
-        sky: data.scene?.byRoom?.[keys[0]]?.sky ?? 5,
-        left: i % 3,
-        right: 6,
-        ...data.scene?.byRoom?.[k],
-        name: rooms[i],
-        symbol: symbols[i],
-      })),
-    };
+    const state = BipovoCabin.unpack(data, keys);
     try {
       restore(validateOffice(state));
       lastVersion=rev;
