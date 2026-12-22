@@ -1,3 +1,33 @@
+.airMenu .quietCall {
+  grid-column: 1/-1;
+  background: #ffe4a3;
+  color: #38233b;
+  font: inherit;
+  font-weight: 750;
+  padding: 6px;
+}
+.airMenu .quietCall:is(:hover,:focus-visible) { background: #fff3cd }
+#quietNudge {
+  position: fixed;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 21000;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100vw - 8px);
+  white-space: nowrap;
+  padding: 3px 7px;
+  background: #ffdf97;
+  color: #38233b;
+  border: 2px solid #392039;
+  border-radius: 6px;
+  box-shadow: none;
+  font: 600 13px/17px system-ui;
+}
+#quietNudge strong { overflow: hidden; text-overflow: ellipsis }
+#quietNudge:hover { background: #fff3cc }
 body {
   visibility: hidden;
 }

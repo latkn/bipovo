@@ -1,8 +1,8 @@
 import { HomeAudio } from "./homeAudio";
-import { ref, shallowRef, watch } from "vue";
+import { signal, watch } from "./signals";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { call, error, t } from "./state";
+import { call, error, state, t } from "./state";
 import type { Room } from "livekit-client";
 type Scope = "room" | "hall" | "private";
 const macRadio = /Macintosh/.test(navigator.userAgent);
@@ -12,15 +12,15 @@ function micDenied() {
     "Allow Bipovo in System Settings → Privacy & Security → Microphone.",
   );
 }
-export const voice = ref(false),
-  transmitting = ref(""),
-  speaker = ref(""),
-  connected = ref<string[]>([]),
-  volume = ref(80),
-  mic = ref(""),
-  sink = ref(localStorage.getItem("bipovo.output")||""),
-  devices = ref<MediaDeviceInfo[]>([]),
-  privateName = ref("");
+export const voice = signal(false),
+  transmitting = signal(""),
+  speaker = signal(""),
+  connected = signal<string[]>([]),
+  volume = signal(80),
+  mic = signal(""),
+  sink = signal(localStorage.getItem("bipovo.output")||""),
+  devices = signal<MediaDeviceInfo[]>([]),
+  privateName = signal("");
 function savedShortcut(): string {
   try {
     const saved = JSON.parse(localStorage.getItem("keys") || "[]");
@@ -28,11 +28,11 @@ function savedShortcut(): string {
   } catch {}
   return "Ctrl+Shift+Space";
 }
-export const roomShortcut = ref(savedShortcut());
-export const levels = ref<Record<string, number>>({});
-export const waveLevels = ref<Record<string, number>>({});
-export const microphoneLevel = ref(0);
-export const radioSample = shallowRef<{id:string;value:number}>();
+export const roomShortcut = signal(savedShortcut());
+export const levels = signal<Record<string, number>>({});
+export const waveLevels = signal<Record<string, number>>({});
+export const microphoneLevel = signal(0);
+export const radioSample = signal<{id:string;value:number}>();
 const meterTimes = new Map<string, number>();
 function meter(id: string, value: number) {
   if (value === 0) meterTimes.delete(id);
@@ -61,7 +61,7 @@ const names = {
 };
 let home: HomeAudio | undefined;
 let forward: ((scope: string, data: string, repair?: string) => void) | undefined;
-export const speaking = ref<string[]>([]);
+export const speaking = signal<string[]>([]);
 const talkers = new Map<string, string>();
 function setActive(id: string, on: boolean) {
   if (!on) talkers.delete(id);
@@ -119,12 +119,13 @@ export async function activateHome(
 let generation = 0,
   held = "",
   track: MediaStreamTrack | undefined,
-  timer = 0;
+  stopRenewal: (() => void) | undefined;
 export function stop() {
   generation++;
   home?.stop();
   meter("__microphone", 0);
-  clearTimeout(timer);
+  stopRenewal?.();
+  stopRenewal = undefined;
   held = "";
   transmitting.value = "";
   const old = track;
@@ -201,7 +202,7 @@ watch(
     home?.adjust();
     for (const [a, id] of audios) a.volume = Math.min(1,level(id));
   },
-  { deep: true },
+
 );
 watch(sink, async () => {
   try {
@@ -259,7 +260,7 @@ export async function connectRadio(
       await r.disconnect();
       return;
     }
-    connected.value.push(scope);
+    connected.value=[...connected.value,scope];
   } catch {
     lost();
   }
@@ -269,15 +270,13 @@ export async function resumeAudio() {
   for (const r of rooms.values()) await r.startAudio();
 }
 export async function press(scope: Scope, source: string) {
-  const panel = document.querySelector?.<HTMLIFrameElement>('iframe[title="Bipovo"]')?.contentWindow as (Window & {airRecording?:()=>boolean})|null;
-  if (panel?.airRecording?.()) return;
+  if (window.airRecording?.()) return;
   if (privateName.value && scope === "room") scope = "private";
   const r = rooms.get(scope);
   if (held || !voice.value || (!home && !r) || !connected.value.includes(scope))
     return;
   const g = ++generation;
   held = source;
-  timer = window.setTimeout(stop, 30000);
   transmitting.value = names[scope] + t(" · подключение", " · connecting");
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -293,15 +292,32 @@ export async function press(scope: Scope, source: string) {
       stream.getTracks().forEach((x) => x.stop());
       return;
     }
+    if (!audio || audio.readyState !== "live" || audio.muted) {
+      stream.getTracks().forEach(x => x.stop());
+      throw new Error("Microphone unavailable");
+    }
     track = audio;
-    audio.onended = () => release(source);
-    audio.onmute = () => release(source);
+    audio.onended = audio.onmute = () => {
+      if (g === generation) release(source);
+    };
     transmitting.value =
       names[scope] + t(" · микрофон включён", " · microphone on");
+    // Renew the native watchdog only while this press is still live.
+    let nextPulse = performance.now() + 4000;
+    const renew = () => {
+      const now = performance.now();
+      if (now < nextPulse || g !== generation || held !== source) return;
+      if (audio.readyState !== "live" || !audio.enabled || audio.muted) return stop();
+      nextPulse = now + 4000;
+      void call("signal", "🔴 " + transmitting.value);
+    };
     if (home) {
       await home.start(
         stream,
-        (data, repair) => forward?.(scope, data, repair),
+        (data, repair) => {
+          renew();
+          if (g === generation) forward?.(scope, data, repair);
+        },
         () => g === generation && voice.value,
         "__microphone",
       );
@@ -317,6 +333,9 @@ export async function press(scope: Scope, source: string) {
     if (g !== generation) {
       audio.stop();
       await r.localParticipant.unpublishTrack(audio);
+    } else {
+      // LiveKit owns the frames. Use the existing Rust tick while published.
+      stopRenewal = watch(state, renew);
     }
   } catch (reason) {
     if (g === generation) {

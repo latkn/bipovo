@@ -191,7 +191,8 @@ function buildStudio() {
         "  furniture=[];",
       )
       .replace("rooms.push(name);symbols.push(symbol);", "")
-      .replace('  channel="room";draw();saveRooms();', "  draw();")
+      // updatePanel paints once after applying the scene and roster together.
+      .replace('  channel="room";draw();saveRooms();', "")
       .replace(
         'try{localStorage.setItem(inventoryKey,JSON.stringify(snapshot()))}catch{notice("Не удалось сохранить домик")}',
         "if(window.efirReady)sendScene(snapshot());",
@@ -278,3 +279,14 @@ installTable("public/studio/");
 
 installAir(out);
 englishStudio(out);
+
+// Each Tauri document has its own style nonce. Share a same-origin file
+// between the standalone scene and the desktop shell instead of moving a style tag.
+for (const dir of [out, out + "en/"]) {
+  const file = dir + "index.html";
+  const page = fs.readFileSync(file, "utf8");
+  const styles = [...page.matchAll(/<style>([\s\S]*?)<\/style>/g)];
+  if (styles.length !== 1) throw Error("Expected one scene stylesheet in " + file);
+  fs.writeFileSync(dir + "scene.css", styles[0][1]);
+  fs.writeFileSync(file, page.replace(styles[0][0], '<link rel="stylesheet" href="scene.css">'));
+}

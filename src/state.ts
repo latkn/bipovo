@@ -1,4 +1,4 @@
-import { ref, computed } from "vue";
+import { signal, derived } from "./signals";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
@@ -29,6 +29,8 @@ export type Day = {
   longest: number;
 };
 export type State = {
+  overrun?: number | null;
+  breakIn?: number;
   rhythm?: {joined:string|null; pending:string|null};
   day: Day;
   cfg: Config;
@@ -43,29 +45,29 @@ export type State = {
   unsupported: boolean;
   focus: boolean;
 };
-type Data = { e: State; error: boolean };
-export const state = ref<State>(),
-  error = ref(""),
-  page = ref<string>(
+type Data = { breakIn?: number; e: State; error: boolean };
+export const state = signal<State>(),
+  error = signal(""),
+  page = signal<string>(
     (window as Window & { __EFIR_PAGE__?: string }).__EFIR_PAGE__ === "settings" ? "settings" : "office",
   ),
-  visible = ref(!document.hidden);
+  visible = signal(!document.hidden);
 document.addEventListener(
   "visibilitychange",
   () => (visible.value = !document.hidden),
 );
-export const cfg = computed(() => state.value!.cfg);
+export const cfg = derived(() => state.value!.cfg);
 export { t } from "./locale";
 import { t, lang } from "./locale";
-export const en = computed(() => lang === "en");
-export const names = computed(() =>
+export const en = derived(() => lang === "en");
+export const names = derived(() =>
   en.value
     ? ["Microbreak", "Regular break", "Long break"]
     : ["Микроперерыв", "Основной перерыв", "Длительный перерыв"],
 );
 export const remaining = (i: number) =>
   Math.max(0, cfg.value.every[i] - state.value!.used[i]);
-export const next = computed(
+export const next = derived(
   () =>
     [0, 1, 2]
       .filter((i) => cfg.value.enabled[i])
@@ -75,7 +77,7 @@ export const next = computed(
           cfg.value.duration[b] - cfg.value.duration[a],
       )[0] ?? -1,
 );
-export const upcoming = computed(
+export const upcoming = derived(
   () =>
     [0, 1, 2]
       .filter(
@@ -106,7 +108,7 @@ export function span(n: number) {
 export const call = <T = unknown>(op: string, value?: unknown) =>
   invoke<T>("control", { op, value });
 function update(d: Data) {
-  state.value = d.e;
+  state.value = { ...d.e, breakIn: d.breakIn };
   document.documentElement.dataset.theme = d.e.cfg.theme;
   document.documentElement.dataset.palette = d.e.cfg.palette || "jade";
   if (d.error) error.value = "Не удалось сохранить данные на диске";

@@ -16,7 +16,6 @@ html=html.replace('roomScene(i) + "<strong>" + esc(symbols[i]===["🏡","🚀","
 .replace('action("invite", "people",','action("furnish","paint","Обустроить кабинет",esc(rooms[me.room])) + action("archive","downloadGrid","Копия офиса","Сохранить или восстановить оформление") + action("invite", "people",')
 .replace('Изменения в макете действуют до перезагрузки страницы.','Оформление сохраняется на этом устройстве.')
 .replace('tx = true;\n  document','tx = true;\n  mixMusic();\n  document')
-.replace('  people();\n}\nlet useMic','  people();\n  if(window.workshopReady)renderDecor();\n}\nlet useMic')
 .replace('  miniEvent = { kind, name: p.name };','  miniEvent = { kind, name: p.name };mixMusic();')
 .replaceAll('miniEvent = null;', 'miniEvent = null; if(window.workshopReady)mixMusic();')
 .replace('    "<h3>Офис</h3>" +','    "<h3>Офис</h3>" + action("furnish","paint","Обустроить кабинет",esc(rooms[me.room])) +')

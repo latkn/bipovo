@@ -1,2 +1,2 @@
-import vue from "@vitejs/plugin-vue";
-export default { plugins: [vue()], clearScreen: false };
+import { defineConfig } from "vite";
+export default defineConfig({ clearScreen: false, esbuild: { jsxFactory: "dom", jsxFragment: "group" } });

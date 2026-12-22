@@ -236,11 +236,11 @@ let channel = "room",
   tone = "pine",
   draft,
   volume = 75,
-  deadline,
   toastTimer;
 const system = matchMedia("(prefers-color-scheme: dark)");
 let retroUI = true;
 const glyphs = {
+  "−": [0, 0, 0, 31, 0, 0, 0],
   Ё: [10,0,31,16,30,16,31],
   0: [14, 17, 17, 17, 17, 17, 14],
   1: [4, 12, 4, 4, 4, 4, 14],
@@ -677,6 +677,7 @@ function people() {
       return '<div style="order:' + seats.indexOf(p.id) + '" class="' + cls + '">' + body + "</div>";
     })
     .join("");
+  window.paintBreakScreens?.();
   renderMini();
   const timer = $("timer"),
     caption = me.away
@@ -757,6 +758,7 @@ function draw() {
             ? "Удерживай для одной реплики · Потом снова свой кабинет"
             : "Удерживай, чтобы говорить";
   people();
+  window.refreshRoomDecor?.();
 }
 let useMic = false,
   audioSession;
@@ -848,7 +850,6 @@ function stop() {
   channel = "room";
   paintVoice("__microphone",0);
   disposeMeter();
-  clearTimeout(deadline);
   $("ptt").classList.remove("active");
   draw();
 }
@@ -868,7 +869,6 @@ function start() {
     ? "Подключаю микрофон…"
     : "Отпусти, чтобы закончить";
   people();
-  deadline = setTimeout(stop, 30000);
   if (useMic) void meter();
 }
 function notice(msg) {

@@ -687,6 +687,16 @@ function carry(e, g) {
     to = (me.room + dir + rooms.length) % rooms.length;
   const id = g.tape ? 6 : layout(from).objects[g.idx]?.id;
   if (id == null) return false;
+  const destination = ensure(layout(to));
+  const occupied = id === 6
+    ? destination.deckState !== "stored" &&
+      (destination.tapeX != null || destination.slots?.includes(6) || destination.deckState === "idle")
+    : destination.objects.some(o => o.id === id);
+  if (occupied) {
+    renderDecor();
+    notice("В соседней избе уже есть такой предмет");
+    return true;
+  }
   const pos = { x: dir > 0 ? 14 : 84, y: g.ny ?? 60 };
   moveAcross(from, to, id, pos);
   emit("carry", { from, to, id, pos });

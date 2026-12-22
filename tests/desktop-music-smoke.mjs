@@ -7,6 +7,7 @@ const b = await chromium.launch({
 });
 try {
   const p = await b.newPage({ viewport: { width: 980, height: 760 } });
+  await p.addInitScript(()=>Object.defineProperty(navigator,"userAgent",{value:"Macintosh"}));
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
   await p.route("http://localhost:14642/**", async (route) => {
@@ -105,6 +106,33 @@ try {
   await host.waitForSelector("#kitty[data-visit=nap]", {
     state: "attached",
     timeout: 3500,
+  });
+  await host.evaluate(async()=>{
+    run("deck");
+    navigator.mediaDevices.getDisplayMedia=async()=>{throw new DOMException("Denied","NotAllowedError")};
+    await $("startStream").onclick({currentTarget:$("startStream")});
+    if(!$("deckError")?.innerText.includes("доступ"))throw Error("denied capture hidden");
+    navigator.mediaDevices.getDisplayMedia=async()=>new MediaStream();
+    await $("startStream").onclick({currentTarget:$("startStream")});
+    if(!$("deckError")?.innerText.includes("без звука"))throw Error("missing track hidden");
+    // Reopening the mixer must not revive an earlier capture request.
+    let resolveCapture;
+    navigator.mediaDevices.getDisplayMedia=()=>new Promise(resolve=>{resolveCapture=resolve});
+    const pending=$("startStream").onclick({currentTarget:$("startStream")});
+    close();
+    run("deck");
+    const stale={readyState:"live",stop(){this.readyState="ended"}};
+    resolveCapture({getAudioTracks:()=>[stale],getVideoTracks:()=>[],getTracks:()=>[stale]});
+    await pending;
+    if(stale.readyState!=="ended"||!$("deckError")?.hidden)throw Error("stale capture affected new mixer");
+    let stopped=false;
+    navigator.mediaDevices.getUserMedia=async()=>({getTracks:()=>[{stop(){stopped=true}}]});
+    navigator.mediaDevices.enumerateDevices=async()=>[{kind:"audioinput",label:"BlackHole 2ch",deviceId:"virtual"}];
+    await $("deckPrivacy").nextElementSibling.onclick();
+    if(!stopped || $("captureDevice").value!=="virtual")throw Error("virtual input discovery");
+    delete navigator.mediaDevices.getUserMedia;
+    delete navigator.mediaDevices.enumerateDevices;
+    close();
   });
   await host.evaluate(() => {
     navigator.mediaDevices.getDisplayMedia = async () => {

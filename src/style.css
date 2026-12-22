@@ -53,6 +53,7 @@
 body {
   overflow: hidden;
 }
+:where(#app) {
 h1,
 h2,
 p {
@@ -174,7 +175,7 @@ footer {
 footer button {
   font-size: 13px;
 }
-main {
+.shellContent {
   padding: 26px 32px;
   width: 100%;
   margin: auto;
@@ -479,7 +480,7 @@ dialog select,
   .brand {
     display: none;
   }
-  main {
+  .shellContent {
     height: calc(100dvh - 60px);
     padding: 18px;
   }
@@ -492,7 +493,7 @@ dialog select,
 }
 @media (max-width: 550px) {
   .palette-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  main {
+  .shellContent {
     padding: 14px;
   }
   header {
@@ -568,6 +569,7 @@ dialog select,
 .desks>button{position:relative}.deskMood{position:absolute;top:2px;left:50%;z-index:2;max-width:90%;transform:translateX(-50%);padding:4px 8px;border-radius:12px;background:var(--panel,#fff);box-shadow:0 2px 9px #0002;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .statusDialog, .deskMood { background: var(--card); color: var(--ink); }
 
+}
 /* The native webview can paint before the first Rust tick or peer snapshot. */
 :root:not(.miniWindow) {
   --bg:#191739;--card:#302c50;--ink:#ffefc0;--muted:#d0cbe6;
@@ -576,7 +578,7 @@ dialog select,
   background:#191739;
 }
 .shell.villageActive {display:block}
-.shell.villageActive > main:has(#prologue,iframe) {padding:0;background:#191739}
+.shell.villageActive > .shellContent:has(#prologue) {padding:0;background:#191739}
 #app > .error {z-index:25001}
 #app .brand img{height:auto}
 #prologue .gameStage h1 svg.bitmap{width:clamp(196px,34vw,370px);height:auto}
@@ -589,10 +591,12 @@ dialog select,
 #prologue .questBody small {margin-top:0;line-height:1.35}
 #prologue .questBody {gap:10px}
 #prologue .questBody .primary {width:100%}
-html.miniWindow,html.miniWindow body,html.miniWindow #app,html.miniWindow iframe {
+html.miniWindow,html.miniWindow body,html.miniWindow #app {
   background:transparent!important;
   border:none!important;
   outline:none!important;
   box-shadow:none!important;
   overflow:hidden;
 }
+
+html[data-studio] #app,html[data-studio] #app .shell,html[data-studio] #app .shellContent,html[data-studio] #app .office{display:contents}

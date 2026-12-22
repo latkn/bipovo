@@ -1,25 +1,3 @@
-<script setup lang="ts">
-import { lang, setLanguage } from "./locale";
-import {brand,atlasTitle,subtitle,starsSVG,landSVG} from "./village.js"
-import logo from "../preview/bipovo.svg"
-import "../preview/start.css";
-const props=defineProps<{menu:boolean; atlas?:boolean}>();
-</script>
-<template>
-<div id="prologue" :data-stage="atlas?'atlas':menu?'menu':'form'">
-<button v-if="menu" class="change-language" @click="setLanguage(lang==='ru'?'en':'ru')">{{lang==='ru'?'English':'Русский'}}</button>
-<div v-html="starsSVG"></div>
-<div class="gameStage">
-<template v-if="menu">
-<h1><img :src="logo" alt=""/><span v-html="atlas?atlasTitle:brand"/></h1>
-<p v-if="!atlas" class="tagline" v-html="subtitle"/>
-</template>
-<div v-if="!atlas" :class="menu?'townArt':'farTown'" v-html="landSVG"></div>
-<slot/>
-</div>
-</div>
-</template>
-<style>
 #prologue .change-language{position:absolute;top:14px;left:14px;z-index:12;padding:6px 10px;color:#ffe9b7;background:#30284b;border:2px solid #705673;border-radius:4px;font-size:13px;cursor:pointer}
 #prologue {--card:#fff8df;--line:#b96c45;--muted:#533b4e;--ink:#392039;--green:#513a52; color-scheme:light}
 #prologue .gameStage h1 span{display:flex}
@@ -88,6 +66,7 @@ const props=defineProps<{menu:boolean; atlas?:boolean}>();
   #prologue[data-stage=menu] .gameStage .townArt { width: min(96vw, 95vh) }
 }
 @media (max-width: 600px) {
+  #prologue[data-stage=menu] .gameStage { padding-top: 54px }
   #prologue[data-stage=atlas] .islands { max-height: max(156px, calc(100dvh - 334px)) }
   #prologue[data-stage] .gameStage h1 svg.bitmap { width: min(49vw,230px) }
   #prologue[data-stage] .gameStage h1 { gap: 7px }
@@ -100,4 +79,3 @@ const props=defineProps<{menu:boolean; atlas?:boolean}>();
   #prologue .join .questBody { grid-template-columns: repeat(2, minmax(0,1fr)); column-gap: 16px }
   #prologue .join .questBody > :is(p,small,button,label:last-of-type:nth-of-type(odd)) { grid-column: 1 / -1 }
 }
-</style>

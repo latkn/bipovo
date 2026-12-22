@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Бипово · Перерывы в избе</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#1b1937 url(starsSVG.svg) center top/cover fixed;color:#fff3d4;font:16px/1.45 "Segoe UI",sans-serif;display:grid;place-items:center;padding:24px 12px}
+main{width:min(100%,570px)}header{display:flex;align-items:center;gap:12px;margin-bottom:16px}img{width:52px}header b{font-size:20px}small{color:#c5bbde}
+article{background:#ffefc9;color:#382139;box-shadow:0 6px #100f21,inset 0 0 0 4px #b96c45;border:4px solid #20152a;border-radius:10px;overflow:hidden}
+h1{font:700 21px monospace;letter-spacing:1px;color:#ffefc9;background:repeating-linear-gradient(#884b40 0 6px,#80423b 6px 12px);margin:4px;padding:17px;border-bottom:4px solid #482539}
+section{padding:18px 24px}label,button,select{cursor:pointer;font:inherit;font-weight:650}label{display:flex;align-items:center;justify-content:space-between;gap:12px}
+input{appearance:none;flex:none;width:52px;height:28px;background:#64526a;border:3px solid #412b42;border-radius:4px;margin:0;padding:2px;cursor:pointer}
+input:before{content:"";display:block;width:18px;height:18px;background:#fff2cf;box-shadow:0 2px #ad8260}
+input:checked{background:#287b66}input:checked:before{margin-left:auto}
+p{margin:9px 0 0}#options{margin-top:16px}select,button{padding:8px 11px;background:#ffcd79;color:#36213a;border:2px solid #442540;box-shadow:0 3px #8e4933;border-radius:4px}select{background:#fff7dd}
+#sample{margin-top:26px}h2{font-size:16px;color:#ffe4a0}
+.row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 8px;padding:13px 15px;border-bottom:2px solid #15132e;background:#343153}
+.row strong{grid-row:span 2;font:700 24px monospace;color:#ffe59b}
+.row.rest strong{color:#8de9c3}footer{display:flex;flex-wrap:wrap;gap:15px;margin-top:18px}button:hover{background:#ffe5af}#reset{color:#efe6ff;background:none;box-shadow:none;border:0}
+</style>
+<main><header><img src="../preview/bipovo.svg" alt=""><div><b>Бипово</b><br><small>Макет · Настройки избы</small></div></header>
+<article><h1>ИЗБА «МАСТЕРСКАЯ»</h1><section>
+<label>Перерывы вместе<input id="sync" type="checkbox" role="switch"></label>
+<p id="hint"></p><div id="options" hidden><label>Работа<select id="work"><option>25 минут</option><option selected>30 минут</option><option>45 минут</option><option>50 минут</option></select></label>
+<p>Потом 5 минут отдыха. Кто зайдёт позже, подключится к общему таймеру.</p></div></section></article>
+<div id="sample"><h2 id="phase"></h2><div id="team" aria-live="polite"></div><p id="note"></p>
+<footer><button id="next"></button><button id="reset">Сначала</button></footer></div></main>
+<script>
+const by=id=>document.getElementById(id),sync=by('sync'),work=by('work')
+let step=0
+function row(name,state,time,rest=false){return '<div class="row '+(rest?'rest':'')+'"><b>'+name+'</b><strong>'+time+'</strong><small>'+state+'</small></div>'}
+function draw(){
+ const on=sync.checked,minutes=parseInt(work.value),left=[minutes,minutes-10,0,0,minutes][step],clock=step===2?'00:10':step===3?'05:00':left+':00'
+ by('options').hidden=!on
+ by('hint').textContent=on?'Один таймер на всю избу. На встрече экран останется открытым.':'У каждого свой таймер. Остальные избы живут в своём ритме.'
+ by('phase').textContent=on?['Начало работы','Через 10 минут','До перерыва 10 секунд','Общий перерыв','Снова за работу'][step]:'Личные таймеры'
+ const status=step===3?'На перерыве':'До перерыва'
+ by('team').innerHTML=row('Я',status,on?clock:'18:42',step===3)+(on&&step===0?'':row('Лера',on&&step===1?'Только что зашла':status,on?clock:'07:15',step===3))+ (on&&step===0?'':row('Саша','На встрече · без блокировки','Ⅱ'))
+ by('note').textContent=on?['Если кто-то отойдёт, общий отсчёт продолжится.','Лера видит то же время, что и ты. Саша на встрече.','У тебя и Леры прозвучит сигнал. В тихом режиме останется только таймер.','У тебя и Леры на экране заставка. Саша продолжает разговор.','Когда Саша закончит встречу, он вернётся в текущий цикл.'][step]:'Включи «Перерывы вместе», чтобы посмотреть, как изменятся таймеры.'
+ by('next').hidden=!on;by('reset').hidden=!on
+ by('next').textContent=['Прошло 10 минут','К предупреждению','Начать перерыв','После перерыва','Повторить'][step]
+}
+sync.onchange=work.onchange=by('reset').onclick=()=>{step=0;draw()}
+by('next').onclick=()=>{step=(step+1)%5;draw()};draw()
+</script></html>

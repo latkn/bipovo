@@ -334,8 +334,16 @@ struct Peer {
     dj: String,
     mood: String,
     until: u64,
+    #[serde(rename = "breakAt")]
+    break_at: u64,
     presence: String,
     quiet: bool,
+    #[serde(rename = "canNudge")]
+    can_nudge: bool,
+    #[serde(skip)]
+    next_nudge: u64,
+    #[serde(skip)]
+    nudge_until: u64,
     radio: bool,
     #[serde(skip)]
     hall: bool,
@@ -373,6 +381,11 @@ impl Peer {
     }
     fn receptive(&self) -> bool {
         !self.quiet && self.availability == "available" && self.presence == "online"
+    }
+    fn accepts_nudge(&self, sender: &str, room: &str) -> bool {
+        self.can_nudge && !self.quiet && self.presence == "online"
+            && matches!(self.availability.as_str(), "focus" | "dnd")
+            && self.id != sender && self.room == room
     }
     fn hears_meow(&self, sender: &str, room: &str) -> bool {
         self.id != sender && self.room == room && self.receptive()
@@ -525,6 +538,7 @@ impl Hub {
             name: m.name.clone(),
             role: m.role.clone(),
             room: m.home.clone(),
+            break_at: 0,
             presence: "online".into(),
             availability: "available".into(),
             look: String::new(),badge:String::new(),
@@ -532,6 +546,9 @@ impl Hub {
             mood: String::new(),
             until: 0,
             quiet: true,
+            can_nudge: false,
+            next_nudge: 0,
+            nudge_until: 0,
             tx,
             last: 0,
             last_meow: 0,
@@ -603,7 +620,7 @@ impl Hub {
             }
             "ping" => {
                 let rev = o.studio.as_ref().and_then(|s| s["rev"].as_u64()).unwrap_or_default();
-                p.send(json!({"type":"pong","tableRev":rev}));
+                p.send(json!({"type":"pong","tableRev":rev,"nudgeActive":p.nudge_until>now()}));
                 if !p.expire() {
                     return Ok(());
                 }
@@ -615,8 +632,14 @@ impl Hub {
                     _ => "online",
                 }
                 .into();
+                p.break_at = match v["breakIn"].as_u64() {
+                    Some(n @ 1..=10) if p.presence == "online" => now() + n,
+                    _ => 0,
+                };
                 p.availability = field(&v, "availability");
                 p.quiet = v["quiet"] != false;
+                p.can_nudge = v["canNudge"] == true && !p.quiet && p.presence == "online"
+                    && matches!(p.availability.as_str(), "focus" | "dnd");
                 p.radio = self.local.is_some() && v["radio"] == true;
                 p.hall = v["hall"] == true;
                 p.look = field(&v, "look");
@@ -769,6 +792,22 @@ impl Hub {
                 let grant = voice::grant(uid, &p.name, &format!("{oid}-{r}"))
                     .ok_or("На сервере не настроен LiveKit")?;
                 p.send(json!({"type":"voice","scope":scope,"room":p.room,"grant":grant}));
+                return Ok(());
+            }
+            "nudge" => {
+                let t = now();
+                if p.next_nudge > t {
+                    return Err("Тихо позвать можно раз в минуту");
+                }
+                let room = p.room.clone();
+                let to = peers.get_mut(&target).filter(|to| to.accepts_nudge(uid, &room))
+                    .ok_or("Коллега сейчас недоступен")?;
+                to.tx.try_send(json!({"type":"nudge","from":uid,"id":id()}))
+                    .map_err(|_|"Коллега сейчас недоступен")?;
+                to.nudge_until = t + 300;
+                let sender = peers.get_mut(uid).unwrap();
+                sender.next_nudge = t + 60;
+                sender.send(json!({"type":"ok","op":"nudge"}));
                 return Ok(());
             }
             "social" => {
@@ -1139,6 +1178,42 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn nudge_reaches_only_target_and_expires_on_host_clock() {
+        let mut hub = Hub::default();
+        hub.offices.insert("v".into(), village_fixture());
+        let mut clients = Vec::new();
+        for uid in ["a", "b", "c"] {
+            let mut p = peer();
+            p.id = uid.into();
+            p.room = "b".into();
+            let (tx, rx) = mpsc::channel(16);
+            p.tx = tx;
+            clients.push(rx);
+            hub.live.entry("v".into()).or_default().insert(uid.into(),p);
+        }
+        hub.handle("v","b",json!({"op":"state","availability":"focus","presence":"online",
+            "quiet":false,"canNudge":true})).await.unwrap();
+        for rx in &mut clients {
+            while rx.try_recv().is_ok() {}
+        }
+        let call = json!({"op":"nudge","target":"b"});
+        hub.handle("v","a",call.clone()).await.unwrap();
+        assert_eq!(clients[0].try_recv().unwrap()["op"], "nudge");
+        let msg = clients[1].try_recv().unwrap();
+        assert_eq!(msg["type"],"nudge");
+        assert_eq!(msg["from"],"a");
+        assert!(clients[2].is_empty());
+        assert!(hub.handle("v","a",call).await.is_err());
+        for active in [true,false] {
+            if !active {
+                hub.live.get_mut("v").unwrap().get_mut("b").unwrap().nudge_until = now();
+            }
+            hub.handle("v","b",json!({"op":"ping"})).await.unwrap();
+            assert_eq!(clients[1].try_recv().unwrap()["nudgeActive"],active);
+        }
+    }
+
+    #[tokio::test]
     async fn village_roster_requires_membership_without_joining() {
         let mut hub = Hub::default();
         hub.offices.insert("v".into(), village_fixture());
@@ -1245,8 +1320,12 @@ mod tests {
             dj: String::new(),
             mood: "awake".into(),
             until: now() - 1,
+            break_at: 0,
             presence: "online".into(),
             quiet: false,
+            can_nudge: false,
+            next_nudge: 0,
+            nudge_until: 0,
             tx: mpsc::channel(4).0,
             last: 0,
             last_meow: 0,
@@ -1345,6 +1424,31 @@ mod tests {
         assert!(p.expire());
         assert_eq!(p.mood, "");
         assert!(!p.expire())
+    }
+    #[test]
+    fn quiet_nudge_only_for_opted_in_busy_peers_here() {
+        let mut p = peer();
+        let room = p.room.clone();
+        p.availability = "focus".into();
+        assert!(!p.accepts_nudge("other",&room));
+        p.can_nudge = true;
+        for mode in ["focus","dnd"] {
+            p.availability = mode.into();
+            assert!(p.accepts_nudge("other",&room));
+            assert!(!p.receptive());
+            assert!(!p.accepts_nudge("other","elsewhere"));
+            assert!(!p.accepts_nudge(&p.id,&room));
+        }
+        p.quiet = true;
+        assert!(!p.accepts_nudge("other",&room));
+        p.quiet = false;
+        p.presence = "break".into();
+        assert!(!p.accepts_nudge("other",&room));
+        p.presence = "online".into();
+        for mode in ["meeting","off","available"] {
+            p.availability = mode.into();
+            assert!(!p.accepts_nudge("other",&room));
+        }
     }
     #[test]
     fn quiet_takes_priority() {

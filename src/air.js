@@ -44,10 +44,26 @@
    dismiss();
    menu=document.createElement("div");menu.className="airMenu";
    menu.innerHTML=(id===me.id?play.mine:play.gifts).map(button).join("")+"<small>"+(en?"Pick a reaction":"Выбери реакцию")+"</small>";
+   const canNudge=()=>id!==me.id && model?.peers.some(p=>p.id===id && p.room===keys[me.room] &&
+     p.canNudge && !p.quiet && p.presence==="online" && ["focus","dnd"].includes(p.availability));
+   if(canNudge()){
+     const call=document.createElement("button");
+     call.className="quietCall";
+     call.textContent=en?"Nudge silently":"Тихо позвать";
+     const hint=menu.querySelector("small");
+     const explain=()=>{hint.textContent=en?"Name on widget · no sound":"Имя на виджете · без звука"};
+     explain();
+     call.onfocus=call.onpointerenter=explain;
+     call.onclick=()=>{
+       if(canNudge())bridge("nudge",id);
+       dismiss();
+     };
+     menu.insertBefore(call,hint);
+   }
    if(!window.airRoom() && id!==me.id){
      const hint=menu.querySelector("small");
      hint.textContent=en?"The village host needs to update Bipovo":"Хозяину деревни нужно обновить Бипово";
-     menu.querySelectorAll("button").forEach(b=>b.disabled=true);
+     menu.querySelectorAll("[data-emote]").forEach(b=>b.disabled=true);
    }
    document.body.append(menu);
    menu.style.left=Math.max(4,Math.min(innerWidth-menu.offsetWidth-6,x-menu.offsetWidth/2))+"px";

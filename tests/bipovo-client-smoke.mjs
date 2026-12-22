@@ -131,6 +131,9 @@ try {
   await p.keyboard.press("Escape");
   await p.locator("#desks .myDevice").click();
   assert.equal(await p.locator("#popup[open]").count(),0);
+  await p.locator(".airMenu").waitFor();
+  await p.keyboard.press("Escape");
+  await p.locator(".airMenu").waitFor({state:"detached"});
   await p.locator('#desks .mood[data-act="person:0"]').click();
   assert.equal(await p.locator("#popup[open]").count(),1);
   await p.keyboard.press("Escape");

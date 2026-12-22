@@ -264,6 +264,7 @@ function landscape(i) {
 }
 const inventoryKey="efir.workshop.rooms.v1";
 let furniture=[],backup,officeTitle="Наш офис";
+window.remapFurniture=layouts=>{furniture=layouts};
 window.setVillageTitle = title => { if (title) officeTitle = title; };
 function layout(i){
   return furniture[i]??={sky:furniture[0]?.sky??5,left:[0,1,2][i%3],right:6};
@@ -382,9 +383,18 @@ function currentView(){
   const choice=personalView()||villageView();
   return {picture:choice.picture,sky:choice.sky===5?seasonSky():choice.sky};
 }
+let paintedLayout;
+window.refreshRoomDecor=()=>{
+  // Presence updates must not detach the captured pointer or a live animation.
+  if(paintedLayout===layout(me.room) && previousRoom===me.room &&
+     (dragging || $("chestBox") || window.hasTableMotion?.()))return;
+  renderDecor();
+};
 function renderDecor(){
+  if(dragging)clearItemDrag();
   hideChest();
   const d=ensure(layout(me.room)),view=document.querySelector(".studio .view");
+  paintedLayout=d;
   if(previousRoom!==me.room){
     if(previousRoom===1)stopTrack();
     previousRoom=me.room;
@@ -670,10 +680,13 @@ document.addEventListener("pointerup",e=>{
   }
   saveRooms();renderDecor();
 });
-function cancelItemDrag(e){
-  if(!dragging||(e.pointerId!=null&&dragging.p!==e.pointerId))return;
+function clearItemDrag(){
   dropPointer=dragging.p;dragging=null;
   window.racks?.clear();document.getElementById("carryDoor")?.remove();
+}
+function cancelItemDrag(e){
+  if(!dragging||(e.pointerId!=null&&dragging.p!==e.pointerId))return;
+  clearItemDrag();
   renderDecor();
 }
 document.addEventListener("pointercancel",cancelItemDrag);

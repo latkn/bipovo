@@ -189,8 +189,8 @@
     for (let a of [-30, 12]) {
       s +=
         r(a, 81, 18, 18, ink) +
-        r(a + 2, 83, 14, 13, "#ffad63") +
-        r(a + 2, 84, 14, 8, "#ffe49e") +
+        r(a + 2, 83, 14, 13, "#ffad63", 'class="windowPane"') +
+        r(a + 2, 84, 14, 8, "#ffe49e", 'class="windowReflection"') +
         r(a + 8, 82, 2, 16, "#8e4d4a") +
         r(a, 88, 17, 1, "#8e4d4a") +
         r(a - 1, 98, 20, 2, bright);
@@ -198,7 +198,7 @@
     s +=
       r(-9, 80, 18, 27, ink) +
       r(-7, 82, 14, 23, "#443149") +
-      r(-5, 84, 10, 9, gold) +
+      r(-5, 84, 10, 9, gold, 'class="windowPane"') +
       r(3, 96, 2, 2, gold) +
       r(-11, 105, 22, 3, "#ce8664") +
       r(-12, 108, 24, 4, "#e9ad78");
@@ -291,9 +291,10 @@
       : "Пока никого. Будешь первым?";
     $("who").textContent="В деревне · "+total+"   /   "+inside;
   }
-  function arrangeHouse(door,j,count){
+  function arrangeHouse(door,j,count,occupancy){
     const x=([[],[50],[27,73],[16,50,84]][Math.min(3,count)]||[])[j];
     const house=town.querySelector('[data-cabin-slot="'+j+'"]');
+    house.classList.toggle("vacant", !occupancy);
     door.hidden=door.disabled=x==null;
     house.style.display=door.style.display=x==null?"none":"";
     if(x!=null){
@@ -306,9 +307,9 @@
   function select(i) {
     selected = i;
     doors.forEach((b, j) => {
-      arrangeHouse(b,j,rooms.length);
       b.classList.toggle("selected", j === i);
       const count = occupants(j).length;
+      arrangeHouse(b,j,rooms.length,count);
       b.classList.toggle("vacant", !count);
       b.querySelector("span").textContent =
         rooms[j] + " · " + count;

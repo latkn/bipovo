@@ -19,7 +19,7 @@ function selectHouse(index) {
     door.classList.toggle("selected", selected === i);
     const count = occupants(i).length;
 
-    arrangeHouse(door,j,rooms.length-start);
+    arrangeHouse(door,j,rooms.length-start,count);
     const sign = door.querySelector("span");
     sign.replaceChildren();
     paintRoof(j,i);

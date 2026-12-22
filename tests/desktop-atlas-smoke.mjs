@@ -1,11 +1,21 @@
 import {preview} from "vite";
 import {chromium} from "@playwright/test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 const server=await preview({preview:{port:15263,host:"127.0.0.1",strictPort:true}});
 const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]});
 try{
   const p=await b.newPage({viewport:{width:904,height:680}});
   const errors=[];
+  // Tauri authorizes inline styles per document. A scene's nonce cannot be reused in the shell.
+  const policy=JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json","utf8")).app.security.csp;
+  await p.route("http://127.0.0.1:15263/",async route=>{
+    const response=await route.fetch();
+    const csp=policy.replace("style-src 'self' 'unsafe-inline'", "style-src 'self' 'nonce-Ymlwb3Zv'");
+    await route.fulfill({response,headers:{...response.headers(),"Content-Security-Policy":csp},
+      body:(await response.text()).replace("<style>",'<style nonce="Ymlwb3Zv">')});
+  });
+  p.on("console",msg=>{if(msg.type()==="error" && msg.text().includes("style-src"))errors.push(msg.text())});
   p.setDefaultTimeout(5000);
   p.on("pageerror", e=>errors.push(e.message));
   await p.addInitScript(()=>{
@@ -33,14 +43,36 @@ try{
   });
   await p.goto("http://127.0.0.1:15263");
   await p.getByText("Мама · Папа").waitFor();
+  for (const width of [904, 480, 1280]) {
+    await p.setViewportSize({width,height:680});
+    const cards = await p.locator(".travel").evaluateAll(rows => rows.map(row => {
+      const art = row.querySelector(".hamlet").getBoundingClientRect();
+      const title = row.querySelector("b").getBoundingClientRect();
+      return {height:row.offsetHeight, width:art.width, overlaps:art.right>title.left};
+    }));
+    assert.equal(cards.length,2);
+    for (const card of cards) {
+      assert(card.height<140 && !card.overlaps,JSON.stringify({width,card}));
+      assert(width<=500 ? card.width===0 : card.width>=90 && card.width<=165);
+    }
+  }
+  await p.setViewportSize({width:340,height:460});
+  const language = await p.locator(".change-language").boundingBox();
+  const logo = await p.locator("#prologue h1 img").boundingBox();
+  assert(logo.y >= language.y + language.height);
+  await p.setViewportSize({width:904,height:680});
+  await p.locator("#menuTune svg").waitFor();
   await p.getByRole("button",{name:"English",exact:true}).click();
   await p.locator('html[lang="en"] #prologue').waitFor();
   await p.getByText("Мама · Папа").waitFor();
   await p.screenshot({path:".tmp-en-atlas.png"});
   await p.getByText("Use on my own",{exact:true}).click();
-  const english=p.frameLocator("iframe");
+  const english=p;
   await english.locator("#village").waitFor();
-  assert.match(await p.locator("iframe").getAttribute("src"),/studio\/en\//);
+  const villageButton=await p.locator("#village").boundingBox();
+  assert(villageButton.x>0 && villageButton.height<60,JSON.stringify(villageButton));
+  assert.equal(await p.locator("iframe").count(),0);
+  assert.equal(await p.locator("html").getAttribute("lang"),"en");
   await p.screenshot({path:".tmp-en-cabin.png"});
   async function editOnlyHut(panel) {
     await panel.locator(".signboard").waitFor({state:"hidden"});
@@ -63,7 +95,7 @@ try{
   await p.evaluate(()=>window.dispatchEvent(new CustomEvent("efir-studio",{detail:{op:"desktop"}})));
   await p.locator(".systemPrefs select").selectOption("ru");
   await p.click(".systemPrefs .primary");
-  await p.locator('html[lang="ru"] iframe[src="/studio/index.html"]').waitFor();
+  await p.locator('html[lang="ru"] #village').waitFor();
   await p.evaluate(()=>localStorage.removeItem("rejoin"));
   await p.reload();
   await p.locator('html[lang="ru"] #prologue').waitFor();
@@ -130,7 +162,7 @@ try{
   await p.click(".atlasEdit .mainKey");
   await p.waitForFunction(()=>document.querySelectorAll(".travel").length===1);
   await p.getByText("Побыть одному").click();
-  const frame=p.frameLocator("iframe");
+  const frame=p;
   await frame.locator("#village").waitFor();
   await p.evaluate(()=>window.dispatchEvent(new CustomEvent("efir-studio",{detail:{op:"desktop"}})));
   await p.locator(".systemPrefs").waitFor();
@@ -182,8 +214,8 @@ try{
     if(action==="escape")await frame.locator("#enterTown").press("Escape");
     if(action==="door")await frame.locator(".door:visible").first().click();
     if(action==="hidden")await frame.locator("#town").evaluate(el=>el.hidden=true);
-    if(action==="hidden")await frame.locator("main").evaluate(el=>el.inert=false);
-    if(action==="reload")await p.evaluate(()=>document.querySelector("iframe").contentWindow.location.reload());
+    if(action==="hidden")await frame.locator("body > main").evaluate(el=>el.inert=false);
+    if(action==="reload"){await p.reload();await p.locator("#village").waitFor();assert.equal(await p.locator("#menuTune").count(),0);continue}
     await frame.locator("#town").waitFor({state:"hidden"});
     await expectQuiet();
     console.log("Closed menu audio after",action);
@@ -194,7 +226,7 @@ try{
   await p.evaluate(()=>window.mapContext=window.tunes.at(-1));
   await frame.getByText("Мои деревни",{exact:true}).first().click();
   await p.getByText("Мама · Папа").waitFor();
-  assert(await p.evaluate(()=>window.mapContext===window.tunes.at(-1) && window.mapContext.state==="running"));
+  await p.waitForFunction(()=>window.tunes.filter(t=>t.state==="running").length===1);
   assert.deepEqual(errors,[]);
   console.log("Desktop atlas and settings OK");
 }finally{await b.close();server.httpServer.close()}

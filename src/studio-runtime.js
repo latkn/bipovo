@@ -1,5 +1,5 @@
-const widgetOnly = location.search === "?widget",
-  restOnly = location.search === "?rest";
+const widgetOnly = location.search === "?widget" || document.documentElement.dataset.studio==="widget",
+  restOnly = location.search === "?rest" || document.documentElement.dataset.studio==="rest";
 async function sendBadge(sheet, raw) {
   const n =
     sheet.order[
@@ -177,6 +177,7 @@ function profiles(p) {
     name: p.name,
     mode,
     away: p.presence !== "online",
+    breakDeadline: p.breakDeadline,
     onBreak: p.presence === "break",
     receiveAway: away === "1" && p.radio,
     color: /^#[0-9a-f]{6}$/i.test(color) ? color : "#a1d6ce",
@@ -196,6 +197,22 @@ window.toyOwner = index => {
   const name=model?.scene?.toyOwners?.[index];
   return typeof name==="string"?name.trim().slice(0,48):"";
 };
+function paintNudge(nudge) {
+  const old = $("quietNudge");
+  if (!nudge) return old?.remove();
+  if (old?.dataset.nudgeId === nudge.id) return;
+  old?.remove();
+  const en = document.documentElement.lang === "en";
+  const button = document.createElement("button");
+  button.id = "quietNudge";
+  button.dataset.nudgeId = nudge.id;
+  const name = document.createElement("strong");
+  name.textContent = nudge.name;
+  button.append(name, en ? "is calling" : "зовёт");
+  button.setAttribute("aria-label", nudge.name + (en ? " is calling · Dismiss" : " зовёт · Скрыть"));
+  button.onclick = () => bridge("dismissNudge",nudge.id);
+  document.body.append(button);
+}
 function updatePanel(data) {
   // The roster can arrive before studioGet. Never expose the sample table.
   if (!widgetOnly && !restOnly) {
@@ -217,7 +234,11 @@ function updatePanel(data) {
   const ids = Object.keys(data.rooms);
   if (!ids.includes(own.room)) return;
   const first = !window.efirReady,
-    changed = keys.join() !== ids.join();
+    changed = keys.length !== ids.length || keys.some((key,i)=>key!==ids[i]);
+  const switchedHut = keys[me.room] !== own.room || changed;
+  // Keep the last good layout attached to its hut if a new scene fails validation.
+  const priorLayouts = changed && !first && !widgetOnly && !restOnly
+    ? new Map(keys.map((key,i)=>[key,layout(i)])) : null;
   const finishVisit = !first && !widgetOnly && !changed
     ? window.efirVisit?.(data, own, ids)
     : null;
@@ -246,7 +267,6 @@ function updatePanel(data) {
     roomKey = data.key || defaultKey;
     bridge("volume", volume);bridge("output",localStorage.getItem("bipovo.output")||"");
   }
-  const switchedHut = keys[me.room] !== own.room || changed;
   Object.assign(me, {
     id: own.id,
     name: own.name,
@@ -263,8 +283,9 @@ function updatePanel(data) {
   );
   window.dj = data.peers.find((p) => p.room === own.room && p.dj);
   const rev = data.scene?.rev || 0;
+  const sceneChanged = changed || rev !== lastVersion;
   window.setVillageTitle(data.title);
-  if (changed || rev !== lastVersion) {
+  if (sceneChanged) {
     waitingScene = false;
     const state = {
       version: 1,
@@ -285,6 +306,8 @@ function updatePanel(data) {
       window.dispatchEvent(new Event("bipovo-board"));
     } catch {
       lastVersion=-1;
+      window.bipFault?.("sceneLoad");
+      if(priorLayouts)window.remapFurniture(keys.map(key=>priorLayouts.get(key)));
       notice("Не удалось загрузить обстановку");
     }
   }
@@ -302,9 +325,9 @@ function updatePanel(data) {
     data.transmitting,
     rev,
   ]);
-  if (signature !== stamp) {
+  if (switchedHut || sceneChanged || signature !== stamp) {
     signature = stamp;
-    if (!tx || switchedHut) draw();
+    if (!tx || switchedHut || sceneChanged) draw();
     else people();
     musicSync();
     if(!widgetOnly)window.refreshBoardThumb?.();
@@ -315,6 +338,7 @@ function updatePanel(data) {
       value: { ...data, scene: null, invite: "", self: { ...me } },
     });
   if (widgetOnly) {
+    paintNudge(data.nudge);
     $("mini").hidden = false;
     sizeMode = localStorage.getItem("efir.widgetSize") || "normal";
     const talk = data.peers.find((p) => data.speaking.includes(p.id));
@@ -353,8 +377,35 @@ function updatePanel(data) {
 const previewPicker = modePicker;
 modePicker = () => previewPicker().replace(
   "За 10 секунд таймер пульсирует. После нуля напоминает каждые 2 минуты.",
-  "После пяти минут отдыха можно начать новую сессию. Если выйти раньше, напомним через две минуты работы.",
+  "Когда время выйдет, таймер уйдёт в минус. Перерыв начнётся после 10 секунд без клавиатуры и мыши. Если отдохнуть меньше 5 минут, напомним через 2 минуты работы.",
 );
+// Draw directly on the glass. Repaint after roster changes as well as engine ticks.
+window.paintBreakScreens = (engine = model?.engine) => {
+  const local = team.filter(p => p.room === me.room);
+  const now = Date.now();
+  document.querySelectorAll("#desks .seat").forEach((seat, index) => {
+    const p = local[index];
+    const svg = seat.querySelector("svg.machine");
+    if (!svg || !p) return;
+    const n = p === me ? engine?.breakIn : Math.ceil((p.breakDeadline - now) / 1000);
+    const old = svg.querySelector(".breakCountdown");
+    if (p.away || p.offline || !(n >= 1 && n <= 10)) { old?.remove(); return; }
+    if (old?.dataset.seconds === String(n)) return;
+    old?.remove();
+    const digits = ["111101101101111","010110010010111","111001111100111","111001111001111","101101111001001",
+      "111100111001111","111100111101111","111001001001001","111101111101111","111101111001111"];
+    let path = "";
+    [...String(n)].forEach((digit,i) => {
+      [...digits[digit]].forEach((bit,j) => {
+        if (bit === "1") path += "M"+((n===10?59:67)+16*i+4*(j%3))+" "+(29+4*Math.floor(j/3))+"h4v4h-4z";
+      });
+    });
+    svg.insertAdjacentHTML("beforeend", '<g class="breakCountdown" pointer-events="none" stroke="none" data-seconds="'+n+'">'+
+      '<rect x="31" y="25" width="62" height="30" fill="#381827"/>'+
+      '<path fill="#ffca96" d="M37 36h12v10H37zM49 38h5v6h-5v-2h3v-2h-3zM36 48h16v2H36zM40 30h2v4h-2zM45 28h2v6h-2z"/>'+
+      '<path fill="#ff6565" d="'+path+'"/><rect x="37" y="52" height="2" width="'+5*n+'" fill="#ff6565"/></g>');
+  });
+};
 function tickPanel(e) {
   if (!e) return;
   const cfg = e.cfg;
@@ -371,21 +422,24 @@ function tickPanel(e) {
     minutes: Math.floor(e.day.active / 60),
   };
   window.paintShelfClock?.(e);
+  window.paintBreakScreens(e);
   const shared=e.rhythm?.joined && e.rhythm.phases?.[e.rhythm.joined];
+  const waiting = e.overrun != null && e.current === null && restMode === "normal" && !e.outside;
   const left =
-    e.current !== null ? e.left : shared ? shared[1] : i < 0 ? 0 : cfg.every[i] - e.used[i];
+    waiting ? -e.overrun : e.current !== null ? e.left : shared ? shared[1] : i < 0 ? 0 : cfg.every[i] - e.used[i];
   const overdue = left <= 0 && e.current === null && i >= 0,
     normal = restMode === "normal" && !e.outside;
   document.body.classList.toggle("warning", normal && e.current === null && !overdue && left <= 10);
   document.body.classList.toggle("overdue", overdue);
   document.body.classList.toggle(
     "remind",
-    normal && overdue && -left % 120 < 6,
+    normal && overdue && !waiting && -left % 120 < 6,
   );
   if (
     !widgetOnly &&
     normal &&
     overdue &&
+    !waiting &&
     !e.away &&
     !stopped(me) &&
     prevTick !== left &&
@@ -410,13 +464,16 @@ function tickPanel(e) {
     digits = [Math.floor(n / 60), n % 60]
       .map((v) => String(v).padStart(2, "0"))
       .join(":");
+  const display = (left < 0 || waiting ? "−" : "") + digits;
+  const face = heading(display);
   for (const el of document.querySelectorAll("#timer strong,.miniClock strong"))
-    el.innerHTML = (left < 0 ? "−" : "") + heading(digits);
+    el.innerHTML = face;
   $("timer").querySelector("span").textContent =
     e.current !== null
       ? "Перерыв"
       : e.outside
         ? "Вне расписания"
+        : waiting ? "Ждём паузу"
         : shared ? (shared[0]?"Перерыв":"Общий таймер")
         : e.away
           ? "Пауза"
@@ -424,7 +481,8 @@ function tickPanel(e) {
             ? "Пора отдохнуть"
             : "До перерыва";
   const paused = restMode === "paused";
-  $("timer").setAttribute("aria-label", paused ? "Продолжить таймер" : "Сегодня · " + digits);
+  const waitLabel = "Перерыв после 10 секунд бездействия" + " · " + display;
+  $("timer").setAttribute("aria-label", paused ? "Продолжить таймер" : waiting ? waitLabel : "Сегодня · " + display);
   const miniClock = widgetOnly && $("mini").querySelector(".miniClock");
   if (miniClock) {
     const idle = !shared && !paused && e.away && e.current === null && !e.outside;
@@ -435,7 +493,7 @@ function tickPanel(e) {
     const label = progress === 100 ? "Новый цикл" : "Пауза";
     miniClock.setAttribute("aria-label", paused ? "Продолжить таймер" : idle
       ? label + " · " + digits + (progress == null ? "" : " · " + progress + "%")
-      : "Открыть деревню");
+      : waiting ? waitLabel : "Открыть деревню");
   }
   if (widgetOnly)
     $("mini").classList.toggle("breakReady",
@@ -590,6 +648,7 @@ rhythm = function () {
 };
 window.efirUpdate = updatePanel;
 window.efirNotify = (op, value) => {
+  if(op==="notice")return notice(value);
   if(op==="air") return window.receiveAir?.(value);
   if(op==="toy") return window.tableEvent?.(value);
   if (op === "tick") {
@@ -696,7 +755,7 @@ if (widgetOnly) {
       bridge("office");
       editStatus();
     } else if (op === "mute") window.efirNotify("mute");
-    else if (["press", "release", "office", "widget", "rest", "resumeTimer"].includes(op))
+    else if (["press", "release", "office", "widget", "rest", "resumeTimer", "dismissNudge"].includes(op))
       bridge(op, value);
   };
   loadPacks().finally(() => bridge("ready"));

@@ -1,4 +1,7 @@
 use serde::{Deserialize, Serialize};
+
+// Use only the OS idle age sampled for this tick. Never capture input events.
+const BREAK_IDLE_SECONDS: u32 = 10;
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(default)]
 pub struct Config {
@@ -68,6 +71,7 @@ pub struct Engine {
     pub day: Day,
     pub used: [u32; 3],
     pub current: Option<usize>,
+    pub overrun: Option<u32>,
     pub left: u32,
     pub pause: u32,
     pub meeting: bool,
@@ -102,8 +106,21 @@ impl Engine {
             .filter(|&i| self.cfg.enabled[i] && self.remaining(i) <= self.remaining(first) + 60)
             .max_by_key(|&i| (self.cfg.duration[i], u32::MAX - self.remaining(i)))
     }
+    pub fn break_in(&self) -> u32 {
+        if self.current.is_some() || self.meeting || self.pause > 0 || self.away
+            || self.outside || matches!(self.cfg.mode.as_str(), "quiet" | "paused") {
+            return 0;
+        }
+        let seconds = match self.rhythm.phase() {
+            Some((false, left)) => left,
+            Some((true, _)) => 0,
+            None => self.next().map_or(0, |i| self.remaining(i)).max(self.retry_after),
+        };
+        if seconds <= 10 { seconds } else { 0 }
+    }
     pub fn warning(&self) -> bool {
         !matches!(self.cfg.mode.as_str(),"quiet"|"paused") && self.current.is_none()
+            && self.overrun.is_none()
             && !self.meeting
             && !self.outside
             && !self.away
@@ -121,6 +138,7 @@ impl Engine {
     }
     pub fn begin(&mut self, i: usize) {
         if i < 3 && self.current.is_none() {
+            self.overrun = None;
             self.current = Some(i);
             self.rhythm.shared_rest=false;
             self.left = self.cfg.duration[i]
@@ -171,14 +189,17 @@ impl Engine {
     pub fn tick(&mut self, dt: u32, idle: Option<u32>, minute: u32) {
         self.step(dt, idle, minute, false)
     }
-    fn shared_step(&mut self, dt:u32, paused:bool)->bool {
+    fn shared_step(&mut self, dt:u32, paused:bool, working:bool)->bool {
         let Some((rest,left))=self.rhythm.phase() else { return false };
         if !rest {self.rhythm.handled=false;}
         if paused || self.outside || self.away {
             if rest {self.rhythm.handled=true;}
             return true;
         }
-        if rest && !self.rhythm.handled {
+        if rest && !self.rhythm.handled && working && dt <= 5 {
+            // The village clock continues. Join only the remaining part of this rest.
+            self.overrun = Some(300u32.saturating_sub(left));
+        } else if rest && !self.rhythm.handled {
             self.rhythm.handled=true;
             if self.cfg.mode!="quiet" && dt<=5 {
                 self.begin(1);
@@ -199,6 +220,9 @@ impl Engine {
         true
     }
     pub fn step(&mut self, dt: u32, idle: Option<u32>, minute: u32, locked: bool) {
+        let waiting = self.overrun.take().is_some();
+        let working = matches!(self.cfg.mode.as_str(), "normal" | "studio")
+            && idle.is_some_and(|seconds| seconds < BREAK_IDLE_SECONDS);
         self.rhythm.tick();
         self.unsupported = idle.is_none();
         let quiet = idle.unwrap_or(0);
@@ -208,7 +232,9 @@ impl Engine {
         if self.pause == 0 {
             self.reason.clear()
         }
-        self.away = locked || quiet >= self.cfg.idle;
+        // A short auto-pause must not swallow a break already waiting for idle.
+        let pending_break = waiting && quiet <= BREAK_IDLE_SECONDS;
+        self.away = locked || (quiet >= self.cfg.idle && !pending_break);
         self.idle_progress = None;
         if (self.meeting || self.cfg.mode == "paused") && self.current.is_none() {
             self.rhythm.handled = matches!(self.rhythm.phase(),Some((true,_)));
@@ -217,7 +243,7 @@ impl Engine {
         if self.current.is_none() && !paused && !self.outside && quiet >= 300 && self.rhythm.pending.is_some() {
             self.rhythm.rested();
         }
-        if self.current.is_none() && self.shared_step(dt,paused){return;}
+        if self.current.is_none() && self.shared_step(dt,paused,working){return;}
         if self.away && self.current.is_none() && !paused && !self.outside {
             if let Some(i) = self.next() {
                 let full = self.cfg.duration[i];
@@ -292,12 +318,16 @@ impl Engine {
                 self.used[i] += dt
             }
         }
-        if self.next().is_none_or(|i| self.remaining(i) > 0) {
+        let Some(due) = self.next().filter(|&i| self.remaining(i) == 0) else {
             self.retry_after = 0;
             return;
-        }
+        };
         self.retry_after = self.retry_after.saturating_sub(dt);
         if self.cfg.mode != "quiet" && self.retry_after == 0 {
+            if working {
+                self.overrun = Some(self.used[due].saturating_sub(self.cfg.every[due]));
+                return;
+            }
             let i = self.upcoming().unwrap();
             self.begin(i)
         }
@@ -305,6 +335,58 @@ impl Engine {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn work_past_zero_until_a_continuous_pause() {
+        for (mode, away_after) in [("studio", 30), ("normal", 10), ("studio", 5)] {
+            let mut e = Engine::default();
+            e.cfg.mode = mode.into();
+            e.cfg.idle = away_after;
+            e.cfg.enabled = [false, true, false];
+            e.used[1] = e.cfg.every[1] - 1;
+            for (elapsed, idle) in (0..10).chain(0..10).enumerate() {
+                e.tick(1, Some(idle), 100);
+                assert_eq!(e.overrun, Some(elapsed as u32));
+                assert!(!e.warning());
+                assert_eq!(e.current, None);
+            }
+            assert_eq!(e.day.rest, 0);
+            e.tick(1, Some(10), 100);
+            assert_eq!(e.overrun, None);
+            assert_eq!(e.current, Some(1));
+            assert_eq!(e.left, e.cfg.duration[1]);
+        }
+    }
+
+    #[test]
+    fn manual_rest_and_unavailable_idle_source_do_not_wait() {
+        let mut e = Engine::default();
+        e.cfg.mode = "studio".into();
+        e.used[0] = e.cfg.every[0];
+        e.tick(1, Some(0), 100);
+        assert_eq!(e.overrun, Some(1));
+        e.begin(0);
+        assert_eq!(e.current, Some(0));
+        assert_eq!(e.overrun, None);
+        e.finish("done");
+        e.used[0] = e.cfg.every[0];
+        e.tick(1, None, 100);
+        assert_eq!(e.current, Some(0));
+    }
+    #[test]
+    fn break_in_only_before_automatic_rest() {
+        let mut e = super::Engine::default();
+        e.cfg.enabled = [false, true, false];
+        e.cfg.mode = "studio".into();
+        e.used[1] = e.cfg.every[1] - 11;
+        assert_eq!(e.break_in(), 0);
+        e.used[1] += 1;
+        assert_eq!(e.break_in(), 10);
+        e.meeting = true;
+        assert_eq!(e.break_in(), 0);
+        e.meeting = false;
+        e.cfg.mode = "quiet".into();
+        assert_eq!(e.break_in(), 0);
+    }
     #[test]
     fn five_minutes_credit_long_rest_once() {
         for elapsed in [299, 300, 410] {
@@ -320,7 +402,7 @@ mod tests {
             assert_eq!(e.day.rest, elapsed);
             assert_eq!(e.day.done, u32::from(elapsed >= 300));
             if elapsed >= 300 { assert_eq!(e.used[1], 0); }
-            for _ in 0..120 { e.tick(1, Some(0), 100); }
+            for _ in 0..120 { e.tick(1, Some(BREAK_IDLE_SECONDS), 100); }
             assert_eq!(e.current.is_none(), elapsed >= 300);
         }
     }
@@ -341,7 +423,7 @@ mod tests {
         e.tick(1, Some(0), 100);
         assert_eq!(e.remaining(1), 1);
         e.cfg.mode = "studio".into();
-        e.tick(1, Some(0), 100);
+        e.tick(1, Some(BREAK_IDLE_SECONDS), 100);
         assert_eq!(e.current, Some(1));
         e.set_meeting(true);
         assert_eq!(e.current, None);
@@ -353,7 +435,7 @@ mod tests {
         e.cfg.enabled = [false,true,false];
         e.cfg.mode = "studio".into();
         e.used[1] = e.cfg.every[1] - 1;
-        e.tick(1, Some(0), 100);
+        e.tick(1, Some(BREAK_IDLE_SECONDS), 100);
         assert_eq!(e.current, Some(1));
         e.finish("resume");
         e.tick(1, Some(40), 100);
@@ -361,7 +443,7 @@ mod tests {
             e.tick(1, Some(0), 100);
             assert_eq!(e.current, None);
         }
-        e.tick(1, Some(0), 100);
+        e.tick(1, Some(BREAK_IDLE_SECONDS), 100);
         assert_eq!(e.current, Some(1));
         assert_eq!(e.used[1], e.cfg.every[1] + 120);
     }
@@ -371,7 +453,7 @@ mod tests {
         e.cfg.enabled=[false,true,false];
         e.cfg.mode="studio".into();
         e.used[1]=e.cfg.every[1];
-        e.tick(1,Some(0),100);
+        e.tick(1,Some(BREAK_IDLE_SECONDS),100);
         assert_eq!(e.current, Some(1));
         e.finish("resume");
         e.cfg.mode="quiet".into();
@@ -421,7 +503,7 @@ mod tests {
         let mut e = Engine::default();
         e.focus = true;
         e.used[0] = 599;
-        e.tick(1, Some(0), 100);
+        e.tick(1, Some(BREAK_IDLE_SECONDS), 100);
         assert_eq!(e.current, Some(0))
     }
     #[test]
@@ -447,6 +529,10 @@ mod tests {
         assert!(e.current.is_none());
         e.rhythm.handled=false;
         e.step(1,Some(0),600,false);
+        assert_eq!(e.current,None);
+        assert!(e.overrun.unwrap() >= 10);
+        assert!(!e.rhythm.handled);
+        e.step(1,Some(BREAK_IDLE_SECONDS),600,false);
         assert_eq!(e.current,Some(1));
         assert!(e.left<=290 && e.left>280);
         e.rhythm.select("").unwrap();
@@ -455,9 +541,10 @@ mod tests {
     #[test]
     fn cycle() {
         let mut e = Engine::default();
-        for _ in 0..600 {
+        for _ in 0..599 {
             e.tick(1, Some(0), 0)
         }
+        e.tick(1, Some(BREAK_IDLE_SECONDS), 0);
         assert_eq!(e.current, Some(0));
         for _ in 0..30 {
             e.tick(1, Some(0), 0)

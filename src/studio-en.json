@@ -1,4 +1,7 @@
 {
+  "Ждём паузу": "Waiting for idle",
+  "Перерыв после 10 секунд бездействия": "Break after 10 seconds of inactivity",
+  "В соседней избе уже есть такой предмет": "The next cabin already has this item",
   "Диктофон": "Tape recorder",
   "Разреши доступ к камере для Бипово в настройках конфиденциальности и повтори попытку": "Allow camera access for Bipovo in privacy settings and try again",
   "Открой Системные настройки → Конфиденциальность и безопасность → Камера. Разреши доступ для Бипово и перезапусти приложение": "Open System Settings → Privacy & Security → Camera. Allow access for Bipovo and restart the app",
@@ -9,7 +12,7 @@
   "Не удалось загрузить обстановку": "Could not load decorations",
   "Говорю": "Talking",
   "За 10 секунд таймер пульсирует. После нуля напоминает каждые 2 минуты": "The timer pulses 10 seconds before a break. Reminders repeat every 2 minutes",
-  "После пяти минут отдыха можно начать новую сессию. Если выйти раньше, напомним через две минуты работы": "Rest for five minutes to start a new session. If you leave early, we’ll remind you in two minutes",
+  "Когда время выйдет, таймер уйдёт в минус. Перерыв начнётся после 10 секунд без клавиатуры и мыши. Если отдохнуть меньше 5 минут, напомним через 2 минуты работы": "The timer goes negative at zero. Your break starts after 10 seconds without keyboard or mouse activity. Rest for less than 5 minutes and we’ll remind you after 2 minutes of work",
   "Перерыв": "Break",
   "Вне расписания": "Outside work hours",
   "Пауза": "Paused",
@@ -322,5 +325,20 @@
   "Оставить как есть": "Keep my timer",
   "Показать мой перерыв": "Preview my break",
   "Изменить интервал": "Change interval",
-  "После отдыха": "After your break"
+  "После отдыха": "After your break",
+  "Нет доступа к аудиовходу. Проверь разрешение на микрофон для Бипово": "No audio input access. Check microphone permission for Bipovo",
+  "Выбор отменён или нет доступа. На": "Cancelled or access denied. On",
+  "проверь Бипово в настройках конфиденциальности": "check Bipovo under Privacy & Security",
+  "Запись экрана и системного звука": "Screen & System Audio Recording",
+  "Выбор отменён или нет доступа. Разреши передачу звука при выборе окна": "Cancelled or access denied. Enable audio when selecting a window",
+  "Вход не передаёт звук. Выбери другой вход": "No audio from this input. Select another one",
+  "Окно передано без звука. Выбери источник со звуком или виртуальный аудиовход": "No audio track. Select a source with audio or a virtual input",
+  "На этом устройстве недоступен кодировщик музыки": "This device does not support encoding music with",
+  "Выбор источника отменён. Попробуй ещё раз": "Source selection cancelled. Try again",
+  "Источник звука недоступен. Выбери другой источник": "Audio source unavailable. Choose a different source",
+  "Источник прекратил передачу звука": "Audio source stopped",
+  "Виртуальный вход не найден. Проверь подключение аудиоустройства": "Virtual input not found. Check your audio device",
+  "Найти виртуальные входы": "Find virtual inputs",
+  "Для поиска": "To find devices,",
+  "может запросить микрофон. Поиск не запускает эфир": "may ask for microphone access. Searching does not start broadcasting"
 }

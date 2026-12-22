@@ -68,7 +68,39 @@ try {
     };
     efirUpdate(data);
   });
+  await p.evaluate(()=>{data.peers[1].breakDeadline=Date.now()+10000;efirUpdate(data)});
+  assert.equal(await p.locator("#desks .breakCountdown").count(),1);
+  await p.evaluate(()=>{delete data.peers[1].breakDeadline;efirUpdate(data)});
+  assert.equal(await p.locator("#desks .breakCountdown").count(),0);
   await p.waitForTimeout(500);
+  await p.evaluate(()=>{
+    window.beforeOverrun=data.engine;
+    efirNotify("tick",{...data.engine,overrun:120,used:[0,1620,0]});
+  });
+  assert.equal(await p.locator("#timer strong svg").getAttribute("aria-label"),"−02:00");
+  assert.equal(await p.locator("body.remind").count(),0);
+  await p.evaluate(()=>efirNotify("tick",window.beforeOverrun));
+  for(const mode of ["focus","dnd","meeting"]){
+    await p.evaluate(mode=>{
+      data.airSupported=true;
+      Object.assign(data.peers[1],{availability:mode,canNudge:true});
+      efirUpdate(data);
+    },mode);
+    await p.locator("#desks .seat .machine").nth(1).click();
+    const call=p.locator(".airMenu .quietCall");
+    if(mode==="meeting"){
+      assert.equal(await call.count(),0);
+      await p.keyboard.press("Escape");
+    }else{
+      await call.click();
+      assert.equal(await p.evaluate(()=>eventsOut.pop().value),"2");
+    }
+  }
+  await p.evaluate(()=>{
+    Object.assign(data.peers[1],{availability:"available",canNudge:false});
+    data.airSupported=false;
+    efirUpdate(data);
+  });
   await p.click("#tools [data-act=quickAudio]");
   await p.locator('.voiceList input').fill('145');
   assert.equal(await p.evaluate(()=>eventsOut.findLast(e=>e.op==="peerVolume").value.level),145);
@@ -147,8 +179,23 @@ try {
   });
   await p.keyboard.press("Escape");
   await p.click("#village");
+  const pane = slot=>p.locator(`[data-cabin-slot="${slot}"] .windowPane`).first();
+  const light = slot=>pane(slot).evaluate(el=>getComputedStyle(el).fill);
+  const smoke = slot=>p.locator(`[data-cabin-slot="${slot}"] .puff:visible`).count();
+  assert.ok(await smoke(0));
+  assert.equal(await smoke(1),0);
+  assert.equal(await light(0),"rgb(255, 173, 99)");
+  assert.equal(await light(1),"rgb(41, 41, 66)");
+  await p.evaluate(()=>{data.peers[1].room="b";efirUpdate(data)});
+  assert.equal(await light(1),"rgb(255, 173, 99)");
+  assert.ok(await smoke(1));
+  await p.evaluate(()=>{data.peers[1].room="a";efirUpdate(data)});
+  assert.equal(await smoke(1),0);
+  assert.equal(await light(1),"rgb(41, 41, 66)");
   await p.screenshot({ path: ".tmp-map061.png" });
   await p.click(".villagePages button:last-child");
+  assert.equal(await light(0),"rgb(41, 41, 66)");
+  assert.equal(await smoke(0),0);
   await p.click("#enterTown");
   assert.equal(
     await p.evaluate(() => eventsOut.findLast((e) => e.op === "move").value),

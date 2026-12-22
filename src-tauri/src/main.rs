@@ -413,7 +413,7 @@ async fn control(app: AppHandle, op: String, value: Option<Value>) -> Result<Val
     } else if op != "get" {
         change(&mut s, &op, v)?
     }
-    Ok(json!({"e":s.e,"error":s.error}))
+    Ok(json!({"e":s.e,"breakIn":s.e.break_in(),"error":s.error}))
 }
 // A hidden WebView may suspend animation frames, so the renderer signals
 // readiness after layout, without waiting for requestAnimationFrame.
@@ -570,6 +570,8 @@ fn run(a: AppHandle) {
         }
         let left = if e.current.is_some() {
             e.left
+        } else if let Some(seconds) = e.overrun {
+            seconds
         } else if e.pause > 0 {
             e.pause
         } else if let Some((_,seconds))=e.rhythm.phase() {
@@ -583,6 +585,8 @@ fn run(a: AppHandle) {
             tr("Пауза", "Paused")
         } else if e.away {
             tr("Отошёл", "Away")
+        } else if e.overrun.is_some() {
+            tr("Перерыв после паузы", "Break when idle")
         } else if e.focus {
             tr("Концентрация", "Focus")
         } else {
@@ -647,13 +651,14 @@ fn run(a: AppHandle) {
                 phase
             };
             let _ = t.set_tooltip(Some(format!(
-                "{} · {phase} {:02}:{:02}",
+                "{} · {phase} {}{:02}:{:02}",
                 brand(),
+                if e.overrun.is_some() { "−" } else { "" },
                 left / 60,
                 left % 60
             )));
         }
-        let _ = a.emit("tick", json!({"e":e,"error":error}));
+        let _ = a.emit("tick", json!({"e":e,"breakIn":e.break_in(),"error":error}));
     }
 }
 fn main() {

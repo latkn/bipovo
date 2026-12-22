@@ -192,8 +192,18 @@ body:has(#village) .studio {
 #town #alone:hover {
   color: white;
 }
+#town .vacant .windowPane {
+  fill: #292942;
+}
+#town .vacant .windowReflection {
+  fill: #424366;
+}
 #town .star {
   animation: lit 3s steps(2) infinite;
+}
+#town .vacant .puff {
+  display: none;
+  animation: none;
 }
 #town .puff {
   animation: puff 4s steps(8) infinite;

@@ -120,7 +120,7 @@ function audioError(s) {
   window.bipFault?.("audio");
   if (session !== s) return;
   finishDeck();
-  notice("Источник звука недоступен");
+  deckMessage("Источник звука недоступен");
 }
 // Only instantaneous signal and elapsed time stay in memory, never samples.
 function watchSignal(s) {
@@ -156,12 +156,31 @@ function watchSignal(s) {
     if (!inactive) warned = false;
   }, 500);
 }
+const deckMac=/Macintosh/.test(navigator.userAgent);
+function deckMessage(text){
+  const line=$("deckError");
+  if(line){line.textContent=text;line.hidden=!text}
+  else if(text)notice(text);
+}
+function captureProblem(e,input){
+  if(e.name==="NotAllowedError"||e.name==="SecurityError")
+    return input?"Нет доступа к аудиовходу. Проверь разрешение на микрофон для Бипово.":
+      deckMac?"Выбор отменён или нет доступа. На Mac проверь Бипово в настройках конфиденциальности → Запись экрана и системного звука.":
+      "Выбор отменён или нет доступа. Разреши передачу звука при выборе окна.";
+  if(e.message==="no-track")return input?"Вход не передаёт звук. Выбери другой вход.":
+    "Окно передано без звука. Выбери источник со звуком или виртуальный аудиовход.";
+  if(e.message==="codec")return "На этом устройстве недоступен кодировщик музыки Opus.";
+  if(e.name==="AbortError")return "Выбор источника отменён. Попробуй ещё раз.";
+  return "Источник звука недоступен. Выбери другой источник.";
+}
 async function broadcast(input) {
   const room = keys[me.room],
+    picker = $("captureDevice"),
     ticket = ++requestId;
+  const stillOpen = () => keys[me.room] === room && picker?.isConnected && $("popup").open;
   let stream, s;
   try {
-    if (!window.AudioEncoder) throw Error();
+    if (!window.AudioEncoder || !window.AudioData) throw Error("codec");
     stream = input
       ? await navigator.mediaDevices.getUserMedia({
           audio: {
@@ -183,13 +202,11 @@ async function broadcast(input) {
       stream.removeTrack(track);
     }
     if (!stream.getAudioTracks().some((track) => track.readyState === "live"))
-      throw Error();
+      throw Error("no-track");
     if (
       ticket !== requestId ||
-      keys[me.room] !== room ||
-      layout(me.room).deckState === "stored" ||
-      !$("popup").open ||
-      !$("captureDevice")
+      !stillOpen() ||
+      layout(me.room).deckState === "stored"
     ) {
       stream.getTracks().forEach((t) => t.stop());
       return;
@@ -204,7 +221,7 @@ async function broadcast(input) {
     };
     watchSignal(s);
     stream.getAudioTracks()[0].onended = () => {
-      if (session === s) finishDeck();
+      if (session === s) {finishDeck();deckMessage("Источник прекратил передачу звука.");}
     };
     s.codec = new AudioEncoder({
       error: () => audioError(s),
@@ -254,6 +271,7 @@ async function broadcast(input) {
       .connect(s.ctx.destination);
     await s.ctx.resume();
     if (session !== s) return;
+    if (!stillOpen()) return stopTrack();
     s.ack = setTimeout(() => {
       if (session === s && s.pending) audioError(s);
     }, 6000);
@@ -261,13 +279,13 @@ async function broadcast(input) {
     mixMusic();
     deck();
   } catch (e) {
-    if (e.name !== "NotAllowedError") window.bipFault?.("audio");
+    const current = s ? session === s : ticket === requestId;
     stream?.getTracks().forEach((t) => t.stop());
-    if (s && session === s) stopTrack();
-    if (e.name !== "NotAllowedError")
-      notice(
-        "Нет аудиодорожки. Выбери источник со звуком или виртуальный вход.",
-      );
+    if (!current) return;
+    if (s) stopTrack();
+    if (!stillOpen()) return;
+    if (e.name !== "NotAllowedError" && e.name !== "AbortError") window.bipFault?.("audio");
+    deckMessage(captureProblem(e,input));
   }
 }
 function listenDeck() {
@@ -410,22 +428,46 @@ function sourceDial(picker) {
   picker.options[0].disabled = !navigator.mediaDevices?.getDisplayMedia;
   if (picker.options[0].disabled) picker.options[0].text = "Нет источника";
   move(0);
-  navigator.mediaDevices
-    ?.enumerateDevices()
-    .then((list) => {
-      if (!picker.isConnected) return;
-      for (const d of list)
-        if (
-          d.kind === "audioinput" &&
-          d.deviceId &&
-          d.label &&
-          /mix|loopback|cable|virtual|blackhole|микшер|стерео/i.test(d.label)
-        )
-          picker.add(new Option(d.label, d.deviceId));
+  let scan=0;
+  async function refreshInputs(ask=false){
+    const id=++scan;
+    let permission;
+    try{
+      // WebKit can hide device names until microphone access has been granted.
+      if(ask){
+        permission=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
+        permission.getTracks().forEach(t=>t.stop());
+      }
+      const list=await navigator.mediaDevices.enumerateDevices();
+      if(id!==scan||!picker.isConnected)return;
+      const previous=picker.value;
+      picker.length=1;
+      for(const d of list)
+        if(d.kind==="audioinput"&&d.deviceId&&d.label&&/mix|loopback|cable|virtual|blackhole|микшер|стерео/i.test(d.label))
+          picker.add(new Option(d.label,d.deviceId));
+      if(ask&&picker.options.length>1)picker.selectedIndex=1;
+      else if([...picker.options].some(o=>o.value===previous))picker.value=previous;
       move(0);
-    })
-    .catch(() => {});
-  $("startStream").onclick = () => broadcast(picker.value);
+      if(ask)deckMessage(picker.options.length>1?"":"Виртуальный вход не найден. Проверь подключение аудиоустройства.");
+    }catch(e){if(ask&&picker.isConnected)deckMessage(captureProblem(e,true))}
+  }
+  if(deckMac){
+    const scanButton=document.createElement("button");
+    scanButton.className="gameKey";
+    scanButton.textContent="Найти виртуальные входы";
+    scanButton.onclick=()=>refreshInputs(true);
+    const info=document.createElement("small");
+    info.textContent="Для поиска Mac может запросить микрофон. Поиск не запускает эфир.";
+    $("deckPrivacy").after(scanButton,info);
+  }
+  void refreshInputs();
+  $("startStream").onclick = async e=>{
+    const button=e.currentTarget;
+    if(button.disabled)return;
+    button.disabled=true;deckMessage("");
+    try{await broadcast(picker.value)}
+    finally{if(button.isConnected)button.disabled=false}
+  };
 }
 function deck(taking = false) {
   if (model?.solo) {
@@ -450,7 +492,7 @@ function deck(taking = false) {
           '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 3h4V2h5v10h-1v1h-3v-1H9v-2h1V9h2V5H9v1H7v8H6v1H3v-1H2v-2h1v-1h2Z"/></svg>Поставить свою музыку',
           "takeDeck gameKey",
         )
-      : '<select hidden id="captureDevice"><option value="">Приложение или экран со звуком</option></select><p class="hint" id="deckPrivacy"></p>' +
+      : '<select hidden id="captureDevice"><option value="">Приложение или экран со звуком</option></select><p class="hint" id="deckPrivacy"></p><p id="deckError" class="hint" role="alert" hidden></p>' +
         (taking
           ? '<p class="hint">Твоя музыка заменит текущий эфир.</p>'
           : "") +

@@ -3,7 +3,16 @@ import "@fontsource-variable/manrope";
 import "./style.css";
 import "./no-tooltips.js";
 
-initializeLanguage().then(async () => {
-  const [{ createApp }, { default: App }] = await Promise.all([import("vue"), import("./App.vue")]);
-  createApp(App).mount("#app");
+import { mount } from "./dom";
+async function start() {
+  await initializeLanguage();
+  const { init, label, state, error } = await import("./state");
+  await init();
+  if (!state.value) throw new Error(error.value);
+  const Office = label === "main" ? (await import("./Office")).default : () => null;
+  const { default: App } = await import("./App");
+  mount(document.getElementById("app")!, () => App({ Office }));
+}
+start().catch((e) => {
+  document.getElementById("app")!.textContent = String(e);
 });

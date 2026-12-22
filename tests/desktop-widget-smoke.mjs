@@ -15,9 +15,9 @@ try {
   p.setDefaultTimeout(5000);
   await p.route("http://localhost:14642/**", (route) => {
     const f = new URL(route.request().url()).pathname.slice(1);
-    if (!/^[a-z0-9.-]+$/.test(f) || !fs.existsSync("dist/studio/" + f))
+    if (!/^(?:(?:assets|studio)\/)?[a-zA-Z0-9_-]+\.[a-z0-9]+$/.test(f) || !fs.existsSync("dist/" + f))
       return route.abort();
-    return route.fulfill({ path: "dist/studio/" + f });
+    return route.fulfill({ path: "dist/" + f });
   });
   const url = "http://localhost:14642/index.html?";
   const engine = {
@@ -34,6 +34,20 @@ try {
     current: null,
     left: 242,
   };
+  await p.addInitScript(engine => {
+    if (location.search !== "?widget") return;
+    window.isTauri = true;
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+    window.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: "widget" } },
+      transformCallback: () => 1,
+      invoke: async (op, args) => {
+        if (op === "get_language") return "ru";
+        if (op === "control" && args.op === "get") return { e: engine };
+        return 1;
+      },
+    };
+  }, engine);
   for (const [size, width, height] of [
     ["normal", 158, 198],
     ["small", 140, 160],
@@ -41,10 +55,12 @@ try {
   ]) {
     await p.setViewportSize({ width, height });
     await p.goto(url + "widget");
+    await p.waitForFunction(() => typeof window.efirUpdate === "function" && document.body.classList.contains("nativeMini"));
+    assert.equal(await p.locator("iframe").count(), 0);
     await p.evaluate(
       ({ size, engine }) => {
         localStorage.setItem("efir.widgetSize", size);
-        const data = {
+        const data = window.widgetData = {
           title: "Деревня",
           engine,
           id: "a",
@@ -85,9 +101,45 @@ try {
       "Мой статус",
     );
     await p.screenshot({ path: ".tmp-070-" + size + ".png" });
+    await p.evaluate(()=>{
+      document.querySelector(".miniSender")?.remove();
+      window.nudgeChannel = new BroadcastChannel("efir.widget.v5");
+      nudgeChannel.onmessage = e=>window.lastCommand=e.data;
+      widgetData.self={mode:"dnd"};
+      widgetData.nudge={id:"test",from:"b",name:"Регина"};
+      efirUpdate(widgetData);
+      efirUpdate(widgetData);
+    });
+    const tag=p.locator("#quietNudge");
+    assert.equal(await tag.getAttribute("aria-label"),"Регина зовёт · Скрыть");
+    await p.screenshot({path:".tmp-nudge-"+size+".png"});
+    await p.evaluate(()=>{
+      widgetData.nudge={id:"long",from:"b",name:"Александра Константиновна"};
+      efirUpdate(widgetData);
+    });
+    const bounds=await tag.boundingBox();
+    assert(bounds.x>=0 && bounds.x+bounds.width<=width && bounds.y+bounds.height<=height);
+    await tag.click();
+    await p.waitForFunction(()=>window.lastCommand?.op==="dismissNudge" && lastCommand.value==="long");
+    await p.evaluate(()=>{delete widgetData.nudge;efirUpdate(widgetData)});
+    assert.equal(await tag.count(),0);
+    for (const shared of [false,true]) {
+      await p.evaluate(shared=>{
+        efirNotify("tick",{...widgetData.engine,overrun:73,
+          used:[0,1573,0],rhythm:shared?{joined:"x",phases:{x:[true,227]}}:undefined});
+      },shared);
+      const clock=p.locator("#mini .miniClock");
+      assert.match(await clock.getAttribute("aria-label"),/10 секунд бездействия · −01:13/);
+      assert.equal(await clock.locator("strong svg").getAttribute("aria-label"),"−01:13");
+      assert.equal(await p.locator("body.remind").count(),0);
+      assert.equal(await p.locator("#timer span").first().innerText(),"Ждём паузу");
+    }
+    await p.screenshot({path:".tmp-overrun-"+size+".png"});
+    await p.evaluate(()=>efirNotify("tick",{...widgetData.engine,current:1,left:227,overrun:null}));
+    assert.equal(await p.locator("#mini .miniClock strong svg").getAttribute("aria-label"),"03:47");
   }
   await p.setViewportSize({ width: 904, height: 680 });
-  await p.goto(url + "rest");
+  await p.goto("http://localhost:14642/studio/index.html?rest");
   await p.evaluate((e) => efirRest({ ...e, current: 1 }), engine);
   await p.waitForSelector("#popup.restFull .land");
   await p.screenshot({ path: ".tmp-070-rest.png" });

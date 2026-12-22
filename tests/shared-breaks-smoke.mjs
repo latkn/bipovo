@@ -5,18 +5,20 @@ const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]});
 try{
 const p=await browser.newPage({viewport:{width:980,height:740},deviceScaleFactor:0.65});
 p.setDefaultTimeout(2800);
+p.setDefaultNavigationTimeout(20000);
 const errors=[];
 p.on("pageerror",e=>{errors.push(e.message);console.log(e.message)});
 await p.goto(pathToFileURL('release/preview/Bipovo-shared-breaks.html').href);
 await p.waitForTimeout(800);
-const shot=id=>p.screenshot({path:".tmp-shelf-"+id+".png",fullPage:true});
+const shot=id=>p.screenshot({path:".tmp-shelf-"+id+".png",timeout:20000});
 const left=async()=>{const t=await p.locator("#timer strong svg").getAttribute("aria-label");const [m,s]=t.split(":").map(Number);return m*60+s};
 const tap=id=>p.locator("#"+id).click();
 await shot("cabin");
 assert.equal(await p.locator(".houseClock,#breakInvite").count(),0);
-const before=await left();
 await tap("shelfAlarm");
 await shot("choice");
+// Measure the switch itself, independently of screenshot encoding time.
+const before=await left();
 await tap("alarmChoice");
 assert(Math.abs(before-await left())<=2);
 await tap("previewRest");

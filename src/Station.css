@@ -1,0 +1,8 @@
+:where(#app) {
+svg.computer {
+  width: 120px;
+  height: 95px;
+  flex: none;
+  display: block;
+}
+}

@@ -1,0 +1,307 @@
+/* Shared artwork first, then desktop layouts in order of specificity. */
+@import "../preview/start.css";
+@import "../preview/atlas.css";
+@import "./FirstScreen.css";
+@import "./VillageAtlas.css";
+
+:where(#app) {
+.choices {
+  display: grid;
+  gap: 12px;
+  margin: 20px 0;
+}
+.choices button {
+  text-align: left;
+  justify-content: flex-start;
+  padding: 20px;
+  gap: 16px;
+  font-size: 16px;
+}
+.choices svg {
+  color: var(--green);
+}
+.office .room .option {
+  margin: 12px 0;
+  font-size: 12px;
+}
+.office .room small {
+  margin-bottom: 8px;
+}
+
+.avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--mint);
+  color: var(--green);
+}
+.avatar.present:after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #32b68b;
+  border: 2px solid var(--card);
+}
+.join input {
+  margin-left: auto;
+  width: min(100%, 320px);
+}
+.join small {
+  margin: 18px 0;
+}
+.office details,
+.audio {
+  margin: 12px 0;
+}
+.office summary {
+  cursor: pointer;
+  padding: 9px 0;
+  font-weight: 750;
+}
+.office input {
+  max-width: 100%;
+}
+.moods {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.moods button {
+  font-size: 20px;
+  padding: 4px;
+  border: none;
+  background: transparent;
+}
+.room,
+.audio {
+  background: var(--card);
+  border-radius: 16px;
+  padding: 10px 15px;
+  border: 1px solid var(--line);
+}
+.room.here {
+  border-color: var(--green);
+}
+.room button {
+  font-size: 12px;
+  padding: 7px;
+}
+.person {
+  display: flex;
+  width: 100%;
+  margin: 7px 0;
+  justify-content: start;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.person small {
+  margin-left: auto;
+}
+.flash {
+  position: fixed;
+  bottom: 15px;
+  right: 15px;
+  background: var(--card);
+  max-width: 90%;
+  padding: 14px;
+  box-shadow: 0 6px 50px #122c3930;
+  border-radius: 16px;
+}
+.talk {
+  user-select: none;
+  touch-action: none;
+}
+.talk svg {
+  pointer-events: none;
+}
+.talk:active {
+  background: #ffbc83;
+  color: #1b3037;
+}
+.office {
+  overflow-wrap: anywhere;
+}
+
+.studio {
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--line);
+  margin-top: 5px;
+}
+.desks {
+  display: flex;
+  justify-content: safe center;
+  gap: 4px;
+  overflow-x: auto;
+  background:
+    url("./studio.svg") center top / 100% 140px no-repeat,
+    linear-gradient(#ffe1af 140px, #fff3da 140px);
+  padding: 30px 6px 6px;
+  scrollbar-width: thin;
+  scroll-snap-type: x proximity;
+}
+.desks button {
+  flex: 0 0 143px;
+  padding: 0;
+  gap: 0;
+  flex-direction: column;
+  justify-content: flex-start;
+  background: none;
+  color: #203e40;
+  border: 0;
+  scroll-snap-align: center;
+  outline-offset: -3px;
+}
+.desks b,
+.desks small {
+  max-width: 141px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.desks b {
+  margin-top: 18px;
+  font-size: 14px;
+}
+.desks small {
+  color: #495e5c;
+  margin: 1px 0 3px;
+  font-size: 12px;
+}
+.desks i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #939b99;
+  margin-right: 5px;
+}
+.desks i.online {
+  background: #13885f;
+}
+.desks i.break {
+  background: #ec924a;
+}
+.desks .onAir i {
+  background: #ef623f;
+}
+.desks .onAir small {
+  color: #a03920;
+  font-weight: 800;
+}
+.desks .chosen b,
+.desks button:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.studioBar {
+  padding: 7px 15px;
+  min-height: 44px;
+  font-size: 13px;
+}
+.studioBar span {
+  color: var(--muted);
+}
+.studioBar b {
+  color: var(--ink);
+}
+.studioBar button {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+.studioBar button:first-of-type {
+  margin-left: auto;
+}
+.studioBar .inviteFast {
+  background: var(--mint);
+  color: var(--green);
+  border: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .desks .computer {
+    transition: transform 0.18s ease-out;
+  }
+  .desks button:hover .computer,
+  .desks .chosen .computer {
+    transform: translateY(-4px);
+  }
+  .desks .onAir .computer {
+    animation: hop 0.32s ease-out;
+  }
+  @keyframes hop {
+    50% {
+      transform: translateY(-8px) rotate(3deg);
+    }
+  }
+}
+.moodBubble {
+  position: absolute;
+  top: 3px;
+  z-index: 2;
+  background: var(--card);
+  border-radius: 14px;
+  padding: 6px 10px;
+  box-shadow: 0 2px 6px #0002;
+  max-width: 145px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.desks button {
+  position: relative;
+}
+.moodBubble {
+  position: absolute;
+  top: 3px;
+  z-index: 2;
+  background: var(--card);
+  border-radius: 14px;
+  padding: 6px 10px;
+  box-shadow: 0 2px 6px #0002;
+  max-width: 145px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.desks button {
+  position: relative;
+}
+.studioControls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.roomSwitch {
+  display: flex;
+  gap: 5px;
+  overflow: auto;
+  flex: 1;
+}
+.roomSwitch button,
+.modeButton {
+  font-size: 12px;
+  padding: 8px 10px;
+  white-space: nowrap;
+}
+.moodTabs,
+.moodPalette {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.moodPalette button {
+  font-size: 21px;
+  padding: 5px;
+}
+}

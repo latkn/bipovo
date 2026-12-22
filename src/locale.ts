@@ -27,6 +27,8 @@ window.addEventListener("storage", event => {
 
 // Keep server messages intact on the wire. Localize only known errors.
 const errors = new Map<string,string>([
+  ["Тихо позвать можно раз в минуту", "You can send a silent nudge once a minute"],
+  ["Коллега сейчас недоступен", "This person is unavailable right now"],
   [
     "Восстановить офис может только владелец",
     "Only the owner can restore the village"

@@ -1,6 +1,7 @@
 (() => {
   const key="bipovo.faults.v1";
   const labels={ui:"Ошибка интерфейса",resource:"Не загрузился ресурс",async:"Сбой фоновой задачи",style:"Заблокирован стиль",connection:"Нет подтверждения связи",scene:"Не сохранена обстановка",service:"Ошибка службы",audio:"Ошибка аудио"};
+  labels.sceneLoad="Не удалось загрузить обстановку";
   const read=()=>{
     try {
       return JSON.parse(localStorage.getItem(key)||"[]").filter(x=>Number.isSafeInteger(x?.time)&&x.time>Date.now()-7*86400000&&Object.hasOwn(labels,x.code)&&typeof x.code==="string"&&/^\d+\.\d+\.\d+$/.test(x.version)).slice(-100);

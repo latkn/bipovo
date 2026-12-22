@@ -13,6 +13,7 @@ function sendTableEvent(m){
 }
 // Transient table motion. Only the normal drop commits a scene revision.
 const motions = new Map();
+window.hasTableMotion=()=>[...motions.keys()].some(el=>el.isConnected);
 let lastMotion = -Infinity, holdMotion;
 function endMotion() {
   clearInterval(holdMotion);
