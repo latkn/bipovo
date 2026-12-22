@@ -607,6 +607,9 @@ function decorateProps() {
   for (const el of document.querySelectorAll(".placed")) {
     const id = d.objects[+el.dataset.object]?.id;
     el.dataset.prop = id;
+    const title = library[id - 8]?.title?.trim();
+    if (title && !["Мой предмет","My item"].includes(title)) el.dataset.toyName = title;
+    else delete el.dataset.toyName;
     const obj=d.objects[+el.dataset.object];
     dressToy(el,obj);
     if(id===100 || id===goldId || (isParcel(id)&&parcelKind(id)===1)){

@@ -592,7 +592,7 @@ function addToy(id,point){
 function customToy(){
   hideChest();
   show("Свой предмет",'<details class="promptBox"><summary>1. Получить пиксельный предмет по фото</summary><p class="hint">Прикрепи фото в генераторе изображений и добавь этот запрос.</p>'+copyBox(promptText)+'</details>'+
-    '<div class="group">2. Загрузить готовую картинку</div><label class="loadSong">Выбрать PNG или WebP<input type="file" id="toyFile" accept="image/png,image/webp" hidden></label><div id="toyPreview"></div><label class="field">Название<input id="toyName" maxlength="24" placeholder="Барсик Сани"></label><p class="hint" id="toyHint">Лучше с прозрачным фоном. Картинка попадёт в копию офиса.</p><button id="keepToy" class="primary" disabled>Добавить в сундук</button>',"furnish");
+    '<div class="group">2. Загрузить готовую картинку</div><label class="loadSong">Выбрать PNG или WebP<input type="file" id="toyFile" accept="image/png,image/webp" hidden></label><div id="toyPreview"></div><label class="field">Имя · необязательно<input id="toyName" maxlength="24" placeholder="Барсик Сани"></label><p class="hint" id="toyHint">Лучше с прозрачным фоном. Картинка попадёт в копию офиса.</p><button id="keepToy" class="primary" disabled>Добавить в сундук</button>',"furnish");
   let url;
   $("toyFile").onchange=async e=>{
     const f=e.target.files[0];if(!f)return;
@@ -609,7 +609,7 @@ function customToy(){
     }catch{if(save.isConnected)$("toyHint").textContent="Выбери PNG или WebP до 5 МБ."}
   };
   $("keepToy").onclick=()=>{if(!url||library.length>=24){$("toyHint").textContent="В сундуке уже 24 своих предмета.";return}
-    library.push({title:$("toyName").value.trim()||"Мой предмет",url});saveRooms();furnish()};
+    library.push({title:$("toyName").value.trim(),url});saveRooms();furnish()};
 }
 // Pointer capture may synthesize a click on the original item after pointerup.
 // Only consume the click of that gesture, including when a redraw retargets it.

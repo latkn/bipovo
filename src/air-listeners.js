@@ -81,13 +81,13 @@
     else listeners.delete(m.from);
     render();
   };
-  window.airAudienceUpdate = playing => {
+  window.airAudienceUpdate = (playing, heartbeat = false) => {
     localPlaying = !!playing;
-    publish();
+    publish(heartbeat);
     render();
   };
   setInterval(() => {
-    publish(true);
+    publish();
     if (published === null && (!room() || dj() !== me.id)) listeners.clear();
     render();
   }, 4000);

@@ -639,6 +639,8 @@ function miniDemo() {
 }
 function people() {
   hideMood();
+  // Same visual seats on every client. DOM indices still map to team (self first).
+  const seats = team.filter(p=>p.room===me.room).map(p=>p.id).sort();
   $("desks").innerHTML = team
     .map((p, i) => {
       if (p.room !== me.room) return "";
@@ -672,7 +674,7 @@ function people() {
         label(p) +
         "</small>";
       const cls = "seat" + (tx && listening(p) ? " receiving" : "");
-      return '<div class="' + cls + '">' + body + "</div>";
+      return '<div style="order:' + seats.indexOf(p.id) + '" class="' + cls + '">' + body + "</div>";
     })
     .join("");
   renderMini();

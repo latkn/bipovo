@@ -133,6 +133,8 @@ try {
     for(let i=0;i<10;i++)efirNotify("music",{room:"a",from:"2",data:btoa(packet)});
   });
   await p.waitForFunction(()=>eventsOut.some(e=>e.value?.op==="listener"&&e.value.playing===true&&e.value.dj==="2"));
+  await p.waitForTimeout(650);
+  assert.equal(await p.evaluate(()=>{return eventsOut.filter(e=>e.value?.op==="listener").at(-1).value.playing}),true,"short music gap should not drop a listener");
   await p.waitForFunction(()=>eventsOut.some(e=>e.value?.op==="listener"&&e.value.playing===false));
   assert.deepEqual(errors,[]);
   console.log("PASS reactions, audience, Opus tape draft / publish / listen / cancel");

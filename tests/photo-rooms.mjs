@@ -69,12 +69,17 @@ try {
     };
     efirUpdate(data);
   });
-  await p.evaluate(()=>{data.scene={rev:3,byRoom:{a:{sky:3,left:0,right:6,objects:[{id:106,x:45,y:50}]}}};efirUpdate(data)});
+  await p.evaluate(()=>{data.scene={rev:3,library:[{title:"Кот",url:document.createElement("canvas").toDataURL()}],byRoom:{a:{sky:3,left:0,right:6,objects:[{id:8,x:18,y:55},{id:106,x:45,y:50}]}}};efirUpdate(data)});
   // A second view receives only transient messages until the pointer is released.
   const q = await p.context().newPage();
   q.on("pageerror", e=>errors.push(e.message));
   await q.goto("http://localhost:14642/index.html");
-  await q.evaluate(d=>efirUpdate(d),await p.evaluate(()=>data));
+  await q.evaluate(d=>efirUpdate({...d,id:"2"}),await p.evaluate(()=>data));
+  const visibleOrder=page=>page.evaluate(()=>[...document.querySelectorAll("#desks .seat")].sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(el=>el.classList.contains("yourself")?me.name:el.querySelector("b").textContent));
+  assert.deepEqual(await visibleOrder(q),await visibleOrder(p));
+  const cat=q.locator("[data-prop=\"8\"]");
+  await cat.hover();
+  assert.equal(await cat.evaluate(el=>getComputedStyle(el,"::before").content),JSON.stringify("Кот"));
   const selector='[data-prop="106"]';
   const start = await p.locator(selector).boundingBox();
   const remote = q.locator(selector);
@@ -110,10 +115,11 @@ try {
       data.peers[0].room=room;
       efirUpdate(data);
     },{room,order,transmitting});
+    assert.equal(await p.locator('[data-prop="8"]').count(),room==='a'?1:0,room+' custom');
     assert.equal(await p.locator('.instantPrint').count(),room==='a'?1:0,room+' '+order);
     if(room==='a')assert.deepEqual(await spot(),original);
   }
-  await visit('b','abcd');
+  await visit('b','abcd',true);
   await visit('a','abcd');
   await visit('b','bacd');
   await visit('a','bacd');

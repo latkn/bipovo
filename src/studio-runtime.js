@@ -242,6 +242,7 @@ function updatePanel(data) {
     roomKey = data.key || defaultKey;
     bridge("volume", volume);bridge("output",localStorage.getItem("bipovo.output")||"");
   }
+  const switchedHut = keys[me.room] !== own.room || changed;
   Object.assign(me, {
     id: own.id,
     name: own.name,
@@ -299,7 +300,7 @@ function updatePanel(data) {
   ]);
   if (signature !== stamp) {
     signature = stamp;
-    if (!tx) draw();
+    if (!tx || switchedHut) draw();
     else people();
     musicSync();
     if(!widgetOnly)window.refreshBoardThumb?.();

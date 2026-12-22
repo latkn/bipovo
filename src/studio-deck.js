@@ -74,7 +74,7 @@ function syncMusicAudience() {
   const playing = !!(s?.gain && !s.stream && !deckMuted && volumeLevel > 0 &&
     !stopped(me) && !me.offline && guest() && s.ctx.state === "running" &&
     s.room === keys[me.room] && s.id === window.dj?.id &&
-    layout(me.room).deckState !== "stored" && s.time > s.ctx.currentTime);
+    layout(me.room).deckState !== "stored" && s.time > 0 && s.time + 1.5 > s.ctx.currentTime);
   if (playing !== audiencePlaying) {
     audiencePlaying = playing;
     window.airAudienceUpdate?.(playing);
@@ -312,7 +312,12 @@ function listenDeck() {
           if (s.time < ctx.currentTime) s.time = ctx.currentTime + 0.12;
           node.start(s.time);
           s.time += b.duration;
-          if (!audiencePlaying) syncMusicAudience();
+          if (!audiencePlaying || performance.now() >= (s.nextReport || 0)) {
+            s.nextReport = performance.now() + 4000;
+            const alreadyPlaying = audiencePlaying;
+            syncMusicAudience();
+            if (alreadyPlaying && audiencePlaying) window.airAudienceUpdate?.(true, true);
+          }
         } finally {
           data.close();
         }

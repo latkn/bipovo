@@ -17,7 +17,7 @@
     back: "Кто-то вернулся с перерыва",
     wave: "Мне помахали",
     "meow": "Мяуканье кота",
-    prepare: "За 10 секунд до перерыва",
+    prepare: "Обратный отсчёт перед перерывом",
     breakStart: "Начало перерыва",
     breakEnd: "Конец перерыва",
   };
@@ -99,15 +99,15 @@
       return;
     }
     if (kind === "toys") { tone(330, 0, 0.4, 0.22, "sine"); return; }
+    if (kind === "prepare") { tone(784, 0, 0.12, 0.48, "sine"); return; }
     const notesByCue = {
-      prepare: [659, 880],
       breakStart: [784, 659, 523, 392],
       breakEnd: [523, 659, 784, 1047],
       arrive: [523, 659, 784],
       room: [587, 880],
       back: [784, 659, 988],
     }[kind];
-    const rest = kind === "prepare" || kind.startsWith("break");
+    const rest = kind.startsWith("break");
     notesByCue.forEach((f, i) => tone(f, (rest ? 0.19 : 0.11) * i, rest ? 0.55 : 0.4, 0.65));
   }
   window.playVillageCue = (kind, force = false) => play(kind, force);

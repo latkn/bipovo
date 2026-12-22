@@ -177,3 +177,6 @@ linear-gradient(#dd9c62 0 3px,#f9c68d 3px 7px,#ffe3b4 7px,#ffda9d 100%)}
 #cabin .studio .view.villageView,.panorama.villageView{background-size:100% 100%;background-repeat:no-repeat;image-rendering:pixelated}
 .vistaLife{display:block;width:100%;height:100%;pointer-events:none;image-rendering:pixelated}
 #cabin .tableTrack.long .studio .view.villageView{width:100vw;transform:translateX(var(--vistaScroll,0px))}
+
+.playmat .placed[data-toy-name]:is(:hover,:focus-visible):not(:active){z-index:90;overflow:visible}
+.playmat .placed[data-toy-name]:is(:hover,:focus-visible):not(:active)::before{content:attr(data-toy-name);position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);width:max-content;max-width:132px;white-space:normal;overflow-wrap:anywhere;pointer-events:none;background:#fff0c1;color:#422739;border:2px solid #392136;box-shadow:0 3px #8f5142;padding:3px 8px;font:bold 13px/1.3 Manrope,sans-serif;z-index:1}

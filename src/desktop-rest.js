@@ -21,10 +21,10 @@
       else if (!active && last.active &&
         (e.day.done > last.done || (!e.cfg.stats && last.left <= 2)))
         cue = "breakEnd";
-      else if (warning && !last.warning && !last.active && !e.away)
+      else if (warning && left < last.left && !last.active && !e.away)
         cue = "prepare";
       if (cue) window.playVillageCue?.(cue, true);
     }
-    last = { active, warning, left, done: e.day.done };
+    last = { active, left, done: e.day.done };
   };
 })();
