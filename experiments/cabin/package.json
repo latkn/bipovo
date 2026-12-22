@@ -1,0 +1,12 @@
+{
+  "name": "bipovo-cabin-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bench": "node bench.mjs"
+  },
+  "dependencies": {
+    "pixi.js": "8.24.0",
+    "puppeteer-core": "24.43.1"
+  }
+}
