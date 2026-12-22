@@ -1,8 +1,16 @@
 (()=>{
  const icons=window.airIcons, seat=p=>[...document.querySelectorAll("#desks .seat")][team.filter(t=>t.room===me.room).indexOf(p)];
- const buttons=(limit=icons.length)=>(limit===5?[0,5,12,8,2]:icons.map((_,i)=>i)).map(i=>{const {label,svg}=icons[i];return '<button class="airChoice" aria-label="'+label+'" data-emote="'+i+'">'+svg+'</button>'}).join("");
  const fly=installThrows(icons,seat);
+ const {buttons,mine,gifts,send}=reactionPlay(fly,seat);
  let menu;
+ window.addEventListener("click",e=>{
+   const computer=e.target.closest("#desks .waveComputer,#desks .machine,#desks .myDevice");
+   if(!computer||e.target.closest(".mood"))return;
+   e.preventDefault();e.stopImmediatePropagation();
+   const target=team.find(p=>p.room===me.room&&seat(p)===computer.closest(".seat"));
+   const r=computer.getBoundingClientRect();
+   openMenu(target,r.left+r.width/2,r.top+16);
+ },true);
  document.addEventListener("pointerdown",e=>{if(!menu?.contains(e.target))menu?.remove()},true);
  document.addEventListener("keydown",e=>{if(e.key==="Escape")menu?.remove()});
  document.addEventListener("contextmenu",e=>{
@@ -14,23 +22,25 @@
  function openMenu(target,x,y){
    menu?.remove();
    menu=document.createElement("div");menu.className="airMenu";
-   menu.innerHTML=buttons()+'<small>Выбери реакцию</small>';document.body.append(menu);
+   if(!target)return;
+   menu.classList.toggle("ownPlay",target===me);
+   menu.innerHTML=buttons(target===me?mine:gifts)+'<small>'+(target===me?"Мои эмоции":esc(target.name))+'</small>';document.body.append(menu);
    menu.style.left=Math.min(innerWidth-menu.offsetWidth-8,Math.max(8,x-menu.offsetWidth/2))+"px";
    menu.style.top=Math.max(8,y-menu.offsetHeight-9)+"px";
    menu.onpointerover=e=>{const b=e.target.closest("[data-emote]");if(b)menu.querySelector("small").textContent=b.ariaLabel};
-   menu.onclick=e=>{const btn=e.target.closest("[data-emote]");if(btn)fly(target,+btn.dataset.emote);menu.remove()};
+   menu.onclick=e=>{const btn=e.target.closest("[data-emote]");if(btn)send(target,+btn.dataset.emote);menu.remove()};
  }
  let until=0,who,repeat;
  const strip=document.createElement("div");strip.className="airStrip";
  strip.onclick=e=>{const more=e.target.closest(".airMore");if(more&&who){
-     const r=more.getBoundingClientRect();openMenu(who,r.left+r.width/2,r.top);return;
+     const r=more.getBoundingClientRect();openMenu(me,r.left+r.width/2,r.top);return;
    }
-   const b=e.target.closest("[data-emote]");if(b&&who)fly(who,+b.dataset.emote)};
+   const b=e.target.closest("[data-emote]");if(b&&who)send(me,+b.dataset.emote)};
  function talk(){
    const p=team.find(t=>t!==me&&t.room===me.room&&!t.offline&&!t.away&&t.mode==="open");
    if(!p||tx)return;
    repeat?.remove();who=window.demoSpeaker=p;until=Date.now()+(window.throwDemo?90000:24000);
-   strip.innerHTML="<b>"+esc(p.name)+" в эфире</b>"+buttons(5)+'<button class="airChoice airMore" aria-label="Ещё реакции">•••</button>';
+   strip.innerHTML="<b>"+esc(p.name)+" в эфире</b>"+buttons(mine.slice(0,5))+'<button class="airChoice airMore" aria-label="Ещё реакции">•••</button>';
    people();
  }
  const phones='<svg viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M5 1h6v2H5zM3 3h2v2H3zm8 0h2v2h-2zM1 5h2v3h3v7H2v-2H1zm12 0h2v8h-1v2h-4V8h3z"/></svg>';
@@ -132,16 +142,4 @@
  const d=layout(me.room);
  if(!d.objects.some(o=>o.id===199))d.objects.push({id:199,x:44,y:53});
  renderDecor();talk();tick();setInterval(tick,120);
- if(window.throwDemo){
-   const volley=document.createElement("button");volley.className="airRepeat volley";volley.textContent="Залп от коллег";
-   volley.onclick=()=>{
-     const peers=team.filter(p=>p!==me&&p.room===me.room&&!p.offline&&!stopped(p));
-     if(!peers.length)return;
-     volley.disabled=true;
-     [5,12,5,12].forEach((id,j)=>setTimeout(()=>fly(me,id,peers[j%peers.length]),j*320));
-     setTimeout(()=>volley.disabled=false,1600);
-   };
-   function dock(){if(!volley.isConnected)$("caption").append(volley)}
-   dock();setInterval(dock,200);
- }
 })();

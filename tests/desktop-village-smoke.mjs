@@ -74,7 +74,7 @@ try {
   assert.equal(await p.evaluate(()=>eventsOut.findLast(e=>e.op==="peerVolume").value.level),145);
   await p.keyboard.press("Escape");
   await p.evaluate(()=>{efirNotify("wave","2");efirUpdate(data)});
-  assert.equal(await p.locator("#desks .visitorWave").innerText(),"Аня");
+  assert.match(await p.locator("#desks .visitorWave").getAttribute("aria-label"),/Аня/);
   assert.equal(await p.locator("body [title]").count(),0);
   await p.evaluate(()=>{const copy={...data,peers:data.peers.slice(0,1)};efirUpdate(copy)});
   assert.ok(await p.isEnabled("#ptt"));
@@ -82,6 +82,19 @@ try {
   await p.screenshot({ path: ".tmp-room6.png" });
 
   await p.evaluate(() => run("person:0"));
+  assert.equal(await p.inputValue("#packSelect"),"retro");
+  assert.equal(await p.inputValue("#message"),"Я тут новенький");
+  assert.equal(await p.evaluate(()=>me.emoji),"👋");
+  assert.equal(await p.evaluate(()=>status(team[1])),"Я тут новенький");
+  await p.selectOption("#packSelect","cute");
+  await p.fill("#message","На созвоне");
+  await p.dispatchEvent("#message","keydown",{key:"Enter",isComposing:true});
+  assert(await p.isVisible("#message"));
+  await p.press("#message","Enter");
+  assert(!(await p.isVisible("#popup")));
+  await p.evaluate(()=>run("person:0"));
+  assert.equal(await p.inputValue("#message"),"На созвоне");
+  assert.equal(await p.inputValue("#packSelect"),"cute");
   const badge = await p
     .locator("#popup .pixel")
     .first()
@@ -102,7 +115,7 @@ try {
   await p.click('[data-act="network"]');
   await p.waitForSelector('[data-act="network"] small[role=status]');
   await p.click('[data-act="roomEdit:0"]');
-  assert.equal(await p.locator(".houseGallery button svg").count(), 24);
+  assert.equal(await p.locator(".houseGallery button svg").count(), 36);
   await p.screenshot({ path: ".tmp-icons061.png" });
   await p.keyboard.press("Escape");
   const toy = p.locator(".placed:not(.boardProp)").first();

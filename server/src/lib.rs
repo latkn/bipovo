@@ -220,6 +220,13 @@ fn decorate(o: &Office, src: &Value, import: bool, rev: u64) -> Res<Office> {
     changed.studio = Some(json!({"title":changed.name,"library":library,"byRoom":decor,"rev":rev}));
     Ok(changed)
 }
+// Same press, five 20 ms frames behind. Never store audio on the host.
+fn valid_repair(current: &[u8], old: &[u8]) -> bool {
+    (13..=1287).contains(&old.len()) && old[0] == 128 && old[1] & 127 == 111
+        && current[8..12] == old[8..12]
+        && u16::from_be_bytes([current[2], current[3]])
+            .wrapping_sub(u16::from_be_bytes([old[2], old[3]])) == 5
+}
 fn field_audio(v: &Value) -> String {
     v["data"]
         .as_str()
@@ -646,7 +653,7 @@ impl Hub {
                 let frame = json!({"type":"music","from":uid,"room":room,"data":data});
                 for other in peers
                     .values()
-                    .filter(|x| x.room == room && x.id != uid && x.tx.capacity() > 5)
+                    .filter(|x| x.room == room && x.id != uid && x.tx.capacity() > 16.min(x.tx.max_capacity() / 3))
                 {
                     other.send(frame.clone());
                 }
@@ -666,7 +673,14 @@ impl Hub {
                 {
                     return Ok(());
                 }
-                let frame = json!({"type":"rtp","scope":scope,"room":room,"data":data,"from":uid});
+                let mut frame = json!({"type":"rtp","scope":scope,"room":room,"data":data,"from":uid});
+                if let Some(copy) = v["repair"].as_str().filter(|s| s.len() <= 1800) {
+                    if let Ok(old) = STANDARD.decode(copy) {
+                        if valid_repair(&bytes, &old) {
+                            frame["repair"] = Value::String(copy.to_owned());
+                        }
+                    }
+                }
                 for listener in peers.values() {
                     if listener.id != uid
                         && listener.accepts(&scope, &room)
@@ -993,13 +1007,17 @@ pub async fn serve(
     };
     let mut tick = interval(Duration::from_secs(1));
     let mut count = 0;
-    let mut packets = 0;
+    let mut drag_frames = 0;
+    let mut voice_frames = 0;
+    let mut music_frames = 0;
     let mut idle = 0;
     loop {
         tokio::select! {
             _ = tick.tick() => {
                 count=0;
-                packets=0;
+                drag_frames=0;
+                voice_frames=0;
+                music_frames=0;
                 idle+=1;
                 if idle>40 {break}
                 let mut hub=h.lock().await;
@@ -1013,10 +1031,15 @@ pub async fn serve(
                 let Some(s)=frame else {break};
                 idle=0;
                 if s["op"]=="rtp" || s["op"]=="music" {
-                    // 50 Opus frames/s under normal conditions. Allow small bursts.
-                    packets+=1;
-                    if packets>160 {break}
-                    if packets>130 {continue}
+                    // Independent burst budgets: music cannot consume the radio allowance.
+                    if s["op"]=="rtp" {voice_frames+=1} else {music_frames+=1}
+                    if voice_frames+music_frames>240 {break}
+                    if (s["op"]=="rtp" && voice_frames>110) ||
+                       (s["op"]=="music" && music_frames>80) {continue}
+                } else if s["op"]=="toy" && s["data"]["kind"]=="drag" {
+                    drag_frames+=1;
+                    if drag_frames>60 {break}
+                    if drag_frames>24 || s.to_string().len()>1024 {continue}
                 } else {
                     count+=1;
                     if count>15 {break}
@@ -1175,6 +1198,18 @@ mod tests {
         let first=a.room.clone();
         let second=b.room.clone();
         play::assert_kicks(&first,&second);
+    }
+    #[test]
+    fn repair_is_bound_to_press_and_sequence() {
+        let mut current = [0u8; 13];
+        current[..4].copy_from_slice(&[128,111,0,2]);
+        let mut old = current;
+        old[2..4].copy_from_slice(&65533u16.to_be_bytes());
+        assert!(valid_repair(&current, &old));
+        assert!(!valid_repair(&current, &current));
+        old[10] = 4;
+        assert!(!valid_repair(&current, &old));
+        assert!(!valid_repair(&current, &[]));
     }
     #[test]
     fn toy_save_validation() {

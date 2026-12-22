@@ -53,7 +53,6 @@ nav.lastChild.onclick = () =>
       : Math.floor(selected / 3) * 3 + 3,
   );
 function exitMap() {
-  bridge("mapOpen", false);
   town.hidden = true;
   document.querySelector("main").inert = false;
   $("village").focus({ preventScroll: true });
@@ -74,7 +73,6 @@ extra.onclick = exitMap;
 $("village").onclick = () => {
   stop();
   town.hidden = false;
-  bridge("mapOpen", true);
   document.querySelector("main").inert = true;
   selectHouse(me.room);
 };

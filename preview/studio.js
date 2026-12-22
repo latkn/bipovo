@@ -68,8 +68,8 @@ const modes = {
 };
 const me = {
   name: "Миша",
-  emoji: "🎧",
-  text: "На волне",
+  emoji: "👋",
+  text: "Я тут новенький",
   mode: "open",
   color: "#ffbb79",
   room: 0,
@@ -1235,7 +1235,7 @@ const cute = [
   [1245, 1110, 142],
 ];
 const cuteMap = new Map([...badgeMap.keys()].map((k, i) => [k, cute[i]]));
-me.pack = "cute";
+me.pack = "retro";
 function badge(key, pack = me.pack) {
   if (!key) return "";
   const sheet = imports.get(pack);
@@ -1417,6 +1417,12 @@ function edit() {
     switchPack(e.target.value);
     edit();
     $("packSelect").focus();
+  };
+  $("message").onkeydown = (e) => {
+    if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    e.stopPropagation();
+    close();
   };
   $("message").oninput = (e) => {
     draft.text = e.target.value;

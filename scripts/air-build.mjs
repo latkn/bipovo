@@ -1,3 +1,4 @@
+import {art,effects,sounds} from "./air-assets.mjs";
 import fs from "node:fs";
 const read=f=>fs.readFileSync(f,"utf8");
 export function installAir(dir){
@@ -17,8 +18,9 @@ export function installAir(dir){
    ["if (id === 106) el.onclick = camera;", "if(id===199)el.onclick=()=>window.openRecorder();if (id === 106) el.onclick = camera;"]
  ]);
  patch("panel2.js",[["function start() {","function start() {if(window.airRecording?.())return;"]]);
- const css=read("preview/air.css")+read("src/air.css");
+ const css=read("preview/air.css")+read("src/air.css")+read("preview/air-play.css");
  patch("index.html",[["</style>",css+"</style>"],["</body>",'<script src="air.js"></script></body>']]);
- const files=["preview/air-art.js","preview/air-sounds.js","preview/air-effects.js","src/air-recorder.js","src/air-listeners.js","src/air.js"];
- fs.writeFileSync(dir+"air.js",files.map(read).join("\n;\n"));
+ const play=read("preview/air-play.js").replace(/ let example=0;[\s\S]*?(?= return \{buttons,mine)/,"");
+ const files=["src/air-recorder.js","src/air-listeners.js","src/air.js"];
+ fs.writeFileSync(dir+"air.js",[art,read("preview/air-detail.js"),sounds,play,effects,...files.map(read)].join("\n;\n"));
 }

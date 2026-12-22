@@ -129,7 +129,9 @@ impl Hub {
                     return;
                 }
                 let msg = json!({"type":"toy","from":uid,"room":p.room,"data":data});
-                for other in peers.values().filter(|other| other.id != uid) {
+                for other in peers.values().filter(|other| {
+                    other.id != uid && (kind != "drag" || other.room == p.room)
+                }) {
                     other.send(msg.clone());
                 }
                 return;

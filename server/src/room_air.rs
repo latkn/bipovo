@@ -117,7 +117,7 @@ impl Hub {
         match op {
             "reaction" => {
                 let permitted = allow(&mut peer.air_rate.reaction, 250);
-                let Some(index) = v["index"].as_u64().filter(|&i| i < 15) else {
+                let Some(index) = v["index"].as_u64().filter(|&i| i < 33) else {
                     return Ok(());
                 };
                 let Some(target) = v["target"].as_str() else {

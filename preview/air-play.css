@@ -1,0 +1,47 @@
+
+#desks .waveComputer .pixel{display:none!important}
+#desks .seat .machine{cursor:pointer}
+.airMenu.ownPlay{grid-template-columns:repeat(4,40px)}
+.airMenu:not(.ownPlay) .airChoice:nth-child(-n+5){background:#355054;box-shadow:inset 0 2px #62857c}
+body .airMenu button.airChoice:hover,body .airMenu button.airChoice:focus-visible{background:#a15744;transform:translateY(-2px)}
+.playDock{position:fixed;bottom:14px;left:14px;z-index:1900}
+.playDock button,.playDock label{display:flex;align-items:center;gap:10px;font-family:inherit;font-weight:700;line-height:1.2;font-size:14px;color:#ffe4a0;background:#392639;border:2px solid #21192d;box-shadow:inset 0 2px #85515b,0 3px #21192d;border-radius:4px;padding:8px 12px;cursor:pointer}
+.playDock div{position:absolute;bottom:calc(100% + 10px);width:216px;background:#302134;padding:5px;border:2px solid #f6be77;box-shadow:0 0 0 3px #21192d}
+.playDock div button,.playDock label{width:100%;border:0;box-shadow:none;background:transparent}
+.playDock button:hover:hover{background:#75404b}
+.playDock label{border-top:2px solid #735164;color:#a7ead1}
+.playDock input{accent-color:#6cddb9}
+.playDock svg{width:25px;height:25px}
+.playCharm{position:absolute;z-index:50;top:32%;left:50%;pointer-events:none;transform:translate(-50%,-50%);width:40px}
+.playCharm svg{width:100%;height:auto}
+
+.playCrown{top:29%;width:58px}
+.playBit{height:6px;width:5px;top:46%}
+
+
+.playShield,.playWipe,body button.caughtSnow{position:fixed;z-index:2995;translate:-50% -50%;pointer-events:none}
+.playShield>svg{display:block;width:100%;transform-origin:50% 85%;animation:shieldPop .36s ease-out}
+@keyframes shieldPop{0%{scale:.2 .6}70%{scale:1.12 1.05}100%{scale:1}}
+.playWipe{aspect-ratio:62/36}
+.playWipe svg{display:block;width:100%;overflow:visible}
+body .airMenu{grid-template-columns:repeat(5,46px)}
+body .airMenu.ownPlay{grid-template-columns:repeat(4,46px)}
+body .airMenu .airChoice{width:46px;height:46px}
+body .airMenu .airChoice svg{width:36px;height:36px}
+#desks .visitorWave .palm svg{width:28px;height:28px}
+body button.caughtSnow{aspect-ratio:1;pointer-events:auto;cursor:pointer;padding:0;min-width:0;min-height:0;height:auto;translate:-50% -50%;background:none;box-shadow:none;border:0;animation:snowMelt 3.7s linear both}
+.caughtSnow svg{width:100%;height:100%;display:block;filter:drop-shadow(0 2px 0 #68cef1)}
+.caughtSnow:hover svg{scale:1.14;filter:drop-shadow(0 0 4px #fff)}
+.caughtSnow:after{content:"";position:absolute;background:#abedff;width:4px;height:6px;bottom:1px;left:45%;animation:snowDrip 1s infinite}
+@keyframes snowDrip{to{transform:translateY(12px);opacity:0}}
+@keyframes snowMelt{0%{scale:1.28 .76}7%,48%{scale:1}90%{scale:.72 .48;opacity:1}100%{scale:.5 .1;opacity:0}}
+
+.flyingHello{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);pointer-events:none}
+
+.playFrost{position:fixed;z-index:2992;pointer-events:none;translate:-50% -50%;image-rendering:pixelated;animation:thaw 3.05s both}
+@keyframes thaw{0%{opacity:0;clip-path:inset(40% 42%)}14%,70%{clip-path:inset(0);opacity:1}100%{opacity:0;clip-path:inset(0)}}
+.playDock div{max-height:calc(100dvh - 90px);overflow-y:auto}
+
+.blockedProp{width:42px;position:absolute;left:50%;top:50%;translate:-50% -50%}
+.blockedProp svg{display:block;width:100%}
+@media(prefers-reduced-motion:reduce){.playShield>svg{animation:none}}

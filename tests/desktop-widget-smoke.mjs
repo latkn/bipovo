@@ -69,7 +69,7 @@ try {
     );
     await p.waitForTimeout(500);
     assert(!(await p.getByText("Не удалось загрузить обстановку").isVisible()));
-    const wave = p.locator("#mini .visitorWave");
+    const wave = p.locator(".miniSender");
     assert.equal(await wave.innerText(), "Регина");
     const b = await wave.boundingBox();
     assert(

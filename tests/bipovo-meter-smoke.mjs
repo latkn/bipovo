@@ -167,8 +167,20 @@ try {
     };
     await audio.start(
       out.stream,
-      function send(packet) {
-        audio.receive("b", packet);
+      function send(packet,repair) {
+        if(n<50){
+          // Simulate dropping the start, an internal 100 ms burst and one isolated frame.
+          if(n!==0 && (n<14 || n>=19) && n!==30)
+            audio.receive("repairPath",packet,repair);
+          if(n===49)window.recoveredCount=audio.streams.get("repairPath").order.next;
+          if(n===0)window.expectedEnd=(new DataView(Uint8Array.from(atob(packet),c=>c.charCodeAt(0)).buffer).getUint16(2)+50)&65535;
+        }
+        // Send one real Opus frame after the next three, like a delayed IPC call.
+        if(n===6) window.oneLate=packet;
+        else {
+          audio.receive("b",packet);
+          if(n===9) audio.receive("b",window.oneLate);
+        }
         // Same generated tone, delayed in order on only the second path.
         n++;
         if(n>=12 && n<26) held.push(packet);
@@ -187,6 +199,8 @@ try {
       (i) => parseFloat(i.style.height) > 3,
     ),
   );
+  await p.waitForFunction(()=>window.recoveredCount!==undefined && window.repairPath>0.1);
+  assert(await p.evaluate(()=>window.recoveredCount===window.expectedEnd));
   await p.waitForFunction(()=>window.receiver.streams.get("delayed")?.playout.target > .32 && window.delayed > .1);
   await p.evaluate(() => {
     window.testTone.gain.value = 0;

@@ -3,6 +3,24 @@ const format = { codec: "opus", sampleRate: 48000, numberOfChannels: 1 };
 const baseDelay = 0.32;
 const maxDelay = 0.8;
 const queueLimit = 1.4;
+// A rolling 100 ms of compressed packets, scoped to one push-to-talk press.
+const repairDistance = 5;
+export class VoiceRepair {
+  private ring: string[] = [];
+  take(packet: string) {
+    this.ring.push(packet);
+    return this.ring.length > repairDistance ? this.ring.shift() : undefined;
+  }
+}
+function unpack(packet: string) {
+  if (typeof packet !== "string" || packet.length > 1800) return;
+  let raw: string;
+  try { raw = atob(packet); } catch { return; }
+  const bytes = Uint8Array.from(raw, x => x.charCodeAt(0));
+  if (bytes.length < 13 || bytes.length > 1287 || bytes[0] !== 128 || (bytes[1] & 127) !== 111) return;
+  const header = new DataView(bytes.buffer);
+  return { seq: header.getUint16(2), ssrc: header.getUint32(8), marker: !!(bytes[1]&128), data: bytes.subarray(12) };
+}
 // Seconds on the AudioContext clock. One controller per remote speaker.
 export class VoicePlayout {
   next = 0;
@@ -31,11 +49,67 @@ export class VoicePlayout {
     return { start, rate };
   }
 }
+// Hold only packets behind a hole, using time already reserved for playout.
+// RTP sequence numbers wrap every 65536 frames. Never wait again for the
+// same burst after its deadline, even when several frames were missing.
+export class VoiceOrder {
+  private next?: number;
+  private first = true;
+  private queue = new Map<number, { data: Uint8Array; due: number }>();
+  private timer?: ReturnType<typeof setTimeout>;
+  constructor(private emit: (data: Uint8Array) => void) {}
+
+  push(seq: number, marker: boolean, data: Uint8Array, budgetMs: number) {
+    if (this.queue.has(seq)) return;
+    if (this.next === undefined) this.next = seq;
+    const distance = (seq - this.next) & 65535;
+    if (distance >= 32768) {
+      // The first IPC notification can overtake the beginning of a press.
+      if (!this.first || distance < 65536 - 12) return;
+      this.next = seq;
+    }
+    if (marker && this.first) this.first = false;
+    const wait = this.first ? 135 : Math.min(170, Math.max(0, budgetMs - 45));
+    this.queue.set(seq, { data, due: performance.now() + wait });
+    this.drain();
+  }
+  private drain() {
+    clearTimeout(this.timer);
+    while (this.queue.size) {
+      const expected = this.next!;
+      if (this.first || !this.queue.has(expected)) {
+        let due = Infinity, nearest = 65536;
+        for (const [seq, packet] of this.queue) {
+          due = Math.min(due, packet.due);
+          nearest = Math.min(nearest, (seq - expected) & 65535);
+        }
+        const left = due - performance.now();
+        if (left > 0 && this.queue.size < 16) {
+          this.timer = setTimeout(() => this.drain(), Math.ceil(left));
+          return;
+        }
+        this.first = false;
+        this.next = (expected + nearest) & 65535;
+      }
+      const seq = this.next!;
+      const packet = this.queue.get(seq)!;
+      this.queue.delete(seq);
+      this.next = (seq + 1) & 65535;
+      this.emit(packet.data);
+    }
+  }
+  close() {
+    clearTimeout(this.timer);
+    this.queue.clear();
+  }
+}
+
 type Listener = {
   decoder: AudioDecoder;
   gain: GainNode;
   playout: VoicePlayout;
-  seq: number;
+  order: VoiceOrder;
+  retired: number[];
   ssrc: number;
   expires: number;
 };
@@ -77,7 +151,7 @@ export class HomeAudio {
   }
   async start(
     stream: MediaStream,
-    send: (data: string) => void,
+    send: (data: string, repair?: string) => void,
     valid: () => boolean,
     meterId: string,
   ) {
@@ -91,6 +165,7 @@ export class HomeAudio {
     const [ssrc, initial, clock] = crypto.getRandomValues(new Uint32Array(3));
     let seq = initial,
       frames = 0;
+    const repair = new VoiceRepair();
     const encoder = new AudioEncoder({
       error: () => {
         if (valid()) this.fail();
@@ -106,7 +181,8 @@ export class HomeAudio {
         header.setUint32(4, clock + Math.round(chunk.timestamp * 0.048));
         header.setUint32(8, ssrc);
         chunk.copyTo(bytes.subarray(12));
-        send(btoa(String.fromCharCode(...bytes)));
+        const packet = btoa(String.fromCharCode(...bytes));
+        send(packet, repair.take(packet));
       },
     });
     this.disconnect = () => {
@@ -120,7 +196,7 @@ export class HomeAudio {
       if (
         !valid() ||
         encoder.state !== "configured" ||
-        encoder.encodeQueueSize > 4
+        encoder.encodeQueueSize >= 32
       )
         return;
       let sum = 0;
@@ -145,20 +221,18 @@ export class HomeAudio {
     this.disconnect?.();
     this.disconnect = undefined;
   }
-  receive(id: string, data: string) {
-    if (typeof data !== "string" || data.length > 1800) return;
-    const bytes = Uint8Array.from(atob(data), (x) => x.charCodeAt(0));
-    if (bytes.length < 13 || bytes[0] !== 128 || (bytes[1] & 127) !== 111)
-      return;
-    const header = new DataView(bytes.buffer),
-      seq = header.getUint16(2),
-      ssrc = header.getUint32(8);
+  receive(id: string, data: string, repair?: string) {
+    const packet = unpack(data);
+    if (!packet) return;
+    const {seq,ssrc} = packet;
     let s = this.streams.get(id);
     if (!s || s.ssrc !== ssrc) {
+      if (s?.retired.includes(ssrc)) return;
       // A quick second press changes SSRC while the first phrase is still playing.
       // Keep its output connected and start the next phrase after the queued tail.
       if (s) {
         clearTimeout(s.expires);
+        s.order.close();
         if (s.decoder.state !== "closed") s.decoder.close();
       }
       const ctx = this.ctx,
@@ -212,13 +286,24 @@ export class HomeAudio {
         },
       });
       decoder.configure(format);
-      s = { decoder, gain, seq: seq - 1, ssrc, playout, expires: 0 };
+      const retired = s ? [s.ssrc, ...s.retired.slice(0, 3)] : [];
+      let stamp = 0;
+      const order = new VoiceOrder(data => {
+        if (decoder.state !== "configured" || decoder.decodeQueueSize >= 80) return;
+        decoder.decode(new EncodedAudioChunk({type:"key", timestamp:stamp, data}));
+        stamp += 20000;
+      });
+      s = { decoder, gain, order, retired, ssrc, playout, expires: 0 };
       this.streams.set(id, s);
       this.active(id, true);
     }
-    const delta = (seq - s.seq) & 65535;
-    if (!delta || delta > 32767) return;
-    s.seq = seq;
+    const ahead = s.playout.next ? s.playout.next - this.ctx.currentTime : s.playout.target;
+    if (repair) {
+      const prior = unpack(repair);
+      if (prior && prior.ssrc === ssrc && ((seq - prior.seq) & 65535) === repairDistance)
+        s.order.push(prior.seq, prior.marker, prior.data, ahead * 1000);
+    }
+    s.order.push(seq, packet.marker, packet.data, ahead * 1000);
     clearTimeout(s.expires);
     const stream = s;
     const expire = () => {
@@ -229,20 +314,14 @@ export class HomeAudio {
       else this.remove(id);
     };
     stream.expires = window.setTimeout(expire, 950);
-    if (s.decoder.decodeQueueSize < 80)
-      s.decoder.decode(
-        new EncodedAudioChunk({
-          type: "key",
-          timestamp: Math.round(header.getUint32(4) / 0.048),
-          data: bytes.subarray(12),
-        }),
-      );
+
   }
   private remove(id: string) {
     const s = this.streams.get(id);
     if (!s) return;
     clearTimeout(s.expires);
     if (s.decoder.state !== "closed") s.decoder.close();
+    s.order.close();
     s.gain.disconnect();
     this.streams.delete(id);
     if (s.playout.target > baseDelay)

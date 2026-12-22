@@ -1,5 +1,5 @@
 (() => {
- if(widgetOnly||restOnly)return;
+ if(restOnly)return;
  const en=window.airEnglish=document.documentElement.lang==="en";
  window.airRoom=()=>model?.airSupported&&!model.solo&&window.efirReady ? keys[me.room]||"" : "";
  window.airSend=(op,data={})=>{
@@ -10,10 +10,22 @@
  };
  window.airBusy=()=>tx||!!model?.transmitting;
  const occupants=()=>team.filter(p=>p.room===me.room);
- const seat=p=>[...$("desks").querySelectorAll(".seat")][occupants().findIndex(t=>t.id===p.id)];
+ const seat=p=>widgetOnly?$('mini').querySelector('.miniMe'):[...$("desks").querySelectorAll(".seat")][occupants().findIndex(t=>t.id===p.id)];
  const icons=window.airIcons;
- if(en) ["Got it","Laugh","Love","Fire","Question","Tomato","Star","Coffee","Quack","Launch","Idea","Come over","Watermelon","Hug","Watching"].forEach((label,i)=>icons[i].label=label);
- const fly=installThrows(icons,seat);
+ if(en) ["Got it","Laugh","Love","Fire","Question","Tomato","Star","Coffee","Quack","Launch","Idea","Come over","Watermelon","Hug","Watching","Applause","Touched","Boiling","Yawning","Shy","Taking notes","Wave","Egg","Cake","Snowball","Slipper","Pillow","Plunger","Banana","Bucket of water","Bouquet","Medal","Crown for a minute"].forEach((label,i)=>icons[i].label=label);
+ const fly=installThrows(icons,seat,widgetOnly);
+ const play=reactionPlay(fly,seat);
+ window.returnSnow=id=>window.airSend("reaction",{target:id,index:24});
+ if(widgetOnly){
+   window.receiveAir=m=>{
+     if(document.hidden||!window.efirReady||m.type!=="reaction"||m.target!==me.id||
+        m.room!==keys[me.room]||!Number.isInteger(m.index)||!icons[m.index])return;
+     const sender=occupants().find(p=>p.id===m.from);
+     if(sender&&sender.id!==me.id)miniSender(sender.name,icons[m.index].svg,true);
+     play.send(me,m.index,sender||{id:m.from,room:me.room},!m.mainSound);
+   };
+   return;
+ }
  let room="",menu,quickTarget="";
  const strip=document.createElement("div");strip.className="airStrip";
  const button=i=>'<button type="button" class="airChoice" aria-label="'+esc(icons[i].label)+'" data-emote="'+i+'">'+icons[i].svg+'</button>';
@@ -23,27 +35,41 @@
    if(performance.now()-lastThrow<275)return;
    lastThrow=performance.now();
    if(!occupants().some(p=>p.id===target))return;
-   window.airSend("reaction",{target,index});
+   if(!window.airSend("reaction",{target,index})){
+     if(target===me.id)receiveReaction({type:"reaction",target,index,from:me.id,room:keys[me.room]});
+     else notice(en?"Update the village host for shared reactions":"Для общих реакций обновите Бипово на компьютере хозяина");
+   }
  }
  function chooser(id,x,y){
    dismiss();
    menu=document.createElement("div");menu.className="airMenu";
-   menu.innerHTML=icons.map((_,i)=>button(i)).join("")+"<small>"+(en?"Pick a reaction":"Выбери реакцию")+"</small>";
+   menu.innerHTML=(id===me.id?play.mine:play.gifts).map(button).join("")+"<small>"+(en?"Pick a reaction":"Выбери реакцию")+"</small>";
+   if(!window.airRoom() && id!==me.id){
+     const hint=menu.querySelector("small");
+     hint.textContent=en?"The village host needs to update Bipovo":"Хозяину деревни нужно обновить Бипово";
+     menu.querySelectorAll("button").forEach(b=>b.disabled=true);
+   }
    document.body.append(menu);
    menu.style.left=Math.max(4,Math.min(innerWidth-menu.offsetWidth-6,x-menu.offsetWidth/2))+"px";
    menu.style.top=Math.max(4,y-menu.offsetHeight-8)+"px";
-   menu.onpointerover=e=>{const b=e.target.closest("[data-emote]");if(b)menu.querySelector("small").textContent=b.getAttribute("aria-label")};
+   menu.onpointerover=e=>{const b=e.target.closest("[data-emote]");if(b&&!b.disabled)menu.querySelector("small").textContent=b.getAttribute("aria-label")};
    menu.onclick=e=>{const b=e.target.closest("[data-emote]");if(b)sendReaction(id,+b.dataset.emote);dismiss()};
  }
  document.addEventListener("pointerdown",e=>{if(!menu?.contains(e.target))dismiss()},true);
  document.addEventListener("keydown",e=>{if(e.key==="Escape")dismiss()});
  window.addEventListener("blur",dismiss);
- document.addEventListener("contextmenu",e=>{
-   const seatEl=e.target.closest("#desks .seat");if(!seatEl||!window.airRoom())return;
-   const p=occupants()[[...$("desks").querySelectorAll(".seat")].indexOf(seatEl)];
-   if(!p||p.offline)return;
-   e.preventDefault();chooser(p.id,e.clientX,e.clientY);
+ window.addEventListener("contextmenu",e=>{
+   const seats=[...$("desks").querySelectorAll(".seat")];
+   const el=e.target.closest?.("#desks .seat")||seats.find(s=>{
+     const r=s.querySelector(".machine")?.getBoundingClientRect();
+     return r&&r.width&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;
+   });
+   if(!el||$("popup").open)return;
+   e.preventDefault();e.stopImmediatePropagation();
+   const peer=occupants()[seats.indexOf(el)];
+   if(peer&&!peer.offline)chooser(peer.id,e.clientX,e.clientY);
  },true);
+ document.addEventListener("click",e=>{const el=e.target.closest?.("#desks .machine,#desks .waveComputer");if(!el)return;const peer=occupants()[[...$("desks").querySelectorAll(".seat")].indexOf(el.closest(".seat"))];if(peer&&!peer.offline){e.stopImmediatePropagation();chooser(peer.id,e.clientX,e.clientY)}},true);
  strip.onclick=e=>{
    const more=e.target.closest(".airMore");
    if(more){const r=more.getBoundingClientRect();chooser(quickTarget,r.x+r.width/2,r.y);return}
@@ -53,9 +79,15 @@
    if(!window.airRoom()||m.room!==window.airRoom())return;
    if(m.type==="listener")return window.airListener(m);
    if(m.type!=="reaction")return window.tapeEvent(m);
-   if(!Number.isInteger(m.index)||!icons[m.index]||document.hidden||$("popup").open)return;
+   receiveReaction(m);
+ };
+ function receiveReaction(m){
+   if(!Number.isInteger(m.index)||!icons[m.index])return;
+   const visible=!document.hidden&&!$("popup").open;
+   if(m.target===me.id)transport.postMessage({op:"air",value:{...m,mainSound:visible}});
+   if(!visible)return;
    const from=occupants().find(p=>p.id===m.from),to=occupants().find(p=>p.id===m.target);
-   if(from&&to)fly(to,m.index,from);
+   if(from&&to)play.send(to,m.index,from);
  };
  window.refreshAir=()=>{
    const next=window.airRoom();

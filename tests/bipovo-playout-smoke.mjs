@@ -4,7 +4,7 @@ import ts from "typescript";
 const js = ts.transpileModule(fs.readFileSync("src/homeAudio.ts","utf8").replace(/^import capture.*$/m,""),{
   compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}
 }).outputText;
-const { VoicePlayout } = await import("data:text/javascript;base64,"+Buffer.from(js).toString("base64"));
+const { VoicePlayout, VoiceOrder, VoiceRepair, HomeAudio } = await import("data:text/javascript;base64,"+Buffer.from(js).toString("base64"));
 const steady = new VoicePlayout(), remote = new VoicePlayout();
 let gaps = 0, oldGaps = 0, oldNext = 0, peak = 0;
 for(let i=0;i<2000;i++){
@@ -46,3 +46,39 @@ assert.equal(holes,1);
 assert.ok(poor.target>=.5);
 console.log({holes,delayedTarget:poor.target});
 console.log({peak,gaps,oldGaps});
+
+const decoded=[];
+const order=new VoiceOrder(bytes=>decoded.push(bytes[0]));
+const put=(seq,n,marker=false)=>order.push(seq,marker,Uint8Array.of(n),320);
+put(65534,2);put(65533,1,true);
+put(0,4);put(1,5);put(1,5);
+assert.deepEqual(decoded,[1,2]);
+await new Promise(r=>setTimeout(r,55));
+put(65535,3);
+assert.deepEqual(decoded,[1,2,3,4,5]);
+put(65534,2); // duplicate
+put(3,7);put(5,9); // holes: no head-of-line stall after deadline
+await new Promise(r=>setTimeout(r,190));
+assert.deepEqual(decoded,[1,2,3,4,5,7,9]);
+put(2,6);put(7,11);order.close();
+await new Promise(r=>setTimeout(r,160));
+assert.deepEqual(decoded,[1,2,3,4,5,7,9]);
+console.log("Ordered late arrival, wrap, duplicate, timeout and cancel OK");
+
+const ring = new VoiceRepair(), restored=[];
+const playback = new VoiceOrder(data=>restored.push(data[0]));
+const listener={ssrc:0,playout:{target:.32,next:0},order:playback};
+const simulated={streams:new Map([["test",listener]])};
+globalThis.window=globalThis;
+for(let i=0;i<100;i++){
+  const bytes=Buffer.alloc(13);
+  bytes[0]=128;bytes[1]=111|(i===0?128:0);
+  bytes.writeUInt16BE((65533+i)&65535,2);bytes[12]=i;
+  const packet=bytes.toString("base64"), repair=ring.take(packet);
+  if(i<3||i>=23&&i<28||i===45)continue;
+  HomeAudio.prototype.receive.call(simulated,"test",packet,repair);
+}
+clearTimeout(listener.expires);
+playback.close();
+assert.deepEqual(restored,Array.from({length:100},(_,i)=>i));
+console.log("Restored all 100 packets in order despite 9 lost originals");

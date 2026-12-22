@@ -1,9 +1,9 @@
 // Coordinates are in the monitor's SVG viewBox. Re-read its position during a throw.
-function installThrows(icons,seat) {
+function installThrows(icons,seat,mini=false) {
  const rand=(a,b)=>a+Math.random()*(b-a), pick=a=>a[Math.floor(Math.random()*a.length)];
  const clamp=v=>Math.max(0,Math.min(1,v));
  const sounds=airSounds();
- const effects=[], previous=new Map();
+ const effects=[], previous=new Map(), hiddenFaces=new Map();
  const sprites=icons.map(({svg})=>{
    const img=new Image();
    img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg.replace("<svg ",'<svg xmlns="http://www.w3.org/2000/svg" width="52" height="52" '));
@@ -12,10 +12,14 @@ function installThrows(icons,seat) {
  const layer=document.createElement("canvas"),ctx=layer.getContext("2d");
  layer.className="throwLayer";layer.setAttribute("aria-hidden","true");
  function locationOf(p){
+   if(mini&&$("mini").dataset.size==="tiny"){
+     const k=.74;
+     return {x:30-62*k,y:17-40*k,k,tiny:true};
+   }
    const el=seat(p)?.querySelector("svg.machine");
    const m=el?.getScreenCTM();
    if(!m||m.a<=0||!el.getBoundingClientRect().width)return;
-   return {x:m.e,y:m.f,k:m.a};
+   return {x:m.e,y:m.f,k:Math.hypot(m.a,m.b),matrix:m,face:el.querySelector('g[stroke="#acffda"]')};
  }
  function rect(x,y,w,h,color){
    ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),Math.ceil(w),Math.ceil(h));
@@ -165,6 +169,27 @@ function installThrows(icons,seat) {
      for(let j=0;j<5;j++)rect(cx-8+j*3,46+(j%2)*2,4,3,peach);
    }else rect(cx-4+(mouth==="hmm"?4:0),47,9,3,mint);
  }
+ // Keep the original SVG face out of the picture until the last reaction ends.
+ function syncFaces(expressions){
+   const active=new Set();
+   for(const {m} of expressions.values()){
+     if(!m.face)continue;
+     active.add(m.face);
+     if(!hiddenFaces.has(m.face)){
+       hiddenFaces.set(m.face,m.face.style.display);
+       m.face.style.display="none";
+     }
+   }
+   for(const [face,display] of hiddenFaces){
+     if(active.has(face))continue;
+     face.style.display=display;
+     hiddenFaces.delete(face);
+   }
+ }
+ function monitorSpace(m){
+   if(m.matrix)ctx.setTransform(m.matrix);
+   else {ctx.translate(m.x,m.y);ctx.scale(m.k,m.k)}
+ }
  function paint(now){
    if(layer.width!==innerWidth||layer.height!==innerHeight){layer.width=innerWidth;layer.height=innerHeight}
    ctx.clearRect(0,0,layer.width,layer.height);ctx.imageSmoothingEnabled=false;
@@ -177,8 +202,13 @@ function installThrows(icons,seat) {
      const last=expressions.get(f.to);
      if(!last||t>=0&&(last.t<0||t<last.t))expressions.set(f.to,{m,f,t});
    }
+   syncFaces(expressions);
    for(const {m,f,t} of expressions.values()){
-     ctx.save();ctx.translate(m.x,m.y);ctx.scale(m.k,m.k);
+     ctx.save();monitorSpace(m);
+     if(m.tiny){
+       rect(29,19,66,42,"#241c32");rect(31,21,62,38,me.color||"#b399da");
+       rect(32,23,60,34,"#203a40");
+     }
      emote(f,t);ctx.restore();
    }
    for(const f of [...effects]){
@@ -186,14 +216,16 @@ function installThrows(icons,seat) {
      if(!targets.has(f.to))targets.set(f.to,locationOf(f.to));
      const m=targets.get(f.to);
      if(!m||me.room!==f.room||t>=f.life+(f.still?0:900)){effects.splice(effects.indexOf(f),1);continue}
-     ctx.save();ctx.translate(m.x,m.y);ctx.scale(m.k,m.k);
+     ctx.save();
      if(t<0){
+       ctx.translate(m.x,m.y);ctx.scale(m.k,m.k);
        const u=clamp(1+t/f.travel),arc=4*u*(1-u);
        const dx=(f.start.x-m.x)/m.k+62,dy=(f.start.y-m.y)/m.k+38;
        const x=dx+(f.x-dx)*u+f.bend*arc,y=dy+(f.y-dy)*u-f.height*arc;
        stamp(f.id,x,y,17+11*arc,f.spin*u,1+.12*arc);
      }else{
-       if(!f.sounded){f.sounded=true;if(t<240)sounds.hit(f.id)}
+       monitorSpace(m);
+       if(!f.sounded){f.sounded=true;if(t<240&&f.audible)sounds.hit(f.id)}
        ctx.globalAlpha=clamp((f.life-t)/460)*(f.juicy?1-.56*clamp((t-700)/1200):1);
        if(t>=f.life){ctx.restore();continue}
        if(f.still)stamp(f.id,f.x,f.y,16);else impact(f,t);
@@ -202,9 +234,13 @@ function installThrows(icons,seat) {
    }
    if(effects.length)requestAnimationFrame(paint);else layer.remove();
  }
- return function fly(to,id,from=me){
+ return function fly(to,id,from=me,audible=true){
    const start=locationOf(from);if(!start||!locationOf(to))return;
-   sounds.ready();
+   if(mini){
+     start.x=(Math.random()<.5?15:innerWidth-15)-62*start.k;
+     start.y=(start.tiny?15:Math.max(16,start.y+12))-38*start.k;
+   }
+   if(audible)sounds.ready();
    const still=matchMedia("(prefers-reduced-motion: reduce)").matches;
    const juicy=id===5||id===12;
    const spots=[[36,26],[88,28],[62,52],[36,52],[87,51],[61,24]];
@@ -215,9 +251,9 @@ function installThrows(icons,seat) {
    const [x,y]=spots[index],sign=pick([-1,1]);
    const colors=juicy?(id===5?["#f3382a","#ff7852","#ffcb52"]:["#ff6186","#351632","#67da70"]):[icons[id].color,"#ffdf89","#fffad3"];
    const volley=effects.filter(e=>(e.to===to||to.id&&e.to.id===to.id)&&performance.now()-e.born<1700).length>=2;
-   const f={id,to,start,volley,room:me.room,still,juicy,sign,born:performance.now(),
+   const f={id,to,start,audible,volley,room:me.room,still,juicy,sign,born:performance.now(),
      x:x+rand(-3,3),y:y+rand(-2,2),size:rand(8,11),travel:still?0:rand(380,650),
-     height:rand(38,88),bend:rand(-27,27),spin:sign*rand(2,7),speed:rand(8,15),tilt:rand(-.28,.28),
+     height:mini?(start.tiny?2:8):rand(38,88),bend:mini?0:rand(-27,27),spin:sign*rand(2,7),speed:rand(8,15),tilt:rand(-.28,.28),
      life:still?1200:juicy?rand(3700,5100):id===9?1650:rand(1700,2600),
      blots:[{x:0,y:0,w:1},...Array.from({length:13},()=>({x:rand(-1.35,1.35),y:rand(-.9,.9),w:rand(.16,.59)}))],
      drips:Array.from({length:3},(_,j)=>({x:j*6-7,w:rand(2,4),len:rand(10,24),speed:rand(570,2150)})),
@@ -227,4 +263,28 @@ function installThrows(icons,seat) {
    if(effects.length>=24)effects.shift();
    effects.push(f);
  };
+}
+
+// Short-lived, outside the mini layout so clock and talk controls never move.
+function miniSender(name, icon, standalone=false) {
+ const mini=$("mini");
+ if(!mini||mini.hidden||!name)return;
+ document.querySelector(".miniSender")?.remove();
+ const node=document.createElement("div");
+ node.className="miniSender";
+ node.setAttribute("role","status");
+ const label=document.createElement("span");
+ label.textContent=name;
+ node.innerHTML=icon;
+ node.append(label);
+ const tiny=mini.dataset.size==="tiny";
+ const r=mini.getBoundingClientRect();
+ const machine=mini.querySelector(".miniMe .machine")?.getBoundingClientRect();
+ const left=standalone ? innerWidth/2 : r.left+r.width/2;
+ const top=standalone ? (tiny?16:21) : Math.max(16,(tiny?r.top:machine?.top??r.top)-11);
+ node.style.left=left+"px";
+ node.style.top=top+"px";
+ if(tiny&&standalone)node.classList.add("tinySender");
+ document.body.append(node);
+ setTimeout(()=>node.remove(),2450);
 }

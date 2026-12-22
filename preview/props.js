@@ -402,13 +402,14 @@ function fillPrint(canvas, p) {
   canvas.getContext("2d").putImageData(p.pixels, 0, 0);
 }
 function drawPhotos() {
+  document.querySelectorAll(".instantPrint").forEach((el) => el.remove());
   const mat = document.querySelector(".playmat");
   if (!mat) return;
-  mat.querySelectorAll(".instantPrint").forEach((el) => el.remove());
   for (const photo of stamps.values()) {
     if (photo.room !== me.room || photo.scope !== scope()) continue;
     const el = document.createElement("button");
     el.className = "instantPrint";
+    el.dataset.printId = photo.id;
     el.ariaLabel = "Рассмотреть снимок";
     el.innerHTML = "<canvas></canvas>";
     fillPrint(el.firstChild, photo);
@@ -437,6 +438,7 @@ function drawPhotos() {
       g.nx = clamp((100 * (e.clientX - r.left)) / r.width);
       g.ny = clamp((100 * (e.clientY - r.top)) / r.height);
       place(g.nx, g.ny);
+      if(typeof previewMotion==="function")previewMotion(photo.id,e);
       const chest = document.querySelector(".chest"),
         b = chest.getBoundingClientRect();
       g.drop =

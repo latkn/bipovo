@@ -430,7 +430,7 @@ export function menuMusic(panel) {
     key.innerHTML =
       '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 3h4V2h5v10h-1v1h-3v-1H9v-2h1V9h2V5H9v1H7v8H6v1H3v-1H2v-2h1v-1h2Z"/><path class="slash" stroke="#ff9578" stroke-width="2" d="M1 1l14 14"/></svg>';
     panel.append(key);
-    let ctx,
+    let disposed=false, outputGain, ctx,
       timer,
       enabled = true;
     try {
@@ -443,17 +443,19 @@ export function menuMusic(panel) {
     }
     function stop() {
       clearTimeout(timer);
-      ctx?.close();
+      outputGain?.disconnect();
+      outputGain=null;
+      if(ctx && ctx.state!=="closed")void ctx.close().catch(()=>{});
       ctx = null;
     }
     function play() {
-      if (!enabled || document.hidden || !window.AudioContext) return;
+      if (disposed || !panel.isConnected || !enabled || document.hidden || !window.AudioContext) return;
       if (ctx) {
         if (ctx.state === "suspended") ctx.resume().catch(()=>{});
         return;
       }
       const ac = (ctx = new AudioContext()),
-        master = ac.createGain();
+        master = outputGain = ac.createGain();
       master.gain.value = 0.032;
       const output=localStorage.getItem("bipovo.output");if(output&&ac.setSinkId)void ac.setSinkId(output).catch(()=>{});
       master.connect(ac.destination);
@@ -501,6 +503,8 @@ export function menuMusic(panel) {
       let bar = 0,
         t = ac.currentTime + 0.06;
       function queue() {
+        if(disposed || ctx!==ac)return;
+        if(!panel.isConnected){stop();return}
         while (t < ac.currentTime + 1) {
           const c = chords[bar % 8];
           note(c[0], t, 2.7, 0.85, "sine");
@@ -534,6 +538,7 @@ export function menuMusic(panel) {
       else play();
     }
     function dispose() {
+      disposed=true;
       stop();
       document.removeEventListener("pointerdown", wake, true);
       document.removeEventListener("keydown", wake, true);

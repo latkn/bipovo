@@ -70,27 +70,11 @@ struct MiniState {
     seen_main: bool,
     minimized: bool,
     automatic: bool,
-    dismissed: bool,
 }
 
 impl MiniState {
-    fn preference(app: &AppHandle) -> std::path::PathBuf {
-        app.path().app_data_dir().expect("app data").join("mini-dismissed")
-    }
-
-    fn remember(&mut self, app: &AppHandle, dismissed: bool) {
-        if self.dismissed == dismissed { return; }
-        self.dismissed = dismissed;
-        let file = Self::preference(app);
-        if dismissed {
-            let _ = std::fs::write(file, b"1");
-        } else {
-            let _ = std::fs::remove_file(file);
-        }
-    }
-
     fn end_session(&mut self) {
-        *self = Self { dismissed: self.dismissed, ..Self::default() };
+        *self = Self::default();
     }
 
     // Only react to transitions. Dismissing an automatic mini must not reopen it.
@@ -105,7 +89,7 @@ impl MiniState {
             return None;
         }
         self.minimized = minimized;
-        if minimized && !widget_exists && !self.dismissed {
+        if minimized && !widget_exists {
             self.automatic = true;
             return Some(true);
         }
@@ -152,7 +136,6 @@ fn mini_command(app: &AppHandle, op: &str, value: &Value) -> Result<(), String> 
                 if sync { mini.minimized = true; mini.automatic = true; }
                 e.to_string()
             })?;
-            if op == "widget" { mini.remember(app, true); }
         }
     } else if op == "widget" || sync {
         let url = if size.is_some() { "index.html?widget" } else { "index.html" };
@@ -170,7 +153,6 @@ fn mini_command(app: &AppHandle, op: &str, value: &Value) -> Result<(), String> 
                 if sync { mini.minimized = false; mini.automatic = false; }
                 e.to_string()
             })?;
-        if op == "widget" { mini.remember(app, false); }
     }
     Ok(())
 }
@@ -191,18 +173,12 @@ mod mini_tests {
         assert_eq!(m.sync_window(false, false, false), None);
     }
     #[test]
-    fn dismissed_until_manual_reopen() {
+    fn closing_mini_only_skips_current_minimize() {
         let mut m = MiniState { size: Some("small".into()), ..MiniState::default() };
         assert_eq!(m.transition(true,false),Some(true));
-        m.dismissed = true;
         m.automatic = false;
+        assert_eq!(m.transition(true,false),None);
         assert_eq!(m.transition(false,false),None);
-        assert_eq!(m.transition(true,false),None);
-        m.end_session();
-        m.size = Some("normal".into());
-        assert_eq!(m.transition(true,false),None);
-        m.dismissed = false;
-        assert_eq!(m.transition(false,true),None);
         assert_eq!(m.transition(true,false),Some(true));
     }
     #[test]
@@ -708,7 +684,6 @@ fn main() {
                 if w.label() == "widget" {
                     if let Ok(mut mini) = w.state::<Mutex<MiniState>>().lock() {
                         mini.automatic = false;
-                        mini.remember(w.app_handle(), true);
                     }
                     let _ = w.emit_to("main", "widget-release", ());
                 }
@@ -729,7 +704,6 @@ fn main() {
             updates::background(app.handle().clone());
             app.manage(peer::Network::default());
             app.manage(Mutex::new(MiniState {
-                dismissed: MiniState::preference(app.handle()).exists(),
                 ..MiniState::default()
             }));
             app.manage(Online(std::sync::atomic::AtomicBool::new(false)));

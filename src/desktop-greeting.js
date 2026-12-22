@@ -39,7 +39,7 @@
       }
     }
     attach(seat);
-    if (!mini.hidden) attach(mini);
+    if (!mini.hidden) miniSender(name,badge("👋","cute"),true);
     pending = setTimeout(
       () =>
         document.querySelectorAll(".visitorWave").forEach((el) => el.remove()),

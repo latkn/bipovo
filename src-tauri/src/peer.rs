@@ -78,13 +78,15 @@ async fn pump(
 ) {
     let reading = async {
         while let Some(v) = read(&mut wire_rx, max).await {
-            // Leave room for state changes when audio arrives in bursts.
-            if (v["op"] == "rtp"
-                || v["type"] == "rtp"
-                || v["op"] == "music"
-                || v["type"] == "music")
-                && inbound.capacity() <= 4
-            {
+            // Ordered transport can apply backpressure on a late audio burst.
+            // Music yields first. Keep processing control messages on busy links.
+            if (v["op"] == "music" || v["type"] == "music") && inbound.capacity() <= 16.min(inbound.max_capacity() / 3) {
+                continue;
+            }
+            if (v["op"] == "rtp" || v["type"] == "rtp") && inbound.capacity() <= 4 {
+                if let Ok(result) = timeout(Duration::from_millis(180), inbound.send(v)).await {
+                    if result.is_err() { break; }
+                }
                 continue;
             }
             if inbound.try_send(v).is_err() {
@@ -123,8 +125,8 @@ async fn listen(ep: Endpoint, h: Shared) {
             Some((conn,tx,rx,auth))
            };
            let Ok(Some((_conn,tx,rx,auth)))=timeout(Duration::from_secs(12),open).await else{return};
-           let (to_hub,requests)=mpsc::channel(16);
-           let (reply,from_hub)=mpsc::channel(32);
+           let (to_hub,requests)=mpsc::channel(64);
+           let (reply,from_hub)=mpsc::channel(96);
            // serve removes presence after either end drops, including on transport errors.
            tokio::spawn(serve(hub,auth,requests,reply,false));
            pump(tx,rx,from_hub,to_hub,1024*1024).await;
@@ -264,7 +266,7 @@ pub async fn office_connect(
     events: Channel<Value>,
 ) -> Result<()> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let (tx, requests) = mpsc::channel(32);
+    let (tx, requests) = mpsc::channel(64);
     let (reply, mut responses) = mpsc::channel(64);
     let (cancel, stop) = tokio::sync::oneshot::channel();
     let active = Active {
@@ -310,7 +312,8 @@ pub fn office_send(app: AppHandle, session: String, value: Option<Value>) -> Res
     let mut active = net.0.lock().unwrap();
     if let Some(a) = active.as_ref().filter(|a| a.session == session) {
         if let Some(v) = value {
-            if (v["op"] == "rtp" || v["op"] == "music") && a.tx.capacity() <= 4 {
+            if (v["op"] == "rtp" && a.tx.capacity() <= 4)
+                || (v["op"] == "music" && a.tx.capacity() <= 16) {
                 return Ok(());
             }
             a.tx.try_send(v).map_err(|_| crate::language::tr("Канал занят", "The channel is busy"))?
@@ -392,6 +395,8 @@ mod tests {
             loop {
                 let frame = out.recv().await.unwrap();
                 if frame["type"] == "invite" { break frame["code"].clone(); }
+                // The independent cat timer can fire while waiting for the invite.
+                if frame["type"] == "catVisit" { continue; }
                 assert_eq!(frame["type"], "snapshot");
             }
         }).await.unwrap();

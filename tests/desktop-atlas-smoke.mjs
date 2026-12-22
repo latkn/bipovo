@@ -16,7 +16,7 @@ try{
       constructor(...args){super(...args);window.tunes.push(this)}
     };
     const profiles=["efir-host://","efir://"].map((server,i)=>({server:server+"a".repeat(64),office:"b".repeat(32),id:"c".repeat(32),name:"Миша",title:["Рабочий бор","Семья"][i]}));
-    localStorage.setItem("profiles",JSON.stringify(profiles));
+    if(!localStorage.profiles)localStorage.setItem("profiles",JSON.stringify(profiles));
     window.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener(){}};
     let running=false;
     window.isTauri=true;
@@ -72,8 +72,33 @@ try{
   assert.equal(await p.evaluate(()=>localStorage.getItem("bipovo.tune")),"off");
   await p.locator("#menuTune").click();
   await p.waitForFunction(()=>window.tunes.at(-1)?.state==="running");
-  assert.equal(await p.locator(".warmPane").count(),8);
+  assert(await p.locator("img.hamlet").evaluateAll(images=>images.length===2&&images.every(img=>img.naturalWidth>0)&&images[0].src!==images[1].src));
+  const firstGrip=await p.locator(".handle").first().boundingBox(), secondGrip=await p.locator(".handle").last().boundingBox();
+  await p.mouse.move(firstGrip.x+8,firstGrip.y+12);
+  await p.mouse.down();
+  await p.mouse.move(secondGrip.x+8,secondGrip.y+12,{steps:5});
+  await p.mouse.up();
+  await p.waitForFunction(()=>JSON.parse(localStorage.profiles)[0].title==="Семья");
+  await p.reload();
+  await p.locator(".travel b").first().filter({hasText:"Семья"}).waitFor();
+  await p.locator(".handle").first().press("ArrowDown");
+  await p.locator(".travel b").first().filter({hasText:"Рабочий бор"}).waitFor();
+  await p.getByText("Мама · Папа").waitFor();
   await p.screenshot({path:".tmp-090atlas.png"});
+  const pair=await p.evaluate(()=>localStorage.profiles);
+  await p.evaluate(()=>{
+    const pair=JSON.parse(localStorage.profiles);
+    localStorage.profiles=JSON.stringify([...pair,...Array.from({length:18},(_,i)=>({...pair[1],id:String(i).padStart(32,"0"),title:"Гости "+i}))]);
+  });
+  await p.reload();
+  await p.locator(".island").nth(19).waitFor({state:"attached"});
+  await p.locator(".villageRows").hover();
+  await p.mouse.wheel(0,800);
+  await p.waitForFunction(()=>document.querySelector(".villageRows").scrollTop>0);
+  assert(await p.evaluate(()=>prologue.scrollHeight<=prologue.clientHeight+1));
+  await p.evaluate(pair=>localStorage.profiles=pair,pair);
+  await p.reload();
+  await p.getByText("Мама · Папа").waitFor();
   for(const [width,height] of [[640,460],[904,680]]){
     await p.setViewportSize({width,height});
     assert.ok(await p.evaluate(()=>prologue.scrollHeight<=prologue.clientHeight+1));
@@ -138,6 +163,31 @@ try{
   assert.equal(views.size,5);
   await frame.locator(".skyEdit").click();
   await frame.locator("#resetSky").click();
+  // Check the audio itself, not just the music toggle.
+  async function expectQuiet(){
+    await p.locator("#menuTune").waitFor({state:"detached"});
+    await p.waitForFunction(()=>window.mapContext.state==="closed");
+    await p.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+    assert(await p.evaluate(()=>window.mapContext===window.tunes.at(-1)));
+  }
+  async function openTown(){
+    await frame.locator("#village").click();
+    await p.locator("#menuTune").waitFor();
+    await p.waitForFunction(()=>window.tunes.at(-1)?.state==="running");
+    await p.evaluate(()=>window.mapContext=window.tunes.at(-1));
+  }
+  for(const action of ["enter","escape","door","hidden","reload"]){
+    await openTown();
+    if(action==="enter")await frame.locator("#enterTown").click();
+    if(action==="escape")await frame.locator("#enterTown").press("Escape");
+    if(action==="door")await frame.locator(".door:visible").first().click();
+    if(action==="hidden")await frame.locator("#town").evaluate(el=>el.hidden=true);
+    if(action==="hidden")await frame.locator("main").evaluate(el=>el.inert=false);
+    if(action==="reload")await p.evaluate(()=>document.querySelector("iframe").contentWindow.location.reload());
+    await frame.locator("#town").waitFor({state:"hidden"});
+    await expectQuiet();
+    console.log("Closed menu audio after",action);
+  }
   await frame.locator("#village").click();
   await frame.locator('[data-roof] .houseGlyph path[fill="#ef5964"]').first().waitFor();
   await p.locator("#menuTune").waitFor();

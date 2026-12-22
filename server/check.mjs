@@ -112,8 +112,8 @@ try {
   const first=(await b.take("ball")).ball;
   assert.equal(first.room,room);
   const home = user.home;
-  const reaction = {room:home,from:user.id,target:second.id,index:14};
-  a.send({op:"reaction",room:home,target:second.id,index:14});
+  const reaction = {room:home,from:user.id,target:second.id,index:32};
+  a.send({op:"reaction",room:home,target:second.id,index:32});
   for (const peer of [a,b]) {
     assert.deepEqual(await peer.take("reaction"), {type:"reaction",...reaction});
   }

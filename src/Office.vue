@@ -287,6 +287,12 @@ async function login(a: Account) {
     status.value="";error.value = t("Профиль недоступен. Используй новое приглашение.", "Profile unavailable. Use a new invitation.");
   }
 }
+function reorderVillage(from:number,to:number){
+  const next=profiles.value.slice();
+  next.splice(to,0,...next.splice(from,1));
+  localStorage.setItem("profiles",JSON.stringify(next));
+  profiles.value=next;
+}
 function renameVillage(a:Account,title:string){
   const found=profiles.value.find(x=>identity(x)===identity(a));
   if(found)found.title=title;
@@ -507,7 +513,7 @@ function connect(auth: object) {
             ? m.room === me.value?.room
             : m.scope === "hall" && corridor.value
         )
-          receive(p.id, p.name, m.scope, m.data);
+          receive(p.id, p.name, m.scope, m.data, m.repair);
         break;
       }
       case "voice":
@@ -584,9 +590,9 @@ async function sound() {
     if (!allowed.value || me.value?.radio === undefined || voice.value) return;
 
     try {
-      await activateHome(corridor.value, (scope, data) => {
+      await activateHome(corridor.value, (scope, data, repair) => {
         if (allowed.value && me.value)
-          send("rtp", { scope, room: me.value.room, data });
+          send("rtp", { scope, room: me.value.room, data, repair });
       });
     } catch (x) {
       closeRadio();
@@ -763,6 +769,27 @@ watch(tuneHost, (host, _, cleanup) => {
   if (host) cleanup(menuMusic(host));
 }, { flush: "post" });
 const studioFrame=ref<HTMLIFrameElement>(), scene=ref(), receiveAway=ref(false);
+// The studio document can reload without sending a map-close event.
+watch(studioFrame, (frame, _, cleanup) => {
+  mapOpen.value=false;
+  if(!frame)return;
+  let observer: MutationObserver | undefined;
+  function bindTown(){
+    observer?.disconnect();
+    const town=frame?.contentDocument?.getElementById("town");
+    const sync=()=>{mapOpen.value=!!town && town.isConnected && !town.hidden};
+    sync();
+    if(!town)return;
+    observer=new MutationObserver(sync);
+    observer.observe(town,{attributes:true,attributeFilter:["hidden"]});
+  }
+  frame.addEventListener("load",bindTown);
+  bindTown();
+  cleanup(()=>{
+    observer?.disconnect();
+    frame.removeEventListener("load",bindTown);
+  });
+},{flush:"post"});
 let look="",badge="";
 function panel(){return studioFrame.value?.contentWindow as (Window & {efirUpdate?:(x:unknown)=>void;efirNotify?:(op:string,value:unknown)=>void})|null}
 function notifyPanel(op:string,value?:unknown){panel()?.efirNotify?.(op,value)}
@@ -827,7 +854,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
   }
   if(op==="profile" && !!s.value?.meeting !== (v.mode==="meeting"))
     void act("meeting",v.mode==="meeting");
-  if(op==="mapOpen"){mapOpen.value = v === true;return;}
+
   if(op==="resumeTimer"){
     const e=s.value;
     if(!e)return;
@@ -912,7 +939,7 @@ onMounted(()=>window.addEventListener("efir-studio",async event=>{
     <template v-else-if="!account">
       <template v-if="choosing">
 
-        <VillageAtlas v-if="profiles.length" :profiles="profiles" @enter="login" @forget="forget" @rename="renameVillage"/>
+        <VillageAtlas @reorder="reorderVillage" v-if="profiles.length" :profiles="profiles" @enter="login" @forget="forget" @rename="renameVillage"/>
         <div class="startButtons">
           <button
             class="mainKey" :aria-label="t('Создать деревню', 'Create village')"

@@ -70,3 +70,13 @@ body .airChoice,.airRepeat{display:grid;place-items:center;min-height:0;width:34
 #caption:has(.volley) button{margin:0}
 #caption .volley{color:#ffe49e;background:#6c3740}
 #caption .volley:disabled{opacity:.55}
+
+.miniSender{position:fixed;z-index:3005;translate:-50% -50%;display:flex;align-items:center;gap:4px;pointer-events:none;max-width:126px;animation:senderLift 2.45s ease both;color:#ffedbb;font-size:15px;font-weight:850;line-height:24px;white-space:nowrap;paint-order:stroke fill;-webkit-text-stroke:3px #241830;text-shadow:0 2px #241830}
+.miniSender span{overflow:hidden;text-overflow:ellipsis;padding-inline:2px;min-width:0}
+.miniSender svg,.miniSender .pixel{display:block;width:23px;height:23px;flex:none}
+.miniSender.tinySender{max-width:80px;margin-left:26px;font-size:13px}
+.miniSender.tinySender svg,.miniSender.tinySender .pixel{width:18px;height:18px}
+@keyframes senderLift{0%{opacity:0;transform:translateY(4px)}10%,80%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-3px)}}
+#desks .visitorWave{background:none;border:none;box-shadow:none;padding:0}
+#desks .visitorWave .visitorName{display:none}
+#desks .visitorWave .palm .pixel{width:44px;height:44px}

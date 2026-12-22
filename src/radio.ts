@@ -60,7 +60,7 @@ const names = {
   },
 };
 let home: HomeAudio | undefined;
-let forward: ((scope: string, data: string) => void) | undefined;
+let forward: ((scope: string, data: string, repair?: string) => void) | undefined;
 export const speaking = ref<string[]>([]);
 const talkers = new Map<string, string>();
 function setActive(id: string, on: boolean) {
@@ -73,11 +73,12 @@ export function receive(
   name: string,
   scope: "room" | "hall",
   data: string,
+  repair?: string,
 ) {
   if (!home || !connected.value.includes(scope)) return;
   talkers.set(id, names[scope] + " · " + name);
   try {
-    home.receive(id, data);
+    home.receive(id, data, repair);
   } catch {
     talkers.delete(id);
   }
@@ -89,7 +90,7 @@ export function resetHome(hall: boolean) {
 }
 export async function activateHome(
   hall: boolean,
-  send: (scope: string, data: string) => void,
+  send: (scope: string, data: string, repair?: string) => void,
 ) {
   if (
     !window.AudioEncoder ||
@@ -300,7 +301,7 @@ export async function press(scope: Scope, source: string) {
     if (home) {
       await home.start(
         stream,
-        (data) => forward?.(scope, data),
+        (data, repair) => forward?.(scope, data, repair),
         () => g === generation && voice.value,
         "__microphone",
       );

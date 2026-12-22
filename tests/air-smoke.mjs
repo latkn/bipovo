@@ -68,6 +68,11 @@ try {
     };
     efirUpdate(data);
   });
+  await p.evaluate(()=>{data.airSupported=false;efirUpdate(data)});
+  await p.locator("#desks .seat .machine").nth(1).click({button:"right"});
+  assert.match(await p.innerText(".airMenu small"),/обновить/);
+  await p.keyboard.press("Escape");
+  await p.evaluate(()=>{data.airSupported=true;efirUpdate(data)});
   await p.click('.airStrip [data-emote="12"]');
   assert.deepEqual(await p.evaluate(()=>eventsOut.find(e=>e.op==="air").value),{op:"reaction",target:"2",index:12,room:"a"});
   await p.evaluate(()=>efirNotify("air",{type:"reaction",room:"a",from:"1",target:"2",index:12}));

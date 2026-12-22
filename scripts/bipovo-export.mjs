@@ -248,7 +248,19 @@ const basePage = tableFeatures(page
     "</head>",
     () => "<script>" + read("output.js") + "</script></head>",
   );
-const routed = basePage.replace(/<\/body>\s*<\/html>\s*$/i, () =>
+// The preview is parsed in stages. Keep layout measurable for the shelves
+// and table, but expose only the finished scene after all inline scripts.
+const routed = basePage
+  .replace('<html lang="ru">','<html lang="ru" data-preview-loading>')
+  .replace('</head>',`<style>
+    html[data-preview-loading]{background:#191739}
+    html[data-preview-loading] body{opacity:0!important;pointer-events:none}
+  </style><script>
+    document.addEventListener("DOMContentLoaded",()=>{
+      document.documentElement.removeAttribute("data-preview-loading");
+    },{once:true});
+  </script></head>`)
+  .replace(/<\/body>\s*<\/html>\s*$/i, () =>
   "<style>" + read("shared-breaks.css") + "</style><script>" +
   fs.readFileSync("src/shelf-alarm.js","utf8") + "\n" + read("shared-breaks.js") + "</script></body></html>");
 fs.writeFileSync(out + "Bipovo-shared-breaks.html", routed

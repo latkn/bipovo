@@ -47,7 +47,6 @@ function buildStudio() {
         'const team=[me],rooms=["Общая"];',
       )
       .replace('name: "Миша"', 'name:"Я"')
-      .replace('text: "На волне"', 'text:""')
       .replace('const symbols = ["🏡", "🚀", "🍕"];', 'const symbols=[""];')
       .replace(
         "badge(p.emoji) + esc(status(p))",

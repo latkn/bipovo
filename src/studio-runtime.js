@@ -166,6 +166,8 @@ function sendScene(data, change) {
 }
 function profiles(p) {
   let [color, emoji, pack, away] = String(p.look || "").split("|");
+  const newcomer = !p.look && !p.mood && !p.badge;
+  if (newcomer) emoji = "👋";
   const mode = Object.hasOwn(modes, p.availability) ? p.availability : "open";
   if (!badgeMap.has((emoji || "").replaceAll("\uFE0F", ""))) emoji = "💬";
   return {
@@ -184,8 +186,8 @@ function profiles(p) {
       ? p.badge
       : null,
     emoji,
-    pack: ["cute", "retro", "pop"].includes(pack) ? pack : "cute",
-    text: p.mood || "",
+    pack: ["cute", "retro", "pop"].includes(pack) ? pack : "retro",
+    text: newcomer ? "Я тут новенький" : p.mood || "",
     mute: !p.radio,
     speaking: model.speaking.includes(p.id),
   };
@@ -218,6 +220,7 @@ function updatePanel(data) {
   const refreshList = !widgetOnly && $("popup")?.open && $("content").querySelector(".roomList") &&
     (changed || ids.some((id,i)=>rooms[i]!==data.rooms[id] || symbols[i] !== (data.icons[id]||"")));
   const added = refreshList && ids.find(id=>!keys.includes(id));
+  if(changed&&!widgetOnly)window.remapPrints?.(keys,ids);
   keys = ids;
   rooms.splice(0, rooms.length, ...keys.map((k) => data.rooms[k]));
   symbols.splice(0, symbols.length, ...keys.map((k) => data.icons[k] || ""));
@@ -649,7 +652,7 @@ if (widgetOnly) {
     const { op, value } = e.data;
     if (op === "packs") void loadPacks();
     else if (op === "paint") updatePanel(value);
-    else if (op === "tick" || op === "wave" || op === "level") window.efirNotify(op, value);
+    else if (op === "tick" || op === "wave" || op === "level" || op === "air") window.efirNotify(op, value);
   };
   loadPacks().finally(() => bridge("refresh"));
 } else if (restOnly) {
