@@ -6,6 +6,7 @@
     "bench": "node bench.mjs"
   },
   "dependencies": {
+    "matter-js": "0.20.0",
     "pixi.js": "8.24.0",
     "puppeteer-core": "24.43.1"
   }

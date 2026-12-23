@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Бипово · Игротека</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #191831;
+      color: #fff0c4;
+      font:
+        bold 16px "Segoe UI",
+        sans-serif;
+      overflow: hidden;
+    }
+    main {
+      width: 904px;
+      height: 560px;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(var(--scale, 1));
+      overflow: hidden;
+      box-shadow:
+        0 12px 0 #111123,
+        0 0 0 5px #33283e;
+    }
+    iframe,
+    canvas,
+    header,
+    footer {
+      position: absolute;
+      left: 0;
+      width: 100%;
+    }
+    iframe {
+      top: 0;
+      height: 680px;
+      border: 0;
+      pointer-events: none;
+    }
+    canvas {
+      top: 80px;
+      touch-action: none;
+      cursor: grab;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    header,
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 22px;
+    }
+    header {
+      height: 51px;
+      top: 27px;
+      background: #904e43;
+      border-block: 4px solid #62343c;
+      text-shadow: 0 2px #402136;
+    }
+    strong {
+      font-size: 21px;
+    }
+    footer {
+      bottom: 0;
+      background: #302d49;
+      height: 86px;
+      border-top: 6px solid #572f3b;
+      gap: 12px;
+    }
+    button {
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      background: #514966;
+      padding: 10px 15px;
+      border: 3px solid #191831;
+      box-shadow:
+        inset 0 3px #ffffff30,
+        0 4px #181527;
+      border-radius: 6px;
+    }
+    button:hover {
+      filter: brightness(1.25);
+    }
+    button:active {
+      transform: translateY(3px);
+    }
+    button:first-child {
+      background: #23655d;
+    }
+    button:last-child {
+      margin-left: auto;
+      background: #854444;
+    }
+  </style>
+  <main>
+    <iframe inert title="Изба"></iframe>
+    <header>
+      <strong>Бипово · Игротека</strong><span>Тяни предметы мышкой и отпускай на ходу, чтобы бросить</span>
+    </header>
+    <footer>
+      <button id="ball">+ Мяч</button><button id="cube">+ Кубик</button
+      ><button id="tower">Собрать башню</button><button id="gravity">Лунная гравитация</button
+      ><button id="reset">Сначала</button>
+    </footer>
+  </main>
+  <!--scripts-->
+</html>
