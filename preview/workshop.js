@@ -475,9 +475,9 @@ function furnish(){
     }
     const point=dropPoint(e);
     pull.ghost.classList.toggle("valid",!!point);
-    window.tableContact?.preview(pull,layout(me.room),point,e);
+    const preview=window.tableContact?.preview(pull,layout(me.room),point);
     document.querySelector(".deskTray").classList.toggle("readyDrop",!!point);
-    pull.ghost.style.left=e.clientX+"px";pull.ghost.style.top=e.clientY+"px";
+    pull.ghost.style.left=(preview?.x??e.clientX)+"px";pull.ghost.style.top=(preview?.y??e.clientY)+"px";
   };
   box.onpointerup=e=>{
     if(!pull||pull.p!==e.pointerId)return;
