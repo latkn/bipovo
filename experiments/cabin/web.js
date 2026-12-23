@@ -51,23 +51,34 @@
     frame = 0;
     if (!mat || !studio.clientWidth) return;
     const r = studio.getBoundingClientRect();
-    for (const { node, art, sprite } of group) {
+    for (const { node, art, sprite, shadow } of group) {
       const box = art.getBoundingClientRect();
+      const onTable = !node.matches(".onRack:not(.movingProp)");
+      const depth = Math.max(0, Math.min(100, parseFloat(node.style.top) || 0));
+      const size = onTable ? tableContact.scale(depth) : 1;
+      const order = onTable ? Math.round(depth * 100) + 2 : 1;
+      if (node.style.getPropertyValue("--prop-order") !== String(order))
+        node.style.setProperty("--prop-order", String(order));
       sprite.visible = !!(box.width && box.height) && !node.matches(".glowingToy,.giantToy");
       node.classList.toggle("web-rendered", sprite.visible);
       sprite.position.set(box.left - r.left + box.width / 2, box.top - r.top + box.height / 2);
-      sprite.width = box.width;
-      sprite.height = box.height;
+      sprite.width = box.width * size;
+      sprite.height = box.height * size;
       sprite.alpha = Number(getComputedStyle(node).opacity);
-      sprite.zIndex = node.classList.contains("movingProp") ? 10 : 0;
+      sprite.zIndex = order;
+      shadow.visible = sprite.visible && onTable;
+      shadow.position.set(sprite.x, sprite.y + sprite.height * 0.39);
+      shadow.scale.set(sprite.width * 0.34, sprite.height * 0.082);
+      shadow.alpha = sprite.alpha * 0.25;
     }
     app.render();
   }
   app.stage.sortableChildren = true;
   async function build() {
     const version = ++revision;
-    for (const { node, sprite } of group) {
+    for (const { node, sprite, shadow } of group) {
       node.classList.remove("web-rendered");
+      shadow.destroy();
       sprite.destroy({ texture: true, textureSource: true });
     }
     group = [];
@@ -100,8 +111,9 @@
       texture.source.scaleMode = "nearest";
       const sprite = new PIXI.Sprite(texture);
       sprite.anchor.set(0.5);
-      app.stage.addChild(sprite);
-      group.push({ ...item, sprite });
+      const shadow = new PIXI.Graphics().ellipse(0, 0, 1, 1).fill(0x482337);
+      app.stage.addChild(shadow, sprite);
+      group.push({ ...item, sprite, shadow });
     }
 
     resize();

@@ -1,0 +1,171 @@
+// The depth axis is foreshortened. Only the base of each object makes contact.
+globalThis.tableContact = (() => {
+  const clamp = (n, max = 100) => Math.min(max, Math.max(0, n));
+  const scale = (y) => 0.82 + 0.0034 * clamp(y);
+  function begin(room, selected, rect, fromRack = false) {
+    const rack = new Set(room.slots || []);
+    const width = rect.width,
+      height = rect.height;
+    const items = room.objects
+      .filter((o) => o.id !== 110 && (o === selected || !rack.has(o.id)))
+      .map((o) => ({ id: o.id, x: (o.x * width) / 100, y: (o.y * height) / 100 }));
+    const held = items.find((i) => i.id === selected.id);
+    return { width, height, items, held, first: fromRack };
+  }
+
+  // Project overlapping bases apart. No velocity is stored between pointer moves.
+  function moveTo(state, x, y) {
+    const { items, held, width, height } = state;
+    const depth = 2.35;
+    const dx = (clamp(x) * width) / 100 - held.x,
+      dy = (clamp(y) * height) / 100 - held.y;
+    const steps = state.first ? 1 : Math.max(1, Math.ceil(Math.hypot(dx, dy * depth) / 7));
+    const placing = state.first;
+    state.first = false;
+    for (let k = 0; k < steps; k++) {
+      const before = items.map((o) => [o.x, o.y]);
+      held.x = clamp(held.x + dx / steps, width);
+      held.y = clamp(held.y + dy / steps, height);
+      const reached = new Set([held]);
+      for (let pass = 0; pass < items.length * 3; pass++) {
+        let changed = false;
+        for (let i = 0; i < items.length; i++)
+          for (let j = i + 1; j < items.length; j++) {
+            let a = items[i],
+              b = items[j];
+            if (!reached.has(a) && !reached.has(b)) continue;
+            if (b === held || !reached.has(a)) [a, b] = [b, a];
+            const distance = Math.hypot(b.x - a.x, (b.y - a.y) * depth);
+            const overlap = 43 * scale(((a.y + b.y) * 50) / height) - distance;
+            if (overlap < 0.035) continue;
+            const nx = distance ? (b.x - a.x) / distance : dx < 0 || (!dx && a.x > width / 2) ? -1 : 1;
+            const ny = distance ? ((b.y - a.y) * depth) / distance : 0;
+            const push = a === held || !reached.has(b) ? overlap : overlap / 2;
+            const x0 = b.x,
+              y0 = b.y;
+            b.x = clamp(b.x + push * nx, width);
+            b.y = clamp(b.y + (push * ny) / depth, height);
+            const blocked = overlap - (b.x - x0) * nx - (b.y - y0) * ny * depth;
+            a.x = clamp(a.x - blocked * nx, width);
+            a.y = clamp(a.y - (blocked * ny) / depth, height);
+            reached.add(b);
+            changed = true;
+          }
+        if (!changed) break;
+      }
+      // When a row is pinned against an edge, don't let the held object pass through it.
+      if (
+        !placing &&
+        reached.size > 1 &&
+        items.some(
+          (a, i) =>
+            reached.has(a) &&
+            items
+              .slice(i + 1)
+              .some(
+                (b) =>
+                  Math.hypot(a.x - b.x, (a.y - b.y) * depth) < 43 * scale(((a.y + b.y) * 50) / height) - 0.3,
+              ),
+        )
+      ) {
+        items.forEach((v, i) => {
+          [v.x, v.y] = before[i];
+        });
+        break;
+      }
+    }
+  }
+  function apply(state, objects) {
+    for (const v of state.items) {
+      const o = objects.find((o) => o.id === v.id);
+      if (!o) continue;
+      o.x = clamp((v.x * 100) / state.width);
+      o.y = clamp((v.y * 100) / state.height);
+    }
+  }
+  function move(g, room, rect, visual) {
+    const outside =
+      g.drop || g.slot != null || visual.x < 0 || visual.x > 100 || visual.y < 0 || visual.y > 100;
+    if (outside && !g.contact) return;
+    const mat = g.el.parentElement;
+    if (!g.contact || g.contact.width !== rect.width || g.contact.height !== rect.height)
+      g.contact = begin(room, g.item, rect, room.slots?.includes(g.item.id));
+    if (!outside) moveTo(g.contact, visual.x, visual.y);
+    for (const v of g.contact.items) {
+      if (v === g.contact.held) continue;
+      const idx = room.objects.findIndex((o) => o.id === v.id);
+      const node = mat.querySelector('[data-object="' + idx + '"]');
+      if (!node) continue;
+      node.style.left = (outside ? room.objects[idx].x : (v.x * 100) / rect.width) + "%";
+      node.style.top = (outside ? room.objects[idx].y : (v.y * 100) / rect.height) + "%";
+    }
+    if (outside) {
+      g.contact = null;
+      return;
+    }
+    visual.x = g.nx = (g.contact.held.x * 100) / rect.width;
+    visual.y = g.ny = (g.contact.held.y * 100) / rect.height;
+  }
+  function cancelPull(pull) {
+    for (const [node, left, top] of pull.previous || []) {
+      node.style.left = left;
+      node.style.top = top;
+    }
+    pull.contact = null;
+  }
+  function preview(pull, room, point, event) {
+    if (pull.id === 6 || pull.id === 110) return;
+    const mat = document.querySelector(".playmat");
+    const rect = mat.getBoundingClientRect();
+    if (
+      !point ||
+      point.slot != null ||
+      event.clientX < rect.left ||
+      event.clientX > rect.right ||
+      event.clientY < rect.top ||
+      event.clientY > rect.bottom
+    ) {
+      if (pull.contact) cancelPull(pull);
+      return;
+    }
+    if (!pull.contact) {
+      const item = { id: pull.id, x: point.x, y: point.y };
+      pull.contact = begin({ ...room, objects: [...room.objects, item] }, item, rect, true);
+      pull.previous = [...mat.querySelectorAll(".placed")].map((n) => [n, n.style.left, n.style.top]);
+    }
+    moveTo(pull.contact, point.x, point.y);
+    for (const [node] of pull.previous) {
+      const v = pull.contact.items.find((o) => o.id === room.objects[+node.dataset.object]?.id);
+      if (!v) continue;
+      node.style.left = (v.x * 100) / rect.width + "%";
+      node.style.top = (v.y * 100) / rect.height + "%";
+    }
+  }
+  function place(room, id, preview) {
+    const rect = document.querySelector(".playmat")?.getBoundingClientRect();
+    const item = room.objects.find((o) => o.id === id);
+    if (!item || id === 110 || room.slots?.includes(id) || !rect?.width || !rect.height) return;
+    if (preview && preview.width === rect.width && preview.height === rect.height) {
+      apply(preview, room.objects);
+      return;
+    }
+    const state = begin(room, item, rect, true);
+    moveTo(state, item.x, item.y);
+    apply(state, room.objects);
+  }
+  function commit(g, room) {
+    const objects = room.objects;
+    if (g.item.id === 110) return;
+    if (!g.contact) {
+      const rect = g.el.parentElement.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      // A release beyond the table edge lands at the nearest valid point.
+      g.contact = begin(room, g.item, rect, true);
+      moveTo(g.contact, g.nx, g.ny);
+    }
+    apply(g.contact, objects);
+    g.nx = g.item.x;
+    g.ny = g.item.y;
+  }
+  return { begin, moveTo, scale, move, place, commit, preview, cancelPull };
+})();

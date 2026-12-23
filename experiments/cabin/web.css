@@ -9,6 +9,9 @@
 .web-rendered > img:first-child {
   opacity: 0;
 }
+.playmat .placed.web-rendered:not(.onRack):not(.movingProp):not(:hover):not(:focus-visible) {
+  z-index: var(--prop-order);
+}
 html.web-sleep .studio *,
 html.web-sleep .studio *::before,
 html.web-sleep .studio *::after {

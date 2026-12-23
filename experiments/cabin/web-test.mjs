@@ -38,8 +38,51 @@ try {
     await p.mouse.move(x > width / 2 ? x - 55 : x + 55, y - 20, { steps: 10 });
     await p.mouse.up();
     await p.waitForSelector('[data-prop="100"].web-rendered');
-    const moved = await snap();
+    let moved = await snap();
     assert.notDeepEqual(moved, initial);
+    if (width === 980) {
+      const base = p.locator('.playmat [data-prop="1"]');
+      const center = async (el) => {
+        const r = await el.boundingBox();
+        return [r.x + r.width / 2, r.y + r.height / 2];
+      };
+      const [x0, y0] = await center(base);
+      const drag = async (x, y) => {
+        await p.mouse.move(...(await center(duck)));
+        await p.mouse.down();
+        await p.mouse.move(x, y, { steps: 32 });
+        await p.mouse.up();
+        await p.waitForSelector('[data-prop="100"].web-rendered');
+        await p.waitForTimeout(100);
+      };
+      await drag(x0 + 85, y0);
+      await drag(x0 - 20, y0);
+      const [left, top] = await center(base);
+      assert(left < x0 - 35, "Neighbour should move left");
+      assert(Math.abs(top - y0) < 3);
+      const still = await snap();
+      await p.waitForTimeout(450);
+      assert.deepEqual(await snap(), still);
+      await drag(left + 65, top - 22);
+      await drag(left + 12, top - 22);
+      assert(Math.abs((await center(base))[0] - left) < 1, "Depth allows overlap");
+      assert(
+        +(await duck.evaluate((n) => n.style.getPropertyValue("--prop-order"))) <
+          +(await base.evaluate((n) => n.style.getPropertyValue("--prop-order"))),
+      );
+      moved = await snap();
+      await p.click(".chest");
+      const donut = p.locator('[data-act="toy:104"]');
+      await donut.scrollIntoViewIfNeeded();
+      await p.mouse.move(...(await center(donut)));
+      await p.mouse.down();
+      await p.mouse.move(left, top, { steps: 20 });
+      assert.notDeepEqual(await snap(), moved, "Pulling from chest previews displacement");
+      await p.mouse.move(30, 80, { steps: 10 });
+      await p.mouse.up();
+      assert.deepEqual(await snap(), moved, "Cancelled placement restores neighbours");
+      await p.keyboard.press("Escape");
+    }
     await p.screenshot({ path: ".tmp-decor-" + width + ".png" });
     await p.click("#village");
     await p.locator(".door").nth(0).click();

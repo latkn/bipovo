@@ -58,7 +58,7 @@ export function tableFeatures(source){return source
   )
   .replace(
     "point?.y??75));saveRooms()",
-    "point?.y??auto.y));announceToy(id);saveRooms()",
+    "point?.y??auto.y));window.tableContact?.place(d,id,point?.contact);announceToy(id);saveRooms()",
   )
 ;
 }

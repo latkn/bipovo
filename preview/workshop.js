@@ -426,6 +426,7 @@ function gallery(){
 }
 let pull=null;
 function hideChest(){
+  if(pull?.contact)window.tableContact?.cancelPull(pull);
   pull?.ghost?.remove();
   pull=null;
   document.querySelector(".deskTray")?.classList.remove("readyDrop");
@@ -474,6 +475,7 @@ function furnish(){
     }
     const point=dropPoint(e);
     pull.ghost.classList.toggle("valid",!!point);
+    window.tableContact?.preview(pull,layout(me.room),point,e);
     document.querySelector(".deskTray").classList.toggle("readyDrop",!!point);
     pull.ghost.style.left=e.clientX+"px";pull.ghost.style.top=e.clientY+"px";
   };
@@ -483,6 +485,7 @@ function furnish(){
     if(!ghost){pull=null;return}
     suppressDropClick(e);
     const point=dropPoint(e);
+    if(point&&pull.contact)point.contact=pull.contact;
     hideChest();
     if(point)addToy(id,point);
     else furnish();
@@ -654,6 +657,7 @@ document.addEventListener("pointermove",e=>{
   chest.classList.toggle("target",g.drop);
   if(typeof edgePreview==="function")edgePreview(e,g);
   g.slot=window.racks?.hover(e,g.tape?6:g.item?.id);
+  if(!g.tape&&g.item&&g.item.id!==110)window.tableContact?.move(g,layout(g.room),mat,visual);
   g.el.style.left=visual.x+"%";
   g.el.style.top=visual.y+"%";
   if(g.tape){
@@ -693,6 +697,7 @@ document.addEventListener("pointerup",e=>{
     Object.assign(layout(me.room),{tapeX:g.nx,tapeY:g.ny});
   }else{
     const arr=layout(me.room).objects;
+    window.tableContact?.commit(g,layout(me.room));
     arr.splice(g.idx,1);
     arr.push({...g.item,x:g.nx,y:g.ny});
     if(typeof announceToy==="function")announceToy(objectId);
