@@ -11,7 +11,7 @@ try {
   });
   p.setDefaultTimeout(6500);
   p.setDefaultNavigationTimeout(20000);
-  const url = pathToFileURL("release/preview/Bipovo.html").href;
+  const url = pathToFileURL(process.argv[2] || "release/preview/Bipovo.html").href;
   await p.goto(url + "#crowd");
   const shot = async (n) => {
     await p.waitForTimeout(650);

@@ -1,0 +1,148 @@
+(async () => {
+  const studio = document.querySelector("#cabin .studio");
+  if (!studio || location.search.includes("widget")) return;
+  const app = new PIXI.Application();
+  try {
+    await app.init({
+      preference: "webgl",
+      autoStart: false,
+      antialias: false,
+      backgroundAlpha: 0,
+      width: 904,
+      height: 394,
+      autoDensity: true,
+      resolution: Math.min(2, devicePixelRatio),
+    });
+  } catch (error) {
+    console.warn("PixiJS unavailable", error);
+    return;
+  }
+  const canvas = app.canvas;
+  canvas.className = "web-layer";
+  canvas.setAttribute("aria-hidden", "true");
+  studio.append(canvas);
+  PIXI.Ticker.system.stop();
+  let mat,
+    frame = 0,
+    revision = 0,
+    group = [],
+    idle;
+  function awaken() {
+    clearTimeout(idle);
+    document.documentElement.classList.remove("web-sleep");
+    idle = setTimeout(() => document.documentElement.classList.add("web-sleep"), 4500);
+  }
+  function sleep() {
+    clearTimeout(idle);
+    document.documentElement.classList.add("web-sleep");
+  }
+  for (const event of ["pointerdown", "keydown"]) document.addEventListener(event, awaken, true);
+  function resize() {
+    const w = studio.clientWidth,
+      h = studio.clientHeight;
+    if (!w || !h) return;
+    app.renderer.resize(w, h);
+    requestDraw();
+  }
+  function requestDraw() {
+    if (!frame && !document.hidden) frame = requestAnimationFrame(draw);
+  }
+  function draw() {
+    frame = 0;
+    if (!mat || !studio.clientWidth) return;
+    const r = studio.getBoundingClientRect();
+    for (const { node, art, sprite } of group) {
+      const box = art.getBoundingClientRect();
+      sprite.visible = !!(box.width && box.height) && !node.matches(".glowingToy,.giantToy");
+      node.classList.toggle("web-rendered", sprite.visible);
+      sprite.position.set(box.left - r.left + box.width / 2, box.top - r.top + box.height / 2);
+      sprite.width = box.width;
+      sprite.height = box.height;
+      sprite.alpha = Number(getComputedStyle(node).opacity);
+      sprite.zIndex = node.classList.contains("movingProp") ? 10 : 0;
+    }
+    app.render();
+  }
+  app.stage.sortableChildren = true;
+  async function build() {
+    const version = ++revision;
+    for (const { node, sprite } of group) {
+      node.classList.remove("web-rendered");
+      sprite.destroy({ texture: true, textureSource: true });
+    }
+    group = [];
+    app.render();
+    if (!mat) return;
+    const results = await Promise.all(
+      [...mat.querySelectorAll(".placed:not(.boardProp)")].map(async (node) => {
+        const art = node.querySelector(":scope>svg:first-child,:scope>img:first-child");
+        if (!art) return;
+        const image = new Image();
+        if (art.tagName.toLowerCase() === "svg") {
+          const svg = art.cloneNode(true);
+          svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+          svg.setAttribute("width", "180");
+          svg.setAttribute("height", "144");
+          image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.outerHTML);
+        } else image.src = art.src;
+        try {
+          await image.decode();
+        } catch {
+          return;
+        }
+        if (version !== revision || !node.isConnected) return;
+        return { art, image, node };
+      }),
+    );
+    if (version !== revision) return;
+    for (const item of results.filter(Boolean)) {
+      const texture = PIXI.Texture.from(item.image);
+      texture.source.scaleMode = "nearest";
+      const sprite = new PIXI.Sprite(texture);
+      sprite.anchor.set(0.5);
+      app.stage.addChild(sprite);
+      group.push({ ...item, sprite });
+    }
+
+    resize();
+  }
+  const changes = new MutationObserver((records) => {
+    if (records.some((r) => r.target === mat && r.type === "childList")) void build();
+    else requestDraw();
+  });
+  function sync() {
+    const next = studio.querySelector(".playmat");
+    if (next === mat) return;
+    mat = next;
+    changes.disconnect();
+    if (mat)
+      changes.observe(mat, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["style", "class"],
+        childList: true,
+      });
+    void build();
+  }
+  new MutationObserver(sync).observe(studio, { childList: true });
+  const sizes = new ResizeObserver(resize);
+  sizes.observe(studio);
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      sleep();
+      cancelAnimationFrame(frame);
+      frame = 0;
+    } else {
+      awaken();
+      resize();
+    }
+  });
+  studio.addEventListener("pointerover", requestDraw);
+  studio.addEventListener("pointerout", requestDraw);
+  document.addEventListener("pointermove", (e) => {
+    if (e.buttons) requestDraw();
+  });
+  sync();
+  awaken();
+})();

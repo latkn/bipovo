@@ -9,7 +9,7 @@ try {
     p.on("pageerror", (e) => errors.push(e.message));
     p.setDefaultTimeout(6000);
     p.setDefaultNavigationTimeout(20000);
-    const url = pathToFileURL("release/preview/Bipovo.html").href + "#map";
+    const url = pathToFileURL(process.argv[2] || "release/preview/Bipovo.html").href + "#map";
     const mid = async (s) => {
       const r = await p.locator(s).boundingBox();
       return [r.x + r.width / 2, r.y + r.height / 2];

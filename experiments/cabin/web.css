@@ -1,0 +1,16 @@
+.web-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  image-rendering: pixelated;
+  z-index: 3;
+}
+.web-rendered > svg:first-child,
+.web-rendered > img:first-child {
+  opacity: 0;
+}
+html.web-sleep .studio *,
+html.web-sleep .studio *::before,
+html.web-sleep .studio *::after {
+  animation-play-state: paused !important;
+}
