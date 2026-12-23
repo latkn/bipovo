@@ -1,6 +1,6 @@
 import { serve } from "./server.mjs";
 import { spawn } from "node:child_process";
-const { url, players, close } = await serve(14683);
+const { url, players, close } = await serve();
 let emptySince = Date.now();
 const watch = setInterval(() => {
   if (players.size) emptySince = Date.now();

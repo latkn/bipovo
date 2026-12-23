@@ -6,6 +6,37 @@ window.connectTable = (app, PIXI, textures) => {
     '<button data-op="4">Только мяч</button><button data-op="5">Башня</button><button data-op="6">Луна</button><span id="rate" style="margin-left:auto"></span>';
   const rate = document.querySelector("#rate");
   const sprites = new Map();
+  const scene = document.querySelector("iframe").contentDocument;
+  // The iframe is decorative. Cover animations created later, including the visiting cat.
+  const pauseStyle = scene.createElement("style");
+  pauseStyle.textContent =
+    "html.table-rest *,html.table-rest *::before,html.table-rest *::after{animation-play-state:paused!important}";
+  scene.head.append(pauseStyle);
+  let idleTimer,
+    flushTimer,
+    rateTimer,
+    idle = false;
+  function rest() {
+    clearTimeout(idleTimer);
+    idle = true;
+    // This iframe has its own Pixi instance. The table renders on demand.
+    PIXI.Ticker.system.stop();
+    scene.documentElement.classList.add("table-rest");
+  }
+  function schedule() {
+    if (document.hidden) return;
+    if (idle) {
+      PIXI.Ticker.system.start();
+      scene.documentElement.classList.remove("table-rest");
+      idle = false;
+    }
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(rest, 2000);
+    if (!frame) frame = requestAnimationFrame(draw);
+  }
+  function updateText(el, value) {
+    if (el.textContent !== value) el.textContent = value;
+  }
   const glove = new PIXI.Graphics().circle(0, 0, 42).stroke({ width: 3, color: 0xfff0c4 });
   app.stage.addChild(glove);
   glove.visible = false;
@@ -18,6 +49,7 @@ window.connectTable = (app, PIXI, textures) => {
     previous = performance.now();
   function draw(t) {
     frame = 0;
+    if (document.hidden) return;
     let moving = false;
     for (const s of sprites.values()) {
       const a = Math.min(1, (t - s.time) / 33);
@@ -36,7 +68,7 @@ window.connectTable = (app, PIXI, textures) => {
     if (moving) frame = requestAnimationFrame(draw);
   }
   function send(op, id = 0, x = 0, y = 0) {
-    if (ws.readyState !== 1 || !slot) return;
+    if (ws.readyState !== 1 || (!slot && op !== 7 && op !== 8)) return;
     const m = new DataView(new ArrayBuffer(6));
     m.setUint8(0, op);
     m.setUint8(1, id);
@@ -44,8 +76,11 @@ window.connectTable = (app, PIXI, textures) => {
     m.setUint16(4, Math.max(0, y), true);
     ws.send(m.buffer);
     bytes += 6;
+    countRate();
   }
   function flush() {
+    clearTimeout(flushTimer);
+    flushTimer = null;
     if (pending) {
       send(2, ...pending);
       pending = null;
@@ -54,7 +89,7 @@ window.connectTable = (app, PIXI, textures) => {
   function release() {
     if (glove.visible) {
       glove.visible = false;
-      app.render();
+      if (!document.hidden) app.render();
     }
     if (held !== null) {
       flush();
@@ -65,6 +100,9 @@ window.connectTable = (app, PIXI, textures) => {
   function connect() {
     ws = new WebSocket("ws://" + location.host + "/game");
     ws.binaryType = "arraybuffer";
+    ws.onopen = () => {
+      if (document.hidden) send(7);
+    };
     ws.onclose = (e) => {
       slot = 0;
       held = pending = null;
@@ -74,13 +112,15 @@ window.connectTable = (app, PIXI, textures) => {
       if (e.code !== 4001) setTimeout(connect, 1200);
     };
     ws.onmessage = (e) => {
+      if (document.hidden) return;
       const m = new DataView(e.data);
       bytes += m.byteLength;
+      countRate();
       slot = m.getUint8(0);
       const count = m.getUint8(2);
-      title.textContent = "Игрок " + slot + " · " + m.getUint8(1) + "/2";
-      document.title = "Бипово · Игрок " + slot;
-      document.querySelector('[data-op="6"]').textContent = m.getUint8(3) ? "Земля" : "Луна";
+      updateText(title, "Игрок " + slot + " · " + m.getUint8(1) + "/2");
+      if (document.title !== "Бипово · Игрок " + slot) document.title = "Бипово · Игрок " + slot;
+      updateText(document.querySelector('[data-op="6"]'), m.getUint8(3) ? "Земля" : "Луна");
       for (const [id, s] of sprites)
         if (id >= count) {
           s.destroy();
@@ -114,14 +154,16 @@ window.connectTable = (app, PIXI, textures) => {
         });
       }
       const owner = sprites.get(0)?.owner;
-      status.textContent =
+      updateText(
+        status,
         owner === slot
           ? "Мяч у тебя · Размахнись и отпусти"
           : owner
             ? "Мяч у второго игрока"
-            : "Зажми мяч для броска или удерживай пустое место для ловли";
-      if (!frame) frame = requestAnimationFrame(draw);
-      canvas.dataset.ready = "true";
+            : "Зажми мяч для броска или удерживай пустое место для ловли",
+      );
+      schedule();
+      if (!canvas.dataset.ready) canvas.dataset.ready = "true";
     };
   }
   function point(e) {
@@ -141,25 +183,48 @@ window.connectTable = (app, PIXI, textures) => {
     canvas.setPointerCapture(e.pointerId);
     glove.visible = true;
     glove.position.set(x, y);
-    if (!frame) frame = requestAnimationFrame(draw);
+    schedule();
   };
   canvas.onpointermove = (e) => {
     if (!e.isPrimary) return;
     if (glove.visible) {
       glove.position.set(...point(e));
-      if (!frame) frame = requestAnimationFrame(draw);
+      schedule();
     }
-    if (held !== null) pending = [held, ...point(e)];
+    if (held !== null) {
+      pending = [held, ...point(e)];
+      flushTimer ??= setTimeout(flush, 1000 / 30);
+    }
   };
   canvas.onlostpointercapture = release;
   window.addEventListener("blur", release);
   document.querySelectorAll("[data-op]").forEach((b) => (b.onclick = () => send(+b.dataset.op)));
-  setInterval(flush, 1000 / 30);
-  setInterval(() => {
-    const now = performance.now();
-    rate.textContent = "↕ " + Math.round((bytes * 1000) / (now - previous)) + " Б/с";
-    previous = now;
-    bytes = 0;
-  }, 1000);
+  function countRate() {
+    if (rateTimer || document.hidden) return;
+    previous = performance.now();
+    rateTimer = setInterval(() => {
+      const now = performance.now();
+      rate.textContent = "↕ " + Math.round((bytes * 1000) / (now - previous)) + " Б/с";
+      previous = now;
+      if (!bytes) {
+        clearInterval(rateTimer);
+        rateTimer = null;
+      }
+      bytes = 0;
+    }, 1000);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      release();
+      cancelAnimationFrame(frame);
+      frame = 0;
+      send(7);
+      rest();
+      clearInterval(rateTimer);
+      rateTimer = null;
+      bytes = 0;
+    } else send(8);
+  });
+  rest();
   connect();
 };

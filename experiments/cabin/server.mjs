@@ -34,7 +34,17 @@ export async function serve(port = 0) {
   ]);
   const objects = new Map(),
     players = new Map();
-  let active = true;
+  let timer, last, acc, net;
+  function wake() {
+    if (timer || !players.size) return;
+    last = performance.now();
+    acc = net = 0;
+    timer = setInterval(step, 8);
+  }
+  function sleep() {
+    clearInterval(timer);
+    timer = null;
+  }
   function release(p, throwing = false) {
     if (!p.grab) return;
     const body = p.grab.bodyB;
@@ -42,12 +52,12 @@ export async function serve(port = 0) {
       const age = performance.now() - p.lastMove;
       const scale = Math.max(0, 1 - Math.max(0, age - 55) / 100);
       Body.setVelocity(body, { x: p.vx * scale, y: p.vy * scale });
-      Sleeping.set(body, false);
     }
+    Sleeping.set(body, false);
     Composite.remove(world, p.grab);
     p.grab.bodyB.owner = 0;
     p.grab = null;
-    active = true;
+    wake();
   }
   function reset(tower = false) {
     for (const p of players.values()) {
@@ -68,10 +78,11 @@ export async function serve(port = 0) {
         }
     objects.set(0, Bodies.circle(220, 175, 21, { restitution: 0.84, frictionAir: 0.005, density: 0.002 }));
     Composite.add(world, [...objects.values()]);
-    active = true;
+    wake();
   }
   reset();
   function send(p, full = false) {
+    if (p.hidden) return;
     const packet = Buffer.alloc(4 + objects.size * 8);
     packet[0] = p.slot;
     packet[1] = players.size;
@@ -103,11 +114,13 @@ export async function serve(port = 0) {
     const slot = players.has(1) ? 2 : 1;
     const p = { slot, ws, previous: new Map() };
     players.set(slot, p);
+    wake();
     sync();
     ws.on("error", () => ws.terminate());
     ws.on("close", () => {
       release(p);
       players.delete(slot);
+      if (!players.size) sleep();
       sync();
     });
     ws.on("message", (m, binary) => {
@@ -116,6 +129,17 @@ export async function serve(port = 0) {
         id = m[1],
         x = Math.min(882, Math.max(22, m.readUInt16LE(2))),
         y = Math.min(368, Math.max(22, m.readUInt16LE(4)));
+      if (op === 7) {
+        p.hidden = true;
+        release(p);
+        return;
+      }
+      if (op === 8) {
+        p.hidden = false;
+        send(p, true);
+        return;
+      }
+      if (p.hidden) return;
       if (op === 4 || op === 5) {
         reset(op === 5);
         sync();
@@ -124,7 +148,7 @@ export async function serve(port = 0) {
       if (op === 6) {
         engine.gravity.y = engine.gravity.y < 0.5 ? 0.55 : 0.14;
         for (const b of objects.values()) Sleeping.set(b, false);
-        active = true;
+        wake();
         sync();
         return;
       }
@@ -147,7 +171,7 @@ export async function serve(port = 0) {
         Body.setVelocity(b, { x: 0, y: 0 });
         p.grab = Constraint.create({ pointA: { x, y }, bodyB: b, length: 0, stiffness: 0.24, damping: 0.24 });
         Composite.add(world, p.grab);
-        active = true;
+        wake();
       } else if (op === 2 && p.grab?.bodyB === b) {
         const now = performance.now(),
           dt = Math.max(16, now - p.lastMove);
@@ -158,18 +182,14 @@ export async function serve(port = 0) {
         p.lastMove = now;
         Sleeping.set(b, false);
         p.grab.pointA = { x, y };
-        active = true;
+        wake();
       }
     });
   });
-  let last = performance.now(),
-    acc = 0,
-    net = 0;
-  const timer = setInterval(() => {
+  function step() {
     const now = performance.now(),
       dt = Math.min(60, now - last);
     last = now;
-    if (!players.size || !active) return;
     acc += dt;
     net += dt;
     while (acc >= 1000 / 120) {
@@ -177,12 +197,13 @@ export async function serve(port = 0) {
       Engine.update(engine, 1000 / 120);
       acc -= 1000 / 120;
     }
-    active = [...objects.values()].some((b) => !b.isSleeping);
+    const active = [...objects.values()].some((b) => !b.isSleeping);
     if (net >= 1000 / 30 || !active) {
       net %= 1000 / 30;
       for (const p of players.values()) send(p);
     }
-  }, 8);
+    if (!active) sleep();
+  }
   return {
     url,
     players,
