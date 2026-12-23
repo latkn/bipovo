@@ -84,6 +84,11 @@
             .join("")
         : '<path fill="#b27c65" d="M20 14h2v4h4v2h-4v4h-2v-4h-4v-2h4z"/>') +
       "</svg>";
+    const photo=window.printsForBoard?.().at(-1);
+    if(photo){
+      const image=document.createElement("img");image.className="boardPhoto";
+      image.src=photo.url;image.alt="";el.append(image);
+    }
   }
   new MutationObserver(decorate).observe(document.querySelector(".studio"), {
     childList: true,
@@ -135,6 +140,14 @@
       notes = updated;
       render();
     };
+    const prints=document.createElement("div");prints.className="boardPrints";
+    $("board").querySelector(".boardTop").after(prints);
+    for(const photo of window.printsForBoard?.()||[]){
+      const button=document.createElement("button"),img=document.createElement("img");
+      img.src=photo.url;img.alt="";
+      button.type="button";button.append(img,document.documentElement.lang==="en"?"To desk":"\u041d\u0430 \u0441\u0442\u043e\u043b");
+      button.onclick=()=>window.takePrint(photo.id);prints.append(button);
+    }
     $("board").querySelector(".boardTop b").textContent = rooms[room];
     function paint(i) {
       color = i;

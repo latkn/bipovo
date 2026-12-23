@@ -57,13 +57,10 @@ export function prepareMini(out, lab, edit, write) {
     ),
   );
   edit("src/studio.ts", (s) =>
-    s.replace(
-      '"cabin-pixi.js"',
-      '"cabin-pixi.js","native-mini.js"',
-    ),
+    s.replace('"cabin-pixi.js"', '"cabin-pixi.js","native-mini.js"'),
   );
 }
-export function attachMini(dir, lab, edit, write) {
+export function attachMini(dir, lab, edit, write, out) {
   edit(dir + "runtime.js", (s) =>
     s.replace(
       "  if(asleep)return;",
@@ -72,7 +69,7 @@ export function attachMini(dir, lab, edit, write) {
   );
   if (
     !fs
-      .readFileSync(".tmp-native-mini/" + dir + "runtime.js", "utf8")
+      .readFileSync(out + "/" + dir + "runtime.js", "utf8")
       .includes("window.miniTick")
   )
     throw Error("Missing clock hook");

@@ -7,7 +7,7 @@ globalThis.tableContact = (() => {
     const width = rect.width,
       height = rect.height;
     const items = room.objects
-      .filter((o) => o.id !== 110 && (o === selected || !rack.has(o.id)))
+      .filter((o) => o.id !== 110 && !o.pinnedPrint && (o === selected || !rack.has(o.id)))
       .map((o) => ({ id: o.id, x: (o.x * width) / 100, y: (o.y * height) / 100 }));
     const held = items.find((i) => i.id === selected.id);
     return { width, height, items, held, first: fromRack };
@@ -107,7 +107,7 @@ globalThis.tableContact = (() => {
     g.ny = clamp(visual.y);
     // The pointer can travel beyond the playmat while the object stays on the table.
     // Only an actual transfer target temporarily lifts it off the surface.
-    const outside = g.drop || g.slot != null || visual.y < 0;
+    const outside = g.pin || g.drop || g.slot != null || visual.y < 0;
     if (outside && !g.contact) return;
     const mat = g.el.parentElement;
     g.contact ??= begin(room, g.item, rect, room.slots?.includes(g.item.id));

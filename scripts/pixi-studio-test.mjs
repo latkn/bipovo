@@ -211,6 +211,39 @@ try {
       await waitForProp(107);
       assert.equal(await lamp.getAttribute("aria-pressed"), "false");
     }
+    // Simulate the scene round trip through the desktop bridge.
+    await p.evaluate(() => {
+      data.scene.rev++;
+      data.scene.byRoom.a.objects.push({ id: 112, x: 27, y: 51 });
+      efirUpdate(data);
+    });
+    await waitForProp(112);
+    await p.click('.placed[data-prop="112"]');
+    await p.locator(".photoLab input").setInputFiles({
+      name: "test.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        await p.evaluate(
+          () => document.createElement("canvas").toDataURL().split(",")[1],
+        ),
+        "base64",
+      ),
+    });
+    await p.click('[data-place="board"]');
+    await p.click(".photoLab .primary");
+    await p.waitForFunction(() =>
+      eventsOut.some(
+        (e) => e.op === "scene" && e.value.data?.library?.length === 1,
+      ),
+    );
+    await p.evaluate(() => {
+      data.scene = {
+        ...eventsOut.filter((e) => e.op === "scene").at(-1).value.data,
+        rev: data.scene.rev + 1,
+      };
+      efirUpdate(data);
+    });
+    await p.waitForSelector(".boardPhoto");
     await p.locator("#village").click();
     await p.waitForSelector("#town.pixi-town .pixi-map");
     await p.waitForSelector('[data-cabin-slot="1"].vacant', {

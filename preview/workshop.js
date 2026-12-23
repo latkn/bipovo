@@ -346,6 +346,7 @@ const collectibles=[
     "  ###     ###"," #rrr#   #rrr#","#rrr#######rrr#"," ##rrwwwwwrr##","  #rww#wwwwr#"," #rwww#wwwwwr#"," #rwww#wwwwwr#"," #rw#ww###wwr#"," #rwwwwwwwwwr#","  #rwwwwwwwr#","   #rrwwwrr#","    #######","   ##     ##"]]
 ];
 function collectible(id){
+  if(id===112)return printerArt();
   if(id===111)return `<svg class="toy" viewBox="-4 0 40 32" shape-rendering="crispEdges" aria-hidden="true">
     <path fill="#291f36" d="M13 1h6v2h5v5h2v5h2v7h-5v6h-2v-6h-2v7h6v5H7v-5h6v-7H4v-7h2V8h2V3h5z"/>
     <path fill="#ce7145" d="M15 2h2v25h-2zM9 28h14v2H9z"/>
@@ -669,6 +670,10 @@ document.addEventListener("pointermove",e=>{
   g.ny=pos.y;
   g.drop=e.clientX>=r.left-14&&e.clientX<=r.right+14&&e.clientY>=r.top-14&&e.clientY<=r.bottom+14;
   chest.classList.toggle("target",g.drop);
+  const board=document.querySelector(".boardProp");
+  const rect=board?.getBoundingClientRect();
+  g.pin=!!(rect&&g.item?.id>=8&&g.item.id<8+library.length&&e.clientX>=rect.left&&e.clientX<=rect.right&&e.clientY>=rect.top&&e.clientY<=rect.bottom);
+  board?.classList.toggle("printTarget",g.pin);
   g.slot=window.racks?.hover(e,g.tape?6:g.item?.id);
   if(typeof edgePreview==="function")edgePreview(e,g);
   if(!g.tape&&g.item&&g.item.id!==110)window.tableContact?.move(g,layout(g.room),mat,visual);
@@ -696,6 +701,10 @@ document.addEventListener("pointerup",e=>{
   if(!g.moved&&!stale)return;
   suppressDropClick(e);
   if(stale){window.racks?.clear();document.getElementById("carryDoor")?.remove();return}
+  if(g.pin&&!g.drop){
+    window.racks?.clear();window.racks?.put(g.item.id,null);
+    g.item.pinnedPrint=true;saveRooms();renderDecor();return;
+  }
   if(typeof carry==="function"&&carry(e,g))return;
   window.racks?.clear();
   const objectId=g.tape?6:g.item.id;

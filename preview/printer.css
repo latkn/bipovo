@@ -1,0 +1,101 @@
+.photoLab {
+  text-align: center;
+  padding: 8px 0;
+}
+.photoLab .paperFeed {
+  height: 166px;
+  position: relative;
+  background: #27233d;
+  overflow: hidden;
+  border: 3px solid #16152a;
+}
+.paperFeed .toy {
+  width: 136px;
+  margin: 6px auto;
+}
+.paperFeed .outlet {
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100px;
+  height: 85px;
+  overflow: hidden;
+  background: #27233d;
+  border-top: 4px solid #181429;
+}
+.outlet img {
+  width: 100%;
+  image-rendering: pixelated;
+}
+.photoLab.printing .outlet {
+  animation: printShake 0.16s steps(2) infinite;
+}
+@keyframes printShake {
+  50% {
+    margin-left: 1px;
+  }
+}
+#popup .photoDrop {
+  display: block;
+  width: 100%;
+  padding: 14px 5px;
+  border: 2px dashed currentColor;
+  margin-top: 12px;
+}
+.photoDrop small {
+  display: block;
+  margin-top: 6px;
+  opacity: 0.8;
+}
+#popup .photoDrop.over,
+#popup .destinations [aria-pressed="true"] {
+  background: #ffcf74;
+  color: #30223c;
+}
+.destinations {
+  display: flex;
+  gap: 4px;
+  margin: 10px 0;
+}
+#popup .destinations button {
+  flex: 1;
+  padding: 8px 3px;
+  font-size: 13px;
+}
+.photoLab p {
+  font-size: 13px;
+  min-height: 1em;
+}
+#popup .photoLab .primary {
+  width: 100%;
+}
+#cabin .placed.pinnedPrint {
+  display: none !important;
+}
+#cabin .boardProp .boardPhoto {
+  position: absolute;
+  width: 58%;
+  height: auto;
+  left: 21%;
+  top: 18%;
+  transform: rotate(-5deg);
+  pointer-events: none;
+}
+.boardPrints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+}
+.boardPrints img {
+  width: 104px;
+  image-rendering: pixelated;
+  display: block;
+}
+.boardPrints:empty {
+  display: none;
+}
+#cabin .boardProp.printTarget {
+  outline: 3px dashed #ffda84;
+}

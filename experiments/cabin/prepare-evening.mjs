@@ -3,15 +3,21 @@ import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { build } from "vite";
 import { prepareMini, attachMini } from "./prepare-mini.mjs";
-const review=process.argv.includes("--review");
-const nativeMini = review||process.argv.includes("--mini");
-const out = nativeMini ? ".tmp-native-mini" : ".tmp-evening-native",
+const review = process.argv.includes("--review");
+const nativeMini = review || process.argv.includes("--mini");
+const out = review
+    ? ".tmp-print-review"
+    : nativeMini
+      ? ".tmp-native-mini"
+      : ".tmp-evening-native",
   lab = "experiments/cabin/";
 const read = (f) => fs.readFileSync(f, "utf8");
 const write = (f, s) => fs.writeFileSync(out + "/" + f, s);
 const edit = (f, fn) => write(f, fn(read(out + "/" + f)));
-const idle = (f) => review?read(f):
-  execFileSync("git", ["show", "38b4b4d:" + f], { encoding: "utf8" });
+const idle = (f) =>
+  review
+    ? read(f).replaceAll("\r\n", "\n")
+    : execFileSync("git", ["show", "38b4b4d:" + f], { encoding: "utf8" });
 fs.mkdirSync(out, { recursive: true });
 for (const f of fs.readdirSync("src-tauri"))
   if (!["gen", "target"].includes(f))
@@ -78,15 +84,37 @@ if (nativeMini) {
         .replace(/("title": ")[^"]+/, "$1Bipovo - Rust Mini Lab"),
     );
   prepareMini(out, lab, edit, write);
-  if(review){
-    for(const f of ["src/main.rs","src/integration.rs","tauri.conf.json"])
-      edit(f,s=>s.replaceAll("rustminilab","printreview").replaceAll("BipovoMiniLab","BipovoPrintReview").replaceAll("Rust Mini Lab","Pixi Print Review"));
-    edit("src/native_widget.rs",s=>s.replaceAll("BipovoNativeMiniLab","BipovoPrintReviewWidget"));
+  if (review) {
+    for (const f of ["src/main.rs", "src/integration.rs", "tauri.conf.json"])
+      edit(f, (s) =>
+        s
+          .replaceAll("rustminilab", "printreview")
+          .replaceAll("BipovoMiniLab", "BipovoPrintReview")
+          .replaceAll("Rust Mini Lab", "Pixi Print Review"),
+      );
+    edit("src/native_widget.rs", (s) =>
+      s.replaceAll("BipovoNativeMiniLab", "BipovoPrintReviewWidget"),
+    );
+    edit("src/integration.rs", (s) =>
+      s.replace(
+        "let m = app.global_shortcut();",
+        "let keys: Vec<String> = Vec::new(); let m = app.global_shortcut();",
+      ),
+    );
+    if (!read(out + "/src/main.rs").includes("native_widget::toggle("))
+      throw Error("Missing native widget toggle");
   }
   if (process.argv.includes("--profile-cpu")) {
-    for(const f of ["src/main.rs","src/integration.rs","tauri.conf.json"])
-      edit(f,s=>s.replaceAll("rustminilab","rustminicpu").replaceAll("BipovoMiniLab","BipovoMiniCpu").replaceAll("Rust Mini Lab","Mini CPU Lab"));
-    edit("src/native_widget.rs",s=>s.replaceAll("BipovoNativeMiniLab","BipovoNativeMiniCpu"));
+    for (const f of ["src/main.rs", "src/integration.rs", "tauri.conf.json"])
+      edit(f, (s) =>
+        s
+          .replaceAll("rustminilab", "rustminicpu")
+          .replaceAll("BipovoMiniLab", "BipovoMiniCpu")
+          .replaceAll("Rust Mini Lab", "Mini CPU Lab"),
+      );
+    edit("src/native_widget.rs", (s) =>
+      s.replaceAll("BipovoNativeMiniLab", "BipovoNativeMiniCpu"),
+    );
   }
 }
 await build({
@@ -99,17 +127,17 @@ const tea = read("release/preview/Bipovo-Evening.html").match(
   /\["Чай с лимоном",\[[^\]]+\]\]/,
 )[0];
 for (const dir of ["assets/studio/", "assets/studio/en/"]) {
-
-  if(!review) edit(dir + "panel3.js", (s) =>
-    s
-      .replace(/\["Коробка лапши",\[[^\]]+\]\]/, tea)
-      .replace(
-        "if(document.hidden||still.matches",
-        "if(document.hidden||document.documentElement.classList.contains('scene-paused')||still.matches",
-      )
-      .replace(
-        "  paintedLayout=d;",
-        `  if(!widgetOnly && !restOnly){
+  if (!review)
+    edit(dir + "panel3.js", (s) =>
+      s
+        .replace(/\["Коробка лапши",\[[^\]]+\]\]/, tea)
+        .replace(
+          "if(document.hidden||still.matches",
+          "if(document.hidden||document.documentElement.classList.contains('scene-paused')||still.matches",
+        )
+        .replace(
+          "  paintedLayout=d;",
+          `  if(!widgetOnly && !restOnly){
     view.parentElement.classList.add("evening");
     if(!d.eveningReady && d.objects.every(o=>o.id===110||o.id<6)){
       d.eveningReady=true;
@@ -117,11 +145,11 @@ for (const dir of ["assets/studio/", "assets/studio/en/"]) {
     }
   }
   paintedLayout=d;`.replace(
-          "!widgetOnly && !restOnly",
-          'document.documentElement.dataset.studio==="office"',
+            "!widgetOnly && !restOnly",
+            'document.documentElement.dataset.studio==="office"',
+          ),
         ),
-      ),
-  );
+    );
   edit(dir + "runtime.js", (s) =>
     s
       .replace(
@@ -130,5 +158,5 @@ for (const dir of ["assets/studio/", "assets/studio/en/"]) {
       )
       .replace("  prevTick = left;", "  prevTick = left;\n  if(asleep)return;"),
   );
-  if(nativeMini)attachMini(dir,lab,edit,write);
+  if (nativeMini) attachMini(dir, lab, edit, write, out);
 }

@@ -66,7 +66,7 @@
     return match;
   }
   function clear(){guides.classList.remove("visible")}
-  window.racks={put,hover,clear,freePair:i=>rowSlots(rowOf(i)).every(j=>!reserved(j,-1))};
+  window.racks={put,hover,clear,firstFree:()=>[0,1,4,5,6,7,2,3,8,9,10,11].find(i=>!reserved(i,-1)),freePair:i=>rowSlots(rowOf(i)).every(j=>!reserved(j,-1))};
   function place() {
     const tray = studio.querySelector(".deskTray");
     if (!tray) return;

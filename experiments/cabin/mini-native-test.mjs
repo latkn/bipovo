@@ -8,13 +8,19 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 async function run() {
-  const verify = process.argv.includes("--verify");
+  const review = process.argv.includes("--review");
+  const verify = review || process.argv.includes("--verify");
 
   const cpu = process.argv.includes("--profile-cpu");
   const output = cpu ? ".tmp-cpu-mini.jsonl" : ".tmp-rust-mini.jsonl";
   const port = 33000 + Math.floor(Math.random() * 8000);
   const child = spawn(
-    path.join(root, "src-tauri/target/release/bipovo-mini-lab.exe"),
+    path.join(
+      root,
+      review
+        ? "release/preview/Bipovo-Print-Review.exe"
+        : "src-tauri/target/release/bipovo-mini-lab.exe",
+    ),
     [],
     {
       windowsHide: true,
@@ -62,6 +68,19 @@ async function run() {
     await page.waitForSelector("#village", { visible: true });
     await wait(1500);
 
+    if (review) {
+      await page.waitForSelector(".web-layer");
+      await page.click(".chest");
+      await page.waitForSelector('[data-act="toy:112"]');
+      await page.click("#chestBox .foldChest");
+      assert.equal(
+        await page.evaluate(
+          () => document.querySelectorAll(".rackGuides i").length,
+        ),
+        12,
+      );
+      console.log("Review: printer and twelve slots OK");
+    }
     const session = await page.createCDPSession();
     await session.send("Input.setIgnoreInputEvents", { ignore: true });
     const sample = async (phase) => {

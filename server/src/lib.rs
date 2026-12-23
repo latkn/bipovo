@@ -67,6 +67,7 @@ fn valid_room(d: &Value, count: u64) -> bool {
                 "name"
                     | "symbol"
                     | "objects"
+                    | "lampReady"
                     | "boardStored"
                     | "boardTable"
                     | "slots"
@@ -101,9 +102,9 @@ fn valid_room(d: &Value, count: u64) -> bool {
             .is_none_or(|v| v.as_str().is_some_and(|s| image(s, false)))
         && d.get("day")
             .is_none_or(|v| v.as_str().is_some_and(|s| s.len() <= 32))
-        && ["boardStored", "boardTable"].iter().all(|k| d.get(*k).is_none_or(Value::is_boolean))
+        && ["boardStored", "boardTable", "lampReady"].iter().all(|k| d.get(*k).is_none_or(Value::is_boolean))
         && d.get("slots").is_none_or(|v| v.as_array().is_some_and(|a| {
-            a.len() <= 8 && a.iter().enumerate().all(|(index, id)| {
+            a.len() <= 12 && a.iter().enumerate().all(|(index, id)| {
                 id.is_null() || (!a[..index].contains(id) &&
                     ((id == 6 && d["deckState"] != "stored") ||
                     d["objects"].as_array().is_some_and(|items| items.iter().any(|o| o["id"] == *id))))
@@ -129,6 +130,8 @@ fn valid_room(d: &Value, count: u64) -> bool {
                             && o.as_object().unwrap().iter().all(|(k,v)| match k.as_str(){
                                 "id" | "x" | "y" => true,
                                 "duckRight" => v.is_boolean() && o["id"].as_u64().is_some_and(|id| id==100 || id==600 || (1100..1484).contains(&id) && (id-1100)%3==1),
+                                "pinnedPrint" => v.is_boolean() && o["id"].as_u64().is_some_and(|id| (8..8+count).contains(&id))
+                                    && (!v.as_bool().unwrap_or(false) || !d["slots"].as_array().is_some_and(|a| a.contains(&o["id"]))),
                                 "magic" | "spent" => v.is_boolean(),
                                 "bites" => v.as_u64().is_some_and(|n|n<=4),
                                 "result" | "roll" => v.as_u64().is_some_and(|n|n<125),
@@ -1461,6 +1464,23 @@ mod tests {
         p.availability = "available".into();
         p.quiet = true;
         assert!(!p.receptive())
+    }
+    #[test]
+    fn shelf_and_print_payload() {
+        let mut room = json!({"left":0,"right":6,"sky":1,"lampReady":true,
+            "slots":[null,null,null,null,null,null,null,null,null,null,null,111],
+            "objects":[{"id":111,"x":90,"y":60},{"id":112,"x":71,"y":14},
+                       {"id":8,"x":33,"y":26,"pinnedPrint":true}]});
+        assert!(valid_room(&room,1));
+        assert!(!valid_room(&room,0));
+        room["slots"][0] = json!(8);
+        assert!(!valid_room(&room,1));
+        room["slots"][0] = Value::Null;
+        room["objects"][0]["pinnedPrint"] = json!(true);
+        assert!(!valid_room(&room,1));
+        room["objects"][0].as_object_mut().unwrap().remove("pinnedPrint");
+        room["slots"].as_array_mut().unwrap().push(Value::Null);
+        assert!(!valid_room(&room,1));
     }
     #[test]
     fn shared_board_payload() {
