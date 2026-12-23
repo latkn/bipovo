@@ -33,12 +33,16 @@ try {
     const initial = await snap();
     const x = box.x + box.width / 2,
       y = box.y + box.height / 2;
-    await p.mouse.move(x, y);
+    const grip = width === 980 ? 12 : 0;
+    await p.mouse.move(x + grip, y + 5);
     await p.mouse.down();
-    await p.mouse.move(x > width / 2 ? x - 55 : x + 55, y - 20, { steps: 10 });
+    const targetX = x > width / 2 ? x - 55 : x + 55;
+    await p.mouse.move(targetX + grip, y - 15, { steps: 10 });
     await p.mouse.up();
     await p.waitForSelector('[data-prop="100"].web-rendered');
     let moved = await snap();
+    const shifted = await duck.boundingBox();
+    assert(Math.abs(shifted.x + shifted.width / 2 - targetX) < 2, "Keep the original grip");
     assert.notDeepEqual(moved, initial);
     if (width === 980) {
       const base = p.locator('.playmat [data-prop="1"]');
@@ -77,6 +81,7 @@ try {
       await p.mouse.move(...(await center(donut)));
       await p.mouse.down();
       await p.mouse.move(left, top, { steps: 20 });
+      assert(await p.evaluate(() => propShape.profiles.has(104)));
       assert.notDeepEqual(await snap(), moved, "Pulling from chest previews displacement");
       await p.mouse.move(30, 80, { steps: 10 });
       await p.mouse.up();

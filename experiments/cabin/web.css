@@ -17,3 +17,10 @@ html.web-sleep .studio *::before,
 html.web-sleep .studio *::after {
   animation-play-state: paused !important;
 }
+.playmat .placed.web-rendered:not(.onRack, .movingProp):not(:has(.toyPlaque)) {
+  clip-path: var(--prop-shape, none);
+  z-index: var(--prop-order);
+}
+.deskTray .playmat .placed.web-rendered:hover > :is(svg, img) {
+  transform: none;
+}

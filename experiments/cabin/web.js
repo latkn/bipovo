@@ -51,7 +51,7 @@
     frame = 0;
     if (!mat || !studio.clientWidth) return;
     const r = studio.getBoundingClientRect();
-    for (const { node, art, sprite, shadow } of group) {
+    for (const { node, art, sprite, shadow, profile } of group) {
       const box = art.getBoundingClientRect();
       const onTable = !node.matches(".onRack:not(.movingProp)");
       const depth = Math.max(0, Math.min(100, parseFloat(node.style.top) || 0));
@@ -67,13 +67,74 @@
       sprite.alpha = Number(getComputedStyle(node).opacity);
       sprite.zIndex = order;
       shadow.visible = sprite.visible && onTable;
-      shadow.position.set(sprite.x, sprite.y + sprite.height * 0.39);
-      shadow.scale.set(sprite.width * 0.34, sprite.height * 0.082);
-      shadow.alpha = sprite.alpha * 0.25;
+      if (profile && onTable && box.width && box.height) {
+        profile.width = box.width;
+        profile.height = box.height;
+        const key = [box.width, box.height, size, node.offsetWidth, node.offsetHeight].join("/");
+        if (profile.clipKey !== key) {
+          profile.clipKey = key;
+          const point = (x, y) =>
+            (node.offsetWidth / 2 + x * sprite.width).toFixed(2) +
+            "px " +
+            (node.offsetHeight / 2 + y * sprite.height).toFixed(2) +
+            "px";
+          const left = [],
+            right = [];
+          for (const row of profile.rows) {
+            left.push(point(row.l, row.t), point(row.l, row.b));
+            right.push(point(row.r, row.t), point(row.r, row.b));
+          }
+          node.style.setProperty("--prop-shape", "polygon(" + left.concat(right.reverse()).join(",") + ")");
+        }
+      }
+      shadow.position.set(
+        sprite.x + sprite.width * (profile?.foot ?? 0),
+        sprite.y + sprite.height * (profile?.bottom ?? 0.4),
+      );
+      shadow.scale.set(sprite.width * (profile?.span ?? 0.7) * 0.54, sprite.height * 0.076);
+      shadow.alpha = sprite.alpha * 0.34;
     }
     app.render();
   }
   app.stage.sortableChildren = true;
+  async function loadArt(art) {
+    const image = new Image();
+    if (art.tagName.toLowerCase() === "svg") {
+      const svg = art.cloneNode(true);
+      svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+      svg.setAttribute("width", "180");
+      svg.setAttribute("height", "144");
+      image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.outerHTML);
+    } else image.src = art.src;
+    try {
+      await image.decode();
+    } catch {
+      return;
+    }
+
+    return image;
+  }
+  // Start decoding while the user is still choosing the item.
+  const loading = new WeakSet();
+  async function prepare(event) {
+    const button = event.target.closest?.('#chestBox [data-act^="toy:"]');
+    if (!button || loading.has(button)) return;
+    const art = button.querySelector("svg,img");
+    if (!art) return;
+    loading.add(button);
+    const id = Number(button.dataset.act.slice(4));
+    const image = await loadArt(art);
+    if (!image || !button.isConnected) return;
+    const profile = propShape.capture(image);
+    if (!profile) return;
+    const sample = mat?.querySelector(".placed:not(.onRack,.boardProp)");
+    const small = matchMedia("(max-width:600px)").matches;
+    profile.width = sample?.offsetWidth || (small ? 45 : 60);
+    profile.height = sample?.offsetHeight || (small ? 36 : 48);
+    propShape.profiles.set(id, profile);
+  }
+  for (const name of ["pointerover", "pointerdown", "focusin"])
+    document.addEventListener(name, prepare, true);
   async function build() {
     const version = ++revision;
     for (const { node, sprite, shadow } of group) {
@@ -88,32 +149,27 @@
       [...mat.querySelectorAll(".placed:not(.boardProp)")].map(async (node) => {
         const art = node.querySelector(":scope>svg:first-child,:scope>img:first-child");
         if (!art) return;
-        const image = new Image();
-        if (art.tagName.toLowerCase() === "svg") {
-          const svg = art.cloneNode(true);
-          svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-          svg.setAttribute("width", "180");
-          svg.setAttribute("height", "144");
-          image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.outerHTML);
-        } else image.src = art.src;
-        try {
-          await image.decode();
-        } catch {
-          return;
-        }
+        const image = await loadArt(art);
+        if (!image) return;
         if (version !== revision || !node.isConnected) return;
         return { art, image, node };
       }),
     );
     if (version !== revision) return;
     for (const item of results.filter(Boolean)) {
+      const profile = propShape.capture(item.image);
+      if (profile) {
+        profile.width = item.art.offsetWidth || 60;
+        profile.height = item.art.offsetHeight || 48;
+        propShape.profiles.set(Number(item.node.dataset.prop), profile);
+      }
       const texture = PIXI.Texture.from(item.image);
       texture.source.scaleMode = "nearest";
       const sprite = new PIXI.Sprite(texture);
       sprite.anchor.set(0.5);
       const shadow = new PIXI.Graphics().ellipse(0, 0, 1, 1).fill(0x482337);
       app.stage.addChild(shadow, sprite);
-      group.push({ ...item, sprite, shadow });
+      group.push({ ...item, sprite, shadow, profile });
     }
 
     resize();

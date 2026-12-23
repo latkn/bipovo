@@ -685,7 +685,7 @@ document.addEventListener("pointerup",e=>{
   if(typeof carry==="function"&&carry(e,g))return;
   window.racks?.clear();
   const objectId=g.tape?6:g.item.id;
-  if(!g.drop&&!g.tape)turnDuck(g.item);
+  if(!g.drop&&!g.tape&&!window.tableContact)turnDuck(g.item);
   window.racks?.put(objectId,g.drop?null:g.slot??null);
   if(g.drop){if(g.tape)storeDeck();else returnToChest(g.idx);return}
   if(g.slot!=null){

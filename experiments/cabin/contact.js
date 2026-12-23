@@ -16,10 +16,10 @@ globalThis.tableContact = (() => {
   // Project overlapping bases apart. No velocity is stored between pointer moves.
   function moveTo(state, x, y) {
     const { items, held, width, height } = state;
-    const depth = 2.35;
+    const { depth, contact } = propShape;
     const dx = (clamp(x) * width) / 100 - held.x,
       dy = (clamp(y) * height) / 100 - held.y;
-    const steps = state.first ? 1 : Math.max(1, Math.ceil(Math.hypot(dx, dy * depth) / 7));
+    const steps = state.first ? 1 : Math.max(1, Math.ceil(Math.hypot(dx, dy * depth) / 2));
     const placing = state.first;
     state.first = false;
     for (let k = 0; k < steps; k++) {
@@ -35,11 +35,9 @@ globalThis.tableContact = (() => {
               b = items[j];
             if (!reached.has(a) && !reached.has(b)) continue;
             if (b === held || !reached.has(a)) [a, b] = [b, a];
-            const distance = Math.hypot(b.x - a.x, (b.y - a.y) * depth);
-            const overlap = 43 * scale(((a.y + b.y) * 50) / height) - distance;
-            if (overlap < 0.035) continue;
-            const nx = distance ? (b.x - a.x) / distance : dx < 0 || (!dx && a.x > width / 2) ? -1 : 1;
-            const ny = distance ? ((b.y - a.y) * depth) / distance : 0;
+            const hit = contact(a, b, height, scale);
+            if (!hit || hit.overlap < 0.035) continue;
+            const { nx, ny, overlap } = hit;
             const push = a === held || !reached.has(b) ? overlap : overlap / 2;
             const x0 = b.x,
               y0 = b.y;
@@ -60,12 +58,7 @@ globalThis.tableContact = (() => {
         items.some(
           (a, i) =>
             reached.has(a) &&
-            items
-              .slice(i + 1)
-              .some(
-                (b) =>
-                  Math.hypot(a.x - b.x, (a.y - b.y) * depth) < 43 * scale(((a.y + b.y) * 50) / height) - 0.3,
-              ),
+            items.slice(i + 1).some((b) => (contact(a, b, height, scale)?.overlap || 0) > 0.3),
         )
       ) {
         items.forEach((v, i) => {
@@ -84,6 +77,16 @@ globalThis.tableContact = (() => {
     }
   }
   function move(g, room, rect, visual) {
+    if (!g.offset) {
+      const { x, y } = g.item;
+      g.offset = room.slots?.includes(g.item.id)
+        ? { x: 0, y: 0 }
+        : { x: g.x - rect.left - (x * rect.width) / 100, y: g.y - rect.top - (y * rect.height) / 100 };
+    }
+    visual.x -= (100 * g.offset.x) / rect.width;
+    visual.y -= (100 * g.offset.y) / rect.height;
+    g.nx = clamp(visual.x);
+    g.ny = clamp(visual.y);
     const outside =
       g.drop || g.slot != null || visual.x < 0 || visual.x > 100 || visual.y < 0 || visual.y > 100;
     if (outside && !g.contact) return;

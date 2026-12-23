@@ -3,6 +3,7 @@ import "../../scripts/bipovo-export.mjs";
 const read = (name) => fs.readFileSync(new URL(name, import.meta.url), "utf8");
 const scripts = [
   "node_modules/pixi.js/dist/pixi.min.js",
+  "silhouette.js",
   "contact.js",
   "web.js",
 ];
