@@ -4,7 +4,6 @@ fit();
 window.addEventListener("resize", fit);
 window.startCabin = async (room) => {
   const { PIXI } = room;
-  const { Engine, Composite, Bodies, Body, Query, Sleeping, Constraint } = Matter;
   const app = new PIXI.Application();
   await app.init({
     width: 904,
@@ -16,17 +15,6 @@ window.startCabin = async (room) => {
   });
   const canvas = app.canvas;
   document.querySelector("main").append(canvas);
-  const engine = Engine.create({ enableSleeping: true, positionIterations: 10 });
-  const world = engine.world;
-  const wall = (x, y, w, h) => Bodies.rectangle(x, y, w, h, { isStatic: true, friction: 0.85 });
-  Composite.add(world, [
-    wall(452, 430, 1100, 80),
-    wall(452, -40, 1100, 80),
-    wall(-40, 195, 80, 400),
-    wall(944, 195, 80, 400),
-    wall(58, 350, 84, 58),
-    wall(854, 362, 68, 42),
-  ]);
   const textures = [];
   for (const node of room.document.querySelectorAll(".playmat .placed")) {
     const svg = node.querySelector("svg").cloneNode(true);
@@ -96,6 +84,19 @@ window.startCabin = async (room) => {
         { "#": "#36273f", a, b, w: "#fff4c4" },
       ),
     );
+  if(window.connectTable) return window.connectTable(app, PIXI, textures);
+  const { Engine, Composite, Bodies, Body, Query, Sleeping, Constraint } = Matter;
+  const engine = Engine.create({ enableSleeping: true, positionIterations: 10 });
+  const world = engine.world;
+  const wall = (x, y, w, h) => Bodies.rectangle(x, y, w, h, { isStatic: true, friction: 0.85 });
+  Composite.add(world, [
+    wall(452, 430, 1100, 80),
+    wall(452, -40, 1100, 80),
+    wall(-40, 195, 80, 400),
+    wall(944, 195, 80, 400),
+    wall(58, 350, 84, 58),
+    wall(854, 362, 68, 42),
+  ]);
   const pieces = new Map();
   let grab,
     frame = 0,

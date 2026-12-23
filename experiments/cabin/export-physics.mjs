@@ -1,6 +1,7 @@
 import fs from "node:fs";
 const read = (file) => fs.readFileSync(file, "utf8");
 const lab = "experiments/cabin/";
+const online = process.argv.includes("--online");
 const studio = "dist/studio/";
 const js = (file) => "<script>" + read(file).replace(/<\/script/gi, "<\\/script") + "</script>";
 const room = read(studio + "index.html")
@@ -16,14 +17,14 @@ const room = read(studio + "index.html")
       js(lab + "scene.js") +
       '<script>openLab({mode:"dom",native:true}).then(()=>parent.startCabin(window))</script></body>',
   );
-const out = "release/preview/Bipovo-Physics.html";
+const out = online ? "release/preview/Bipovo-Online.html" : "release/preview/Bipovo-Physics.html";
 fs.mkdirSync("release/preview", { recursive: true });
 fs.writeFileSync(
   out,
   read(lab + "physics.html").replace(
     "<!--scripts-->",
     () =>
-      js(lab + "node_modules/matter-js/build/matter.min.js") +
+      js(lab + (online ? "online.js" : "node_modules/matter-js/build/matter.min.js")) +
       js(lab + "physics.js") +
       '<script>document.querySelector("iframe").srcdoc=' +
       JSON.stringify(room).replaceAll("<", "\\u003c") +
