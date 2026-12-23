@@ -282,7 +282,7 @@
       icon.setAttribute(name,String(value));
     icon.setAttribute("preserveAspectRatio","none");
   }
-  const occupants = i => team.filter(p=>!p.offline && p.room===i);
+  const occupants = i => team.filter(p=>!p.offline && p.room===i && (town.hidden || p!==me));
   function showPopulation(i){
     const names=occupants(i).map(p=>p===me?"Я":p.name);
     const total=team.filter(p=>!p.offline && rooms[p.room]!=null).length;

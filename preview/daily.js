@@ -319,7 +319,7 @@ function dailyAction(id, result) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const arc = type === 5 ? -136 : type === 4 ? -50 : -12;
   if (!reduced && type !== 3)
-    el.querySelector("svg").animate(
+    animateToy(el,
       [
         { transform: "translateY(0)" },
         {
@@ -407,7 +407,7 @@ function updateToy(m) {
   d.slots = (d.slots || []).map((id) => (id === m.id ? null : id));
   if (m.point) {
     d.objects.push(placed(m.id, m.point.x, m.point.y));
-    if (m.point.slot >= 0 && m.point.slot < 8) d.slots[m.point.slot] = m.id;
+    if (Number.isInteger(m.point.slot) && m.point.slot >= 0 && m.point.slot < 12) d.slots[m.point.slot] = m.id;
   }
   if (me.room === m.room) {
     const open = !!$("chestBox");

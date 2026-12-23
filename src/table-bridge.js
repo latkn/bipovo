@@ -47,8 +47,10 @@ function stopMotion(el) {
   const state = motions.get(el);
   if (!state) return;
   clearTimeout(state.timer);
-  state.animation.cancel();
+  if(state.animation)state.animation.cancel();
+  else el.style.translate=state.translate;
   motions.delete(el);
+  el.dispatchEvent(new Event("table-motion", { bubbles: true }));
 }
 function showMotion(m) {
   if (!BipovoCabin.accepts(m, keys, me.room, lastVersion)) return;
@@ -67,9 +69,17 @@ function showMotion(m) {
   const r = el.getBoundingClientRect();
   const dx = (area.left + area.width*m.x/100 - r.left - r.width/2)/scale;
   const dy = (area.top + area.height*m.y/100 - r.top - r.height/2)/scale;
+  if(el.classList.contains("web-rendered")){
+    const translate=el.style.translate;
+    el.style.translate=dx+"px "+dy+"px";
+    motions.set(el,{translate,timer:setTimeout(()=>stopMotion(el),1100)});
+    el.dispatchEvent(new CustomEvent("table-motion",{bubbles:true,detail:{depth:m.y}}));
+    return;
+  }
   const animation = el.animate([{translate:prev},{translate:dx+"px "+dy+"px"}],
     {duration:85,fill:"forwards"});
   motions.set(el,{animation,timer:setTimeout(()=>stopMotion(el),1100)});
+  el.dispatchEvent(new Event("table-motion", { bubbles: true }));
 }
 document.addEventListener("pointerdown",e=>stopMotion(e.target.closest(".placed,.tape,.instantPrint")),true);
 async function tableReceive(evt){

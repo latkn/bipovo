@@ -87,7 +87,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .placed.giantToy > :is(svg, img) {
-    transition: scale 0.38s cubic-bezier(0.2, 1.8, 0.4, 1);
+    animation: toyGrow 300ms ease-out;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -95,3 +95,5 @@
     animation: none;
   }
 }
+
+@keyframes toyGrow {from {scale:1}}

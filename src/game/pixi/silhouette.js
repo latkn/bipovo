@@ -2,13 +2,15 @@
 globalThis.propShape = (() => {
   const profiles = new Map();
   const depth = 2.35;
-  function outline(data, w, h) {
+  function outline(data, w, h, transpose = false) {
+    if (transpose) [w, h] = [h, w];
     const rows = [];
     for (let y = 0; y < h; y++) {
       let l = w,
         r = -1;
       for (let x = 0; x < w; x++) {
-        if (data[(y * w + x) * 4 + 3] < 80) continue;
+        const index = transpose ? x * h + y : y * w + x;
+        if (data[index * 4 + 3] < 80) continue;
         l = Math.min(l, x);
         r = x;
       }
@@ -27,12 +29,13 @@ globalThis.propShape = (() => {
     const ctx = c.getContext("2d");
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(image, 0, 0, 80, 64);
-    const rows = outline(ctx.getImageData(0, 0, 80, 64).data, 80, 64);
+    const data = ctx.getImageData(0, 0, 80, 64).data;
+    const rows = outline(data, 80, 64);
     if (!rows) return null;
     const base = rows.filter((r) => r.b > rows.at(-1).b - 0.12);
     const l = Math.min(...base.map((r) => r.l)),
       r = Math.max(...base.map((r) => r.r));
-    return { rows, foot: (l + r) / 2, bottom: rows.at(-1).b, span: r - l };
+    return { rows, columns: outline(data, 80, 64, true), foot: (l + r) / 2, bottom: rows.at(-1).b, span: r - l };
   }
   const fallback = { rows: [{ l: -0.36, r: 0.36, t: -0.32, b: 0.44 }], width: 60, height: 48 };
   function shape(o) {
@@ -40,7 +43,7 @@ globalThis.propShape = (() => {
   }
   // Both outlines are sliced in the same foreshortened plane. A taller object can
   // occlude another one without its entire visible height blocking the table.
-  function contact(a, b, height, scale) {
+  function contact(a, b, height, scale, vertical = false) {
     const A = shape(a),
       B = shape(b);
     const sa = scale((a.y * 100) / height),
@@ -51,7 +54,31 @@ globalThis.propShape = (() => {
       bh = B.height * sb;
     const x = b.x - a.x,
       y = (b.y - a.y) * depth;
-    if (Math.abs(x) >= (aw + bw) / 2 || Math.abs(y) >= (ah + bh) / 2) return null;
+    if (Math.abs(x) >= (aw + bw) / 2) return null;
+    // On approach use visible edges. Preserve any overlap already arranged
+    // by sliding one object behind the other, without pulling them together.
+    if (vertical && A.columns && B.columns && Math.abs(y / depth) < (ah + bh) / 2) {
+      const before = b.prevY - a.prevY;
+      const ny = Math.sign(before);
+      if (ny && (a.prevY !== a.y || b.prevY !== b.y)) {
+        const oldA = A.height * scale(a.prevY * 100 / height);
+        const oldB = B.height * scale(b.prevY * 100 / height);
+        let overlap = 0;
+        for (let i = 0, j = 0; i < A.columns.length && j < B.columns.length;) {
+          const u = A.columns[i], v = B.columns[j];
+          const end = u.b * aw, other = x + v.b * bw;
+          if (end > x + v.t * bw && other > u.t * aw) {
+            const ca = ny > 0 ? u.r : -u.l, cb = ny > 0 ? -v.l : v.r;
+            const existing = Math.max(0, ca * oldA + cb * oldB - Math.abs(before));
+            overlap = Math.max(overlap, ca * ah + cb * bh - ny * (b.y - a.y) - existing);
+          }
+          if (end <= other) i++;
+          if (other <= end) j++;
+        }
+        if (overlap > 0) return { nx: 0, ny, overlap: overlap * depth };
+      }
+    }
+    if (Math.abs(y) >= (ah + bh) / 2) return null;
     let i = 0,
       j = 0,
       right = 0,

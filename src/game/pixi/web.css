@@ -1,0 +1,84 @@
+.web-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  image-rendering: pixelated;
+  z-index: 3;
+}
+.studio:not(.pixi-lost, .pixi-away) .web-rendered > svg:first-child,
+.studio:not(.pixi-lost, .pixi-away) .web-rendered > img:first-child {
+  opacity: 0;
+}
+.pixi-lost .web-layer {
+  display: none;
+}
+.playmat
+  .placed.web-rendered:not(.onRack):not(.movingProp):not(:hover):not(
+    :focus-visible
+  ) {
+  z-index: var(--prop-order);
+}
+html.web-sleep .studio *,
+html.web-sleep .studio *::before,
+html.web-sleep .studio *::after {
+  animation-play-state: paused !important;
+}
+.playmat
+  .placed.web-rendered:not(.onRack, .movingProp):not(
+    :has(.toyPlaque),
+    [data-bites]
+  ) {
+  clip-path: var(--prop-shape, none);
+  z-index: var(--prop-order);
+}
+.deskTray .playmat .placed.web-rendered:hover > :is(svg, img) {
+  transform: none;
+}
+.studio:not(.pixi-lost, .pixi-away) #desks svg.pixi-actor {
+  opacity: 0;
+}
+
+#town.pixi-town .land,
+#town.pixi-town .sky {
+  opacity: 0;
+}
+#town.pixi-town :is(.land, .sky) * {
+  animation: none !important;
+}
+#town.pixi-town .pixi-map {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: -1;
+}
+.visualSettings {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+#popup .visualSettings label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 4px 0;
+}
+#popup .visualSettings input {
+  width: 18px;
+  height: 18px;
+  accent-color: #348775;
+  margin: 0;
+}
+.visualSettings label:has(:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}
+html.visuals-off #town *,
+html.visuals-off .studio :is(.steam, .vistaLife, .machine .teaSteam, #kitty *) {
+  animation-play-state: paused !important;
+}
+html.visuals-off .studio .vistaLife {
+  visibility: hidden;
+}
+
+
+.studio.evening:not(.pixi-lost) .web-rendered .toyFx.steam { display:none }

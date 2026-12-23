@@ -1,0 +1,9 @@
+.evening .web-layer {
+  z-index: 4;
+}
+
+html.web-sleep #kitty .tail,
+html.web-sleep #kitty span,
+html.web-sleep #cabin .steam {
+  animation-play-state: paused !important;
+}

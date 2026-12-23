@@ -34,8 +34,7 @@
     s +
     "</svg>";
   let vista =
-    '<defs><linearGradient id="dusk" x2="0" y2="1"><stop stop-color="#292553"/><stop offset=".58" stop-color="#7662a0"/><stop offset="1" stop-color="#ffac85"/></linearGradient></defs>' +
-    r(0, 0, 320, 92, "url(#dusk)");
+    r(0, 0, 320, 92, "#393266");
   for (let i = 0; i < 118; i++)
     vista += r(
       random(320),

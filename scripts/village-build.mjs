@@ -47,7 +47,7 @@ export function villagePage(app){return app
   )
   .replace(
     "if(d.day&&d.day!==dayKey()){",
-    "if(d.day&&d.day!==dayKey()){delete d.slots;delete d.boardTable;",
+    "if(d.day&&d.day!==dayKey()){delete d.slots;delete d.boardTable;delete d.lampReady;",
   )
 
   .replace(
@@ -64,11 +64,11 @@ export function villagePage(app){return app
   )
   .replace(
     "day,deckState} of data.rooms",
-    "day,deckState,slots,boardStored,boardTable} of data.rooms",
+    "day,deckState,slots,lampReady,boardStored,boardTable} of data.rooms",
   )
   .replace(
     "tapeY,day,deckState:[",
-    "tapeY,day,slots:Array.isArray(slots)?slots.slice(0,8):[],boardStored:boardStored===true,boardTable:boardTable===true,deckState:[",
+    "tapeY,day,slots:Array.isArray(slots)?slots.slice(0,12):[],lampReady:lampReady===true,boardStored:boardStored===true,boardTable:boardTable===true,deckState:[",
   )
   .replace(
     'esc(p.name) + (i ? "" : " · ты")',
@@ -78,7 +78,7 @@ export function villagePage(app){return app
     "function collectible(id){",
     "collectibles.push(" +
       JSON.stringify(board) +
-      ");function collectible(id){",
+      ");if(lampAvailable)collectibles.push([document.documentElement.lang===\"en\"?\"Desk lamp\":\"\u041d\u0430\u0441\u0442\u043e\u043b\u044c\u043d\u0430\u044f \u043b\u0430\u043c\u043f\u0430\"]);function collectible(id){",
   )
   .replace("const ids=[...(d.deckState", "const ids=[110,...(d.deckState")
   .replace(

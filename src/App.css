@@ -1,1 +1,6 @@
 html.miniWindow,html.miniWindow body,html.miniWindow #app{background:transparent!important;overflow:hidden}
+html.scene-paused[data-studio="office"] *,
+html.scene-paused[data-studio="office"] *::before,
+html.scene-paused[data-studio="office"] *::after {
+  animation-play-state: paused !important;
+}

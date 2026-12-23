@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import "./silhouette.js";
-import "./contact.js";
+import "../../src/game/pixi/silhouette.js";
+import "../../src/game/pixi/contact.js";
 const { profiles, outline, contact } = propShape;
 function sample(id, picture) {
   const buf = new Uint8Array(picture.join("").length * 4);
   [...picture.join("")].forEach((c, i) => (buf[i * 4 + 3] = c === "#" ? 255 : 0));
-  profiles.set(id, { rows: outline(buf, picture[0].length, picture.length), width: 50, height: 40 });
+  const args = [buf, picture[0].length, picture.length];
+  profiles.set(id, { rows: outline(...args), columns: outline(...args, true), width: 50, height: 40 });
 }
 sample(1, ["..#..", "..#..", "..#..", "..#.."]);
 sample(2, ["#####", "#####", "#####", "#####"]);
@@ -26,3 +27,18 @@ assert(state.items[0].x > 595);
 assert(state.items[2].x <= 700);
 for (let i = 1; i < 3; i++) assert(state.items[i].x - state.items[i - 1].x > 49);
 console.log("Profiles, depth and chain contacts OK");
+for (const dir of [-1, 1]) {
+  const pair = [{ id: 2, x: 50, y: 50 - dir * 30 }, { id: 10, x: 50, y: 50 + dir * 20 }];
+  const s = tableContact.begin({ objects: pair }, pair[0], { width: 700, height: 100 });
+  for (const target of [50, 50 + dir * 50]) {
+    tableContact.moveTo(s, 50, target);
+    const [a, b] = s.items;
+    const distance = 20 * (tableContact.scale(a.y) + tableContact.scale(b.y));
+    assert(Math.abs(dir * (b.y - a.y) - distance) < 0.3, JSON.stringify(s));
+    assert.equal(b.x, a.x);
+  }
+}
+// Only the short ledge overlaps the narrow upright.
+const ledge = { id: 3, x: 0, prevY: 0, y: 2 };
+const post = { id: 1, x: 17, prevY: 21, y: 21 };
+assert.equal(contact(ledge, post, 100, () => 1, true).overlap, propShape.depth);

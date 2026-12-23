@@ -60,6 +60,26 @@ try {
   const [[returned], [stayed]] = await read();
   assert(returned < right - 180 && Math.abs(stayed - bx) < 1, "Return must not pull the neighbour back");
   await p.waitForFunction(() => propShape.profiles.has(1) && propShape.profiles.has(100));
+  async function drag(from, to, steps = 1) {
+    await p.mouse.move(...from);
+    await p.mouse.down();
+    await p.mouse.move(...to, { steps });
+    await p.mouse.up();
+    await p.waitForSelector('[data-prop="100"].web-rendered');
+  }
+  const mid = Math.round(mat.x + mat.width / 2);
+  await drag((await read())[0], [mid, mat.y + 6], 12);
+  await drag((await read())[1], [mid, mat.y + mat.height - 6], 12);
+  for (const up of [true, false]) {
+    const start = (await read())[up ? 1 : 0];
+    const end = mat.y + (up ? 0 : mat.height);
+    await drag(start, [mid, end], up ? 24 : 1);
+    const [top, bottom] = await read();
+    console.log({ top, bottom, end });
+    assert(Math.abs((up ? top : bottom)[1] - end) < 1);
+    assert(bottom[1] - top[1] > 20);
+    assert([top, bottom].every(([cx]) => Math.abs(cx - mid) < 2));
+  }
   const report = await p.evaluate(() => {
     const results = [];
     for (const count of [2, 6, 12]) {

@@ -280,6 +280,18 @@ installTable("public/studio/");
 installAir(out);
 englishStudio(out);
 
+// One local, CSP-compatible renderer shared by both office locales.
+const scene = "src/game/pixi/";
+const pixi = "node_modules/pixi.js/";
+const read = file => fs.readFileSync(file, "utf8");
+fs.writeFileSync(out + "cabin-pixi.js", [
+  pixi + "dist/pixi.min.js",
+  pixi + "dist/packages/unsafe-eval.min.js",
+  ...["silhouette", "contact", "evening", "actors", "village", "web"].map(name => scene + name + ".js"),
+].map(read).join("\n;\n"));
+fs.copyFileSync(pixi + "LICENSE", out + "pixi-license.txt");
+const sceneStyles = ["web","evening"].map(name => read(scene+name+".css")).join("\n");
+
 // Each Tauri document has its own style nonce. Share a same-origin file
 // between the standalone scene and the desktop shell instead of moving a style tag.
 for (const dir of [out, out + "en/"]) {
@@ -287,6 +299,6 @@ for (const dir of [out, out + "en/"]) {
   const page = fs.readFileSync(file, "utf8");
   const styles = [...page.matchAll(/<style>([\s\S]*?)<\/style>/g)];
   if (styles.length !== 1) throw Error("Expected one scene stylesheet in " + file);
-  fs.writeFileSync(dir + "scene.css", styles[0][1]);
+  fs.writeFileSync(dir + "scene.css", styles[0][1] + "\n" + sceneStyles);
   fs.writeFileSync(file, page.replace(styles[0][0], '<link rel="stylesheet" href="scene.css">'));
 }

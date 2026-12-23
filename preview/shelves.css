@@ -7,7 +7,7 @@
   pointer-events: none;
 }
 .rackGuides i {
-  width: 6.875%;
+  width: calc(var(--edgeWidth) / 3);
   height: 26%;
   position: absolute;
 }
@@ -111,22 +111,15 @@
 #cabin .rackGuides {
   visibility: hidden;
 }
-#cabin .rackGuides i:nth-child(odd) {
-  left: 0 !important;
+#cabin .rackGuides.visible {visibility: visible}
+.rackGuides.visible i.free::after{
+  content:"";position:absolute;inset:auto 12% 2px;height:3px;
+  background:#ffe3a782;box-shadow:0 2px #41243977;
 }
-#cabin .rackGuides i:nth-child(even) {
-  left: calc(var(--edgeWidth) / 2) !important;
+.rackGuides.visible i.target::after{
+  height:65%;background:#ffde801f;
+  border:2px dashed #ffe19a;border-bottom:4px solid #fff3bd;
 }
-#cabin .rackGuides i:nth-child(n + 5):nth-child(odd) {
-  left: calc(100% - var(--edgeWidth)) !important;
-}
-#cabin .rackGuides i:nth-child(n + 5):nth-child(even) {
-  left: calc(100% - var(--edgeWidth) / 2) !important;
-}
-#cabin .rackGuides i {
-  width: calc(var(--edgeWidth) / 2);
-}
-
 #townExtras {
   display: flex;
   justify-content: center;

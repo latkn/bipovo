@@ -1464,6 +1464,7 @@ function prefs() {
       ) +
       '<div class="block hint">Это интерактивный макет. Все участники вымышлены. Сети и записи нет. Микрофон доступен только при выборе живой волны и удержании кнопки.</div>',
   );
+  window.dispatchEvent(new Event("bipovo-settings"));
 }
 try {
   const color = localStorage.getItem("efir.case");

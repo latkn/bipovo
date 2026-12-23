@@ -116,7 +116,7 @@ function attachLife(el,i,custom){
   drawLife(layer,i,performance.now());
 }
 setInterval(()=>{
-  if(document.hidden||still.matches||document.querySelector("#town:not([hidden])"))return;
+  if(document.hidden||document.documentElement.classList.contains("visuals-off")||still.matches||document.querySelector("#town:not([hidden])"))return;
   const layer=document.querySelector("#popup[open] .vistaLife")||document.querySelector(".studio .vistaLife");
   if(layer && layer.getClientRects().length)drawLife(layer,+layer.dataset.sky,performance.now());
 },200);
@@ -149,9 +149,7 @@ function landscape(i) {
   };
   let seed=119+i;
   const rand=n=>Math.floor((seed=seed*16807%2147483647)/2147483647*n);
-  const grad=ctx.createLinearGradient(0,4,0,57);
-  grad.addColorStop(0,sky);grad.addColorStop(1,light);
-  box(0,0,288,96,grad);
+  box(0,0,288,96,sky);
   const sun=[91,177,116,174][i];
   disc(sun,i===1?29:22,9,"#fff4c2");
   if(i===2){
@@ -309,10 +307,19 @@ function turnDuck(obj){
 }
 function placed(id,x=50,y=65){return turnDuck({id,x,y})}
 let library=[],dragging=null,previousRoom=-1;
+const lampAvailable=!!globalThis.createEvening||document.documentElement.dataset.studio==="office";
 function ensure(d){
   if(!d.objects)d.objects=[d.left,d.right].flatMap((id,k)=>id<6?[placed(id,k?78:13,65)]:[]);
   if(d.day&&d.day!==dayKey()){d.objects=[];delete d.tapeX;delete d.tapeY;}
   if(new Set(d.objects.map(o=>o.id)).size!==d.objects.length)d.objects=[...new Map(d.objects.map(o=>[o.id,o])).values()];
+  if(!d.lampReady && lampAvailable){
+    d.lampReady=true;
+    const a=d.slots??=[];
+    if(!d.objects.some(o=>o.id===111)&&a[7]==null&&a[6]!==110&&!window.breakClockOccupies?.(6)){
+      d.objects.push(placed(111,90,60));
+      a[7]=111;
+    }
+  }
   d.day=dayKey();
   return d;
 }
@@ -339,6 +346,13 @@ const collectibles=[
     "  ###     ###"," #rrr#   #rrr#","#rrr#######rrr#"," ##rrwwwwwrr##","  #rww#wwwwr#"," #rwww#wwwwwr#"," #rwww#wwwwwr#"," #rw#ww###wwr#"," #rwwwwwwwwwr#","  #rwwwwwwwr#","   #rrwwwrr#","    #######","   ##     ##"]]
 ];
 function collectible(id){
+  if(id===111)return `<svg class="toy" viewBox="-4 0 40 32" shape-rendering="crispEdges" aria-hidden="true">
+    <path fill="#291f36" d="M13 1h6v2h5v5h2v5h2v7h-5v6h-2v-6h-2v7h6v5H7v-5h6v-7H4v-7h2V8h2V3h5z"/>
+    <path fill="#ce7145" d="M15 2h2v25h-2zM9 28h14v2H9z"/>
+    <path fill="#ffcf67" d="M10 5h12v5h2v5h2v3H6v-3h2v-5h2zM21 21h2v3h-2z"/>
+    <path fill="#ad4835" d="M10 5h12v2H10zM6 15h20v2H6z"/>
+    <path fill="#fff7bf" d="M11 8h3v6h-3zM7 17h18v1H7z"/>
+  </svg>`;
   const colors={"#":"#262b41",w:"#fff9ec",s:"#9daac1",y:"#ffdb58",o:"#f79940",r:"#fa6455",p:"#f69cce",c:"#ffe3ae",b:"#955644",t:"#79dfce",g:"#2d766b",l:"#84c95c"};
   const rows=collectibles[id-100][1];
   const pixels=rows.map((row,y)=>[...row].map((c,x)=>c===" "?"":'<rect x="'+(x+2)+'" y="'+(y+15-rows.length)+'" width="1" height="1" fill="'+colors[c]+'"/>').join("")).join("");
@@ -655,8 +669,8 @@ document.addEventListener("pointermove",e=>{
   g.ny=pos.y;
   g.drop=e.clientX>=r.left-14&&e.clientX<=r.right+14&&e.clientY>=r.top-14&&e.clientY<=r.bottom+14;
   chest.classList.toggle("target",g.drop);
-  if(typeof edgePreview==="function")edgePreview(e,g);
   g.slot=window.racks?.hover(e,g.tape?6:g.item?.id);
+  if(typeof edgePreview==="function")edgePreview(e,g);
   if(!g.tape&&g.item&&g.item.id!==110)window.tableContact?.move(g,layout(g.room),mat,visual);
   g.el.style.left=visual.x+"%";
   g.el.style.top=visual.y+"%";

@@ -121,6 +121,11 @@ function parade(m, incoming) {
     "px;height:" +
     r.height +
     "px";
+  if(k===1){
+    const box=chest.getBoundingClientRect();
+    // The procession passes behind the chest, including the lid.
+    area.style.clipPath="inset(0 0 0 "+Math.max(0,box.right-r.left+2)+"px)";
+  }
   document.body.append(area);
   if (!tx) toySound(k===3 ? "march" : incoming && k===1 ? "duckVisit" : postCues[k]);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;

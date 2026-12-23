@@ -47,6 +47,7 @@ async function install(mode: Mode) {
   document.documentElement.dataset.studio = mode;
   for (const node of page.body.children) node.setAttribute("data-scene-root", mode);
   document.body.prepend(...page.body.childNodes);
+  if (mode === "office") scripts.push("cabin-pixi.js");
   // The local studio scripts share a classic script scope and must execute in order.
   await Promise.all(
     scripts.map(
@@ -54,9 +55,14 @@ async function install(mode: Mode) {
         new Promise<void>((resolve, reject) => {
           const script = document.createElement("script");
           script.async = false;
-          script.src = base + src;
+          const renderer = src === "cabin-pixi.js";
+          script.src = (renderer ? "/studio/" : base) + src;
           script.onload = () => resolve();
-          script.onerror = () => reject(new Error("Studio: " + src));
+          script.onerror = () => {
+            if (!renderer) return reject(new Error("Studio: " + src));
+            console.warn("PixiJS unavailable, using DOM objects");
+            resolve();
+          };
           document.head.append(script);
         }),
     ),

@@ -110,6 +110,9 @@ function panelLoaded() {
 }
 
 if (label === "main") {
+  void listen<boolean>("scene-paused", ({payload}) => {
+    document.documentElement.classList.toggle("scene-paused", payload);
+  });
   void listen("widget-release", () => release("studio"));
   const syncWidget = () => void call("widget-sync").catch(() => {});
   window.addEventListener("efir-studio", (event) => {

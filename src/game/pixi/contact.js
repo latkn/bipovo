@@ -1,4 +1,4 @@
-// The depth axis is foreshortened. Only the base of each object makes contact.
+// Sideways placement allows occlusion. Vertical pushes use visible edges.
 globalThis.tableContact = (() => {
   const clamp = (n, max = 100) => Math.min(max, Math.max(0, n));
   const scale = (y) => 0.82 + 0.0034 * clamp(y);
@@ -22,6 +22,7 @@ globalThis.tableContact = (() => {
     if (!state.first && !dx && !dy) return;
     const steps = state.first ? 1 : Math.max(1, Math.ceil(Math.hypot(dx, dy * depth) / 2));
     const placing = state.first;
+    const vertical = !placing && Math.abs(dy) > Math.abs(dx);
     state.first = false;
     for (let k = 0; k < steps; k++) {
       const startX = held.x,
@@ -41,8 +42,8 @@ globalThis.tableContact = (() => {
               b = items[j];
             if (!reached.has(a) && !reached.has(b)) continue;
             if (b === held || !reached.has(a)) [a, b] = [b, a];
-            const hit = contact(a, b, height, scale);
-            if (!hit || hit.overlap < 0.035) continue;
+            const hit = contact(a, b, height, scale, vertical);
+            if (!hit || hit.overlap < (vertical ? 0.001 : 0.035)) continue;
             const { nx, ny, overlap } = hit;
             const push = a === held || !reached.has(b) ? overlap : overlap / 2;
             const x0 = b.x,
@@ -63,8 +64,8 @@ globalThis.tableContact = (() => {
         reached.size > 1 &&
         items.some(
           (a, i) =>
-            reached.has(a) &&
-            items.slice(i + 1).some((b) => (contact(a, b, height, scale)?.overlap || 0) > 0.3),
+            items.slice(i + 1).some((b) =>
+              (reached.has(a) || reached.has(b)) && (contact(a, b, height, scale, vertical)?.overlap || 0) > 0.3),
         )
       ) {
         for (const v of items) {
@@ -106,7 +107,7 @@ globalThis.tableContact = (() => {
     g.ny = clamp(visual.y);
     // The pointer can travel beyond the playmat while the object stays on the table.
     // Only an actual transfer target temporarily lifts it off the surface.
-    const outside = g.drop || g.slot != null;
+    const outside = g.drop || g.slot != null || visual.y < 0;
     if (outside && !g.contact) return;
     const mat = g.el.parentElement;
     g.contact ??= begin(room, g.item, rect, room.slots?.includes(g.item.id));

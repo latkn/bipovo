@@ -70,6 +70,16 @@ function bookArt(open = false) {
     "</svg>"
   );
 }
+// Hand the animated artwork to the compositor for the duration of a trick.
+function animateToy(el, frames, options) {
+  const art=el.querySelector(":scope > svg,:scope > img");
+  if(!art)return;
+  el.classList.add("playingToy");
+  const motion=art.animate(frames, options);
+  el.toyMotion=motion;
+  const done=()=>{if(el.toyMotion===motion){el.classList.remove("playingToy");delete el.toyMotion;}};
+  motion.onfinish=motion.oncancel=done;
+}
 function dressToy(el, obj) {
   const id = obj.id,
     kind = trickFor(id);
@@ -197,8 +207,8 @@ function playTrick(room, id, on) {
     obj.magic = !!on;
     if (el) {
       dressToy(el, obj);
-      if (motion)
-        el.firstElementChild.animate(
+      if (motion && kind !== "grow")
+        animateToy(el,
           kind === "jump"
             ? [
                 { translate: "0 0" },

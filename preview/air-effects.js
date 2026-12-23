@@ -21,11 +21,14 @@ function installThrows(icons,seat,mini=false) {
    if(!m||m.a<=0||!el.getBoundingClientRect().width)return;
    return {x:m.e,y:m.f,k:Math.hypot(m.a,m.b),matrix:m,face:el.querySelector('g[stroke="#acffda"]')};
  }
+ let scene, nativeDrawing=false;
  function rect(x,y,w,h,color){
+   if(nativeDrawing)return scene.pixel(ctx.getTransform(),Math.round(x),Math.round(y),Math.ceil(w),Math.ceil(h),color);
    ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),Math.ceil(w),Math.ceil(h));
  }
  function stamp(id,x,y,size,angle=0,stretch=1){
    if(!sprites[id].naturalWidth)return;
+   if(nativeDrawing)return scene.icon(ctx.getTransform(),sprites[id],x,y,size,angle,stretch);
    ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(stretch,1/stretch);
    ctx.drawImage(sprites[id],-size/2,-size/2,size,size);ctx.restore();
  }
@@ -202,7 +205,9 @@ function installThrows(icons,seat,mini=false) {
      const last=expressions.get(f.to);
      if(!last||t>=0&&(last.t<0||t<last.t))expressions.set(f.to,{m,f,t});
    }
+   scene=mini?null:window.cabinActors?.begin();
    syncFaces(expressions);
+   nativeDrawing=!!scene;
    for(const {m,f,t} of expressions.values()){
      ctx.save();monitorSpace(m);
      if(m.tiny){
@@ -211,6 +216,7 @@ function installThrows(icons,seat,mini=false) {
      }
      emote(f,t);ctx.restore();
    }
+   nativeDrawing=false;
    for(const f of [...effects]){
      const t=now-f.born-f.travel;
      if(!targets.has(f.to))targets.set(f.to,locationOf(f.to));
@@ -222,7 +228,9 @@ function installThrows(icons,seat,mini=false) {
        const u=clamp(1+t/f.travel),arc=4*u*(1-u);
        const dx=(f.start.x-m.x)/m.k+62,dy=(f.start.y-m.y)/m.k+38;
        const x=dx+(f.x-dx)*u+f.bend*arc,y=dy+(f.y-dy)*u-f.height*arc;
+       nativeDrawing=!!scene;
        stamp(f.id,x,y,17+11*arc,f.spin*u,1+.12*arc);
+       nativeDrawing=false;
      }else{
        monitorSpace(m);
        if(!f.sounded){f.sounded=true;if(t<240&&f.audible)sounds.hit(f.id)}
@@ -232,6 +240,8 @@ function installThrows(icons,seat,mini=false) {
      }
      ctx.restore();
    }
+   scene?.present(layer,effects.length>0);
+   if(!scene)layer.style.visibility="";
    if(effects.length)requestAnimationFrame(paint);else layer.remove();
  }
  return function fly(to,id,from=me,audible=true){

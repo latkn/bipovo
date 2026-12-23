@@ -70,6 +70,7 @@ struct MiniState {
     seen_main: bool,
     minimized: bool,
     automatic: bool,
+    scene_paused: bool,
 }
 
 impl MiniState {
@@ -109,10 +110,16 @@ fn mini_command(app: &AppHandle, op: &str, value: &Value) -> Result<(), String> 
     let existing = app.get_webview_window("widget");
     let sync = matches!(op, "widget-ready" | "widget-sync");
     let size = if sync {
-        if mini.size.is_none() {return Ok(());}
         let Some(main) = app.get_webview_window("main") else {return Ok(())};
         let visible = main.is_visible().map_err(|e| e.to_string())?;
         let minimized = main.is_minimized().map_err(|e| e.to_string())?;
+        let paused = !visible || minimized;
+        if (mini.scene_paused != paused || op == "widget-ready")
+            && main.emit_to("main", "scene-paused", paused).is_ok()
+        {
+            mini.scene_paused = paused;
+        }
+        if mini.size.is_none() {return Ok(());}
         if mini.sync_window(visible, minimized, existing.is_some()).is_none() {
             return Ok(());
         }

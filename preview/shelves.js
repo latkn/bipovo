@@ -12,10 +12,14 @@
   const guides = document.createElement("div");
   guides.className = "rackGuides";
   guides.setAttribute("aria-hidden", "true");
-  for (let i = 0; i < 8; i++) {
-    const cell = document.createElement("i");
-    cell.style.left = (i < 4 ? 0 : 86.25) + (i % 2) * 6.875 + "%";
-    cell.style.bottom = 100 - ((i % 4 < 2 ? 40 : 77) / 92) * 100 + "%";
+  // Slots 0..7 retain the original outer positions. 8..11 are the centres.
+  const rowOf = i => i < 8 ? Math.floor(i / 2) : i - 8;
+  const rowSlots = row => [2*row,8+row,2*row+1];
+  for(let i=0;i<12;i++){
+    const row=rowOf(i),column=rowSlots(row).indexOf(i);
+    const cell=document.createElement("i");
+    cell.style.left="calc("+(row<2?"0px":"100% - var(--edgeWidth)")+" + var(--edgeWidth) * "+column+" / 3)";
+    cell.style.bottom=100-((row%2?77:40)/92)*100+"%";
     guides.append(cell);
   }
   studio.append(guides);
@@ -24,47 +28,45 @@
     const d = layout(me.room);
     return (d.slots ??= []);
   }
+  let landing;
   function put(id, index) {
+    if(index!=null){
+      const held=studio.querySelector(".movingProp")||document.getElementById("toyGhost");
+      if(held) landing={id,room:me.room,box:held.getBoundingClientRect(),at:performance.now()};
+    }
     const a = slots();
     for (let i = 0; i < a.length; i++) if (a[i] === id) a[i] = null;
-    if(id===110){layout(me.room).boardTable=index==null;if(index!=null)index-=index%2;}
+    if(id===110){layout(me.room).boardTable=index==null;if(index!=null)index=rowOf(index)*2;}
     if (index != null) a[index] = id;
   }
-  function reserved(index, id) {
-    if (window.breakClockOccupies?.(index)) return true;
-    const a = slots();
-    if (
-      (index === 2 || index === 3) &&
-      id !== 110 &&
-      !layout(me.room).boardTable &&
-      a.indexOf(110) < 0 &&
-      layout(me.room).objects.some((o) => o.id === 110)
-    )
-      return true;
-    if (id===110) return [index,index^1].some(i=>a[i]!=null && a[i]!==110);
-    if(a[index^1]===110)return true;
-    return a[index] != null && a[index] !== id;
+  function reserved(index,id){
+    const row=rowOf(index), a=slots(), d=layout(me.room);
+    if(window.breakClockOccupies?.(row*2))return true;
+    const board=a.indexOf(110);
+    if(id===110)return rowSlots(row).some(i=>a[i]!=null&&a[i]!==110);
+    if(board>=0 ? rowOf(board)===row : row===1&&!d.boardTable&&d.objects.some(o=>o.id===110))return true;
+    return a[index]!=null&&a[index]!==id;
   }
-  function hover(e, id) {
-    let match = null;
-    cells.forEach((cell, i) => {
-      const r = cell.getBoundingClientRect(),
-        free = !reserved(i, id);
-      const hit =
-        free &&
-        e.clientX >= r.left &&
-        e.clientX < r.right &&
-        e.clientY >= r.top - 8 &&
-        e.clientY <= r.bottom + 10;
-
-      if (hit) match = i;
-    });
+  function hover(e,id){
+    let match=null,nearest=Infinity;
+    const area=guides.getBoundingClientRect();
+    const near=e.clientY>=area.top&&e.clientY<=area.bottom&&
+      (e.clientX<area.left+cells[0].offsetWidth*3+32||e.clientX>area.right-cells[0].offsetWidth*3-32);
+    if(!near){clear();return null}
+    for(const [i,cell] of cells.entries()){
+      const r=cell.getBoundingClientRect(), free=!reserved(i,id);
+      cell.classList.toggle("free",free);
+      const distance=Math.abs(e.clientX-r.left-r.width/2);
+      if(free&&distance<nearest&&distance<=r.width*.62&&e.clientY>=r.top-8&&e.clientY<=r.bottom+10){
+        match=i;nearest=distance;
+      }
+    }
+    guides.classList.add("visible");
+    cells.forEach((cell,i)=>cell.classList.toggle("target",match!=null&&(i===match||id===110&&rowOf(i)===rowOf(match))));
     return match;
   }
-  function clear() {
-    guides.classList.remove("visible");
-  }
-  window.racks = { put, hover, clear, freePair: i => !reserved(i,-1) && !reserved(i+1,-1) };
+  function clear(){guides.classList.remove("visible")}
+  window.racks={put,hover,clear,freePair:i=>rowSlots(rowOf(i)).every(j=>!reserved(j,-1))};
   function place() {
     const tray = studio.querySelector(".deskTray");
     if (!tray) return;
@@ -77,20 +79,36 @@
       const i = a.indexOf(id);
       if(id===110)el.classList.toggle("onTable",i<0 && !!d.boardTable);
       if(i<0)el.classList.remove("onRack");
-      if (i < 0 || i > 7 || el.matches(".movingProp")) continue;
+      if (i < 0 || i >= cells.length || el.matches(".movingProp")) continue;
       const r = cells[i].getBoundingClientRect(),
         area = el.parentNode.getBoundingClientRect();
       const scale = area.width / el.parentNode.offsetWidth;
       el.classList.add("onRack");
+      // Give one or two objects the space of the unused centre slot.
+      const row = rowSlots(rowOf(i));
+      const occupied = row.filter(j=>a[j]!=null);
+      const n = id===110 ? 1 : occupied.length;
+      const span = r.width*3/n;
+      const left = cells[row[0]].getBoundingClientRect().left;
+      const center = n===1&&id!==110 ? Math.min(left+span*.75,Math.max(left+span*.25,r.left+r.width/2)) : left+span*(id===110 ? .5 : occupied.indexOf(i)+.5);
       el.style.setProperty(
         "--rack-x",
-        ((id===110 ? (r.left+cells[i^1].getBoundingClientRect().left)/2 : r.left) + r.width / 2 - area.left) / scale + "px",
+        (center-area.left)/scale + "px",
       );
       el.style.setProperty("--rack-y", (r.bottom - area.top) / scale + "px");
       el.style.setProperty(
         "--rack-w",
-        Math.min(r.width * (id===110?1.6:0.99), r.height * 1.1) / scale + "px",
+        Math.min(span * .97, r.height * 1.35, (id===110?110:62)*scale) / scale + "px",
       );
+      if(landing?.id===id&&landing.room===me.room){
+        const {box,at}=landing;landing=null;
+        if(performance.now()-at<300&&!matchMedia("(prefers-reduced-motion: reduce)").matches&&!document.documentElement.classList.contains("visuals-off")){
+          const end=el.getBoundingClientRect();
+          const dx=(box.left+box.width/2-end.left-end.width/2)/scale;
+          const dy=(box.top+box.height/2-end.top-end.height/2)/scale;
+          el.animate([{translate:dx+"px "+dy+"px"},{translate:"0px 0px"}],{duration:135,easing:"ease-out"});
+        }
+      }
     }
   }
   const brush =
