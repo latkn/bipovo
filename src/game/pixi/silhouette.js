@@ -39,15 +39,15 @@ globalThis.propShape = (() => {
   }
   const fallback = { rows: [{ l: -0.36, r: 0.36, t: -0.32, b: 0.44 }], width: 60, height: 48 };
   function shape(o) {
-    return profiles.get(o.id) || fallback;
+    return o.profile || profiles.get(o.id) || fallback;
   }
   // Both outlines are sliced in the same foreshortened plane. A taller object can
   // occlude another one without its entire visible height blocking the table.
   function contact(a, b, height, scale, vertical = false) {
     const A = shape(a),
       B = shape(b);
-    const sa = scale((a.y * 100) / height),
-      sb = scale((b.y * 100) / height);
+    const sa = a.profile ? 1 : scale((a.y * 100) / height),
+      sb = b.profile ? 1 : scale((b.y * 100) / height);
     const aw = A.width * sa,
       bw = B.width * sb,
       ah = A.height * sa,

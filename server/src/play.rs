@@ -31,23 +31,27 @@ struct Ball {
     from: Option<String>,
     rev: String,
     day: u64,
+    shot: Option<[i64; 2]>,
 }
 
 impl Ball {
     fn frame(&self) -> Value {
-        json!({"room":self.room,"from":self.from,"rev":self.rev})
+        json!({"room":self.room,"from":self.from,"rev":self.rev,"shot":self.shot})
     }
-    fn kick(&mut self, room: &str, rev: &str, rooms: &Map<String, String>, target: &str) -> bool {
+    fn kick(&mut self, room: &str, rev: &str, rooms: &Map<String, String>, target: &str, shot: Option<[i64; 2]>) -> bool {
         if room != self.room || rev != self.rev {
             return false;
         }
-        // Return to the sender even if everyone has since left that room.
-        let next = self.from.as_deref()
+        // Aimed shots choose a neighbour. A tap still returns the last pass.
+        let aimed = shot.filter(|[x,y]| (-100..=100).contains(x) && *x != 0 && (-100..=100).contains(y));
+        let next = aimed.and_then(|_| (target != room && rooms.contains_key(target)).then_some(target))
+            .or(self.from.as_deref())
             .filter(|r| *r != room && rooms.contains_key(*r))
             .or_else(|| (target != room && rooms.contains_key(target)).then_some(target))
             .or_else(|| rooms.keys().map(String::as_str).filter(|r| *r != room).min());
         let Some(next) = next else { return false };
         self.from = Some(std::mem::replace(&mut self.room, next.to_owned()));
+        self.shot = aimed;
         self.rev = id();
         true
     }
@@ -85,6 +89,7 @@ impl Hub {
                 from: None,
                 rev: id(),
                 day,
+                shot: None,
             });
         }
     }
@@ -103,7 +108,8 @@ impl Hub {
         let frame = match v["op"].as_str() {
             Some("kick") => {
                 let Some(b) = play.ball.as_mut() else { return };
-                if !b.kick(&p.room, &field(v, "rev"), &self.offices[oid].rooms, &field(v, "target")) {
+                let shot = serde_json::from_value::<[i64; 2]>(v["shot"].clone()).ok();
+                if !b.kick(&p.room, &field(v, "rev"), &self.offices[oid].rooms, &field(v, "target"), shot) {
                     p.send(json!({"type":"ball","ball":b.frame()}));
                     return;
                 }
@@ -152,17 +158,25 @@ pub(super) fn assert_kicks(a: &str, b: &str) {
         from: None,
         rev: id(),
         day: 0,
+        shot: None,
     };
     let first = ball.rev.clone();
-    assert!(!ball.kick(a, &first, &Map::from([(a.to_owned(), "A".into())]), "missing"));
-    assert!(!ball.kick(b, &first, &rooms, b));
-    assert!(ball.kick(a, &first, &rooms, b));
+    assert!(!ball.kick(a, &first, &Map::from([(a.to_owned(), "A".into())]), "missing", None));
+    assert!(!ball.kick(b, &first, &rooms, b, None));
+    assert!(ball.kick(a, &first, &rooms, b, None));
     assert_eq!(ball.room, b);
-    assert!(!ball.kick(a, &first, &rooms, b));
-    assert!(!ball.kick(b, &first, &rooms, b));
+    assert!(!ball.kick(a, &first, &rooms, b, None));
+    assert!(!ball.kick(b, &first, &rooms, b, None));
     let second = ball.rev.clone();
-    assert!(ball.kick(b, &second, &rooms, "third"));
+    assert!(ball.kick(b, &second, &rooms, "third", None));
     assert_eq!(ball.room, a);
+    let rev = ball.rev.clone();
+    assert!(ball.kick(a, &rev, &rooms, "third", Some([-65, -38])));
+    assert_eq!(ball.room, "third");
+    assert_eq!(ball.frame()["shot"], json!([-65, -38]));
+    let rev = ball.rev.clone();
+    assert!(ball.kick("third", &rev, &rooms, b, Some([500, 0])));
+    assert_eq!(ball.shot, None);
     let mut game = Party::default();
     let intent = json!({"rev":0,"data":{"round":1}});
     assert!(game.update(&intent));

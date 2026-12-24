@@ -1,6 +1,9 @@
 import capture from "./capture.js?url&no-inline";
+import { path, voiceFault } from "./voiceDiagnostics";
 const format = { codec: "opus", sampleRate: 48000, numberOfChannels: 1 };
 const baseDelay = 0.32;
+// Leave room for the 100 ms repair copy, decoding and scheduler jitter.
+const stableDelay = 0.18;
 const maxDelay = 0.8;
 const queueLimit = 1.4;
 // A rolling 100 ms of compressed packets, scoped to one push-to-talk press.
@@ -25,18 +28,32 @@ function unpack(packet: string) {
 export class VoicePlayout {
   next = 0;
   target = baseDelay;
+  private steadySeconds = 0;
+  // Switch only at phrase boundaries. Never skip queued sound to catch up.
+  nextPhraseDelay() {
+    if (this.target > baseDelay) return this.target;
+    return this.steadySeconds >= 1.5 ? stableDelay : this.target;
+  }
+
   private lastDip = -Infinity;
 
   schedule(now: number, duration: number) {
     if (!this.next) this.next = now + this.target;
     const ahead = this.next - now;
     // Bound latency even after the renderer has been stalled for seconds.
+    const previousTarget = this.target;
+    if (ahead < this.target - 0.06 || ahead > this.target + 0.06) {
+      this.steadySeconds = 0;
+      if (this.target < baseDelay) this.target = baseDelay;
+    } else {
+      this.steadySeconds += duration;
+    }
     if (ahead > queueLimit) return;
     if (ahead < 0.1) {
       if (now - this.lastDip > 0.4)
-        this.target = Math.min(maxDelay, this.target + Math.max(0.04, 0.12 - ahead));
+        this.target = Math.max(baseDelay, Math.min(maxDelay, previousTarget + Math.max(0.04, 0.12 - ahead)));
       this.lastDip = now;
-    } else if (now - this.lastDip > 5) {
+    } else if (this.target > baseDelay && now - this.lastDip > 5) {
       this.target = Math.max(baseDelay, this.target - duration * 0.01);
     }
     // A delayed batch usually contains the missing interval. Don't insert
@@ -57,7 +74,7 @@ export class VoiceOrder {
   private first = true;
   private queue = new Map<number, { data: Uint8Array; due: number }>();
   private timer?: ReturnType<typeof setTimeout>;
-  constructor(private emit: (data: Uint8Array) => void) {}
+  constructor(private emit: (data: Uint8Array) => void, private onGap?: () => void) {}
 
   push(seq: number, marker: boolean, data: Uint8Array, budgetMs: number) {
     if (this.queue.has(seq)) return;
@@ -89,6 +106,9 @@ export class VoiceOrder {
           return;
         }
         this.first = false;
+        // Only a skipped sequence number after waiting for repair is a gap.
+        // A quiet channel or the start of a new transmission is not.
+        if (nearest > 0) this.onGap?.();
         this.next = (expected + nearest) & 65535;
       }
       const seq = this.next!;
@@ -114,6 +134,7 @@ type Listener = {
   expires: number;
 };
 export class HomeAudio {
+  get state() { return this.ctx.state; }
   private ctx = new AudioContext({ sampleRate: 48000 });
   private outputLimiter = this.ctx.createDynamicsCompressor();
   private ready = this.ctx.audioWorklet.addModule(capture);
@@ -134,7 +155,7 @@ export class HomeAudio {
     limiter.attack.value = 0.003;
     limiter.release.value = 0.16;
     limiter.connect(this.ctx.destination);
-    this.ready.catch(fail);
+    this.ready.catch(() => { voiceFault("voiceWorklet"); fail(); });
   }
   async output(id: string) {
     const c = this.ctx as AudioContext & {
@@ -168,7 +189,7 @@ export class HomeAudio {
     const repair = new VoiceRepair();
     const encoder = new AudioEncoder({
       error: () => {
-        if (valid()) this.fail();
+        if (valid()) { voiceFault("voiceEncode"); this.fail(); }
       },
       output: (chunk) => {
         if (!valid()) return;
@@ -182,6 +203,7 @@ export class HomeAudio {
         header.setUint32(8, ssrc);
         chunk.copyTo(bytes.subarray(12));
         const packet = btoa(String.fromCharCode(...bytes));
+        path.encoded = true;
         send(packet, repair.take(packet));
       },
     });
@@ -193,6 +215,7 @@ export class HomeAudio {
     };
     encoder.configure({ ...format, bitrate: 24000 });
     node.port.onmessage = ({ data }) => {
+      if (valid() && encoder.encodeQueueSize >= 32) voiceFault("voiceQueue");
       if (
         !valid() ||
         encoder.state !== "configured" ||
@@ -223,7 +246,9 @@ export class HomeAudio {
   }
   receive(id: string, data: string, repair?: string) {
     const packet = unpack(data);
-    if (!packet) return;
+    if (!packet) { voiceFault("voicePacket"); return; }
+    path.received = true;
+    if (this.ctx.state !== "running") voiceFault("voiceSuspended");
     const {seq,ssrc} = packet;
     let s = this.streams.get(id);
     if (!s || s.ssrc !== ssrc) {
@@ -240,25 +265,34 @@ export class HomeAudio {
       const playout = new VoicePlayout();
       for (const [peer, hint] of this.recent)
         if (hint.until <= ctx.currentTime) this.recent.delete(peer);
-      playout.target = s?.playout.target ?? this.recent.get(id)?.target ?? baseDelay;
+      const hint = s?.playout.nextPhraseDelay() ?? this.recent.get(id)?.target ?? baseDelay;
+      playout.target = hint;
+      if (hint < baseDelay) {
+        // Read once per phrase. Missing or inaccessible storage keeps the safe buffer.
+        playout.target = baseDelay;
+        try {
+          if (localStorage.getItem("bipovo.fastVoice") === "1") playout.target = hint;
+        } catch { /* use the default */ }
+      }
       if (s?.playout.next && s.playout.next > ctx.currentTime)
         playout.next = Math.max(s.playout.next, ctx.currentTime + playout.target);
       gain.gain.value = this.level(id);
       if (!s) gain.connect(this.outputLimiter);
       const decoder = new AudioDecoder({
         error: () => {
-          if (this.streams.get(id)?.decoder === decoder) this.remove(id);
+          if (this.streams.get(id)?.decoder === decoder) {
+            voiceFault("voiceDecode");
+            this.remove(id);
+          }
         },
         output: (frame) => {
           try {
             const live = this.streams.get(id);
-            if (
-              live?.decoder !== decoder ||
-              ctx.state !== "running"
-            )
-              return;
+            if (live?.decoder !== decoder) return;
+            path.decoded = true;
+            if (ctx.state !== "running") return voiceFault("voiceSuspended");
             const timing = playout.schedule(ctx.currentTime, frame.numberOfFrames / frame.sampleRate);
-            if (!timing) return;
+            if (!timing) return voiceFault("voiceQueue");
             const buffer = ctx.createBuffer(
               1,
               frame.numberOfFrames,
@@ -277,9 +311,15 @@ export class HomeAudio {
             player.connect(gain);
             player.playbackRate.value = timing.rate;
             player.onended = () => {
-              if (this.streams.get(id)?.gain === gain) this.meter(id, amplitude);
+              if (this.streams.get(id)?.gain === gain) {
+                path.played = true;
+                path.zeroGain = gain.gain.value < 0.0001;
+                this.meter(id, amplitude);
+              }
             };
             player.start(timing.start);
+          } catch {
+            voiceFault("voicePlay");
           } finally {
             frame.close();
           }
@@ -289,9 +329,13 @@ export class HomeAudio {
       const retired = s ? [s.ssrc, ...s.retired.slice(0, 3)] : [];
       let stamp = 0;
       const order = new VoiceOrder(data => {
-        if (decoder.state !== "configured" || decoder.decodeQueueSize >= 80) return;
-        decoder.decode(new EncodedAudioChunk({type:"key", timestamp:stamp, data}));
+        if (decoder.state !== "configured") return;
+        if (decoder.decodeQueueSize >= 80) return voiceFault("voiceQueue");
+        try { decoder.decode(new EncodedAudioChunk({type:"key", timestamp:stamp, data})); }
+        catch { voiceFault("voiceDecode"); return; }
         stamp += 20000;
+      }, () => {
+        if (this.streams.get(id)?.decoder === decoder) window.showVoiceGap?.(id);
       });
       s = { decoder, gain, order, retired, ssrc, playout, expires: 0 };
       this.streams.set(id, s);
@@ -324,8 +368,9 @@ export class HomeAudio {
     s.order.close();
     s.gain.disconnect();
     this.streams.delete(id);
-    if (s.playout.target > baseDelay)
-      this.recent.set(id, { target: s.playout.target, until: this.ctx.currentTime + 30 });
+    const target = s.playout.nextPhraseDelay();
+    if (target !== baseDelay)
+      this.recent.set(id, { target, until: this.ctx.currentTime + 30 });
     else this.recent.delete(id);
     this.active(id, false);
     this.meter(id, 0);

@@ -4,9 +4,11 @@ import { execFileSync } from "node:child_process";
 import { build } from "vite";
 import { prepareMini, attachMini } from "./prepare-mini.mjs";
 const review = process.argv.includes("--review");
+const reactions = review && process.argv.includes("--reactions");
+const memory = reactions && process.argv.includes("--memory");
 const nativeMini = review || process.argv.includes("--mini");
 const out = review
-    ? ".tmp-print-review"
+    ? memory ? ".tmp-memory-review" : reactions ? ".tmp-reactions-review" : ".tmp-print-review"
     : nativeMini
       ? ".tmp-native-mini"
       : ".tmp-evening-native",
@@ -103,6 +105,24 @@ if (nativeMini) {
     );
     if (!read(out + "/src/main.rs").includes("native_widget::toggle("))
       throw Error("Missing native widget toggle");
+  }
+  if(reactions){
+    for(const f of ["src/main.rs","src/integration.rs","src/native_widget.rs","tauri.conf.json"])
+      edit(f,s=>s.replaceAll("printreview","reactionsreview")
+        .replaceAll("BipovoPrintReview","BipovoReactionsReview")
+        .replaceAll("Pixi Print Review","Reactions Review")
+        .replace('const CURRENT: &str = "Bipovo";','const CURRENT: &str = "BipovoReactionsReview";'));
+  }
+  if(memory){
+    for(const f of ["src/main.rs","src/integration.rs","src/native_widget.rs","tauri.conf.json"])
+      edit(f,s=>s.replaceAll("reactionsreview","memoryreview").replaceAll("BipovoReactionsReview","BipovoMemoryReview").replaceAll("Reactions Review","Memory Review"));
+    edit("src/main.rs",s=>s
+      .replace("let _ = main.with_webview", 'if std::env::var_os("BIPOVO_MEMORY_BASELINE").is_some() { return; }\n    let report = main.clone();\n    let _ = main.with_webview')
+      .replace("v.SetMemoryUsageTargetLevel(target))\n        };", '$&\n        let _ = report.eval(format!("window.__lowMemory={}", if _result.is_ok() {if paused {"true"} else {"false"}} else {"null"}));'));
+  }
+  if(review && process.argv.includes("--photos")){
+    for(const f of ["src/main.rs","src/integration.rs","src/native_widget.rs","tauri.conf.json"])
+      edit(f,s=>s.replaceAll("printreview","photoreview").replaceAll("BipovoPrintReview","BipovoPhotoReview").replaceAll("Pixi Print Review","Pixi Photo Review"));
   }
   if (process.argv.includes("--profile-cpu")) {
     for (const f of ["src/main.rs", "src/integration.rs", "tauri.conf.json"])

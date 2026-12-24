@@ -1186,7 +1186,7 @@ dependencies = [
 
 [[package]]
 name = "efir"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "chrono",
  "efir-server",
@@ -1203,6 +1203,8 @@ dependencies = [
  "tauri-plugin-updater",
  "tokio",
  "uuid",
+ "webview2-com",
+ "windows-core 0.62.2",
 ]
 
 [[package]]

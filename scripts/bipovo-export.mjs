@@ -1,4 +1,4 @@
-import {tableFeatures} from "./table-build.mjs";
+import {tableFeatures,toyClips} from "./table-build.mjs";
 import fs from "node:fs";
 process.env.EFIR_DESKTOP_BUILD = "1";
 const { html } = await import("./preview-export.mjs");
@@ -209,13 +209,13 @@ const basePage = tableFeatures(page
     () =>
       read("props.js") +
       "\n" +
-      read("daily.js") +
+      read("daily.js") + "\n" + read("frog.js") +
       "\n" +
       read("gold.js") +
       "\n" +
       read("arcade.js") +
       "\n" +
-      read("toy-sounds.js") + "\n" + read("tricks.js") + "\n" + read("party-engine.js") + "\n" + read("party-art.js") + "\n" + read("party.js") + "\n" + read("mushroom.js") + "\n" + read("parcels.js") + "\n" + read("football.js") +
+      read("toy-sounds.js").replace("__FROG_MP3__",fs.readFileSync("preview/frog.mp3","base64")).replace('"__TOY_CLIPS__"',toyClips()) + "\n" + read("tricks.js") + "\n" + read("party-engine.js") + "\n" + read("party-art.js") + "\n" + read("party.js") + "\n" + read("mushroom.js") + "\n" + read("parcels.js") + "\n" + read("football.js") +
       "\nObject.assign(window,{workshopReady:true,",
   )
 )

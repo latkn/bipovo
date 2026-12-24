@@ -88,10 +88,13 @@ try {
     },mode);
     await p.locator("#desks .seat .machine").nth(1).click();
     const call=p.locator(".airMenu .quietCall");
-    if(mode==="meeting"){
+    if(mode!=="dnd"){
       assert.equal(await call.count(),0);
       await p.keyboard.press("Escape");
     }else{
+      assert.equal(await call.textContent(),"Тихо позвать");
+      await call.hover();
+      assert.equal(await p.locator(".airMenu small").count(),0);
       await call.click();
       assert.equal(await p.evaluate(()=>eventsOut.pop().value),"2");
     }

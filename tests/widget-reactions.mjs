@@ -71,7 +71,7 @@ try {
   });
   const own=p.locator("#desks .seat .machine").first();
   await own.click({button:"right"});
-  assert.equal(await p.locator(".airMenu button").count(),12);
+  assert.equal(await p.locator(".airMenu button").count(),15);
   await p.click('.airMenu [data-emote="15"]');
   await p.waitForSelector(".throwLayer");
   assert.equal(await p.evaluate(()=>eventsOut.some(e=>e.op==="air")),false);

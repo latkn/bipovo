@@ -8,17 +8,20 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 async function run() {
-  const review = process.argv.includes("--review");
-  const verify = review || process.argv.includes("--verify");
+  const memory = process.argv.includes("--memory");
+  const baseline = !!process.env.BIPOVO_MEMORY_BASELINE;
+  const reactions = memory || process.argv.includes("--reactions");
+  const review = reactions || process.argv.includes("--review");
+  const verify = (review && !reactions) || process.argv.includes("--verify");
 
   const cpu = process.argv.includes("--profile-cpu");
-  const output = cpu ? ".tmp-cpu-mini.jsonl" : ".tmp-rust-mini.jsonl";
+  const output = memory ? (baseline ? ".tmp-memory-base.jsonl" : ".tmp-memory-low.jsonl") : reactions ? ".tmp-reactions-results.jsonl" : cpu ? ".tmp-cpu-mini.jsonl" : ".tmp-rust-mini.jsonl";
   const port = 33000 + Math.floor(Math.random() * 8000);
   const child = spawn(
     path.join(
       root,
-      review
-        ? "release/preview/Bipovo-Print-Review.exe"
+      memory ? "release/preview/Bipovo-Memory-Review.exe" : reactions ? "release/preview/Bipovo-Reactions-Review.exe" : review
+        ? (process.argv.includes("--photos")?"release/preview/Bipovo-Photo-Review.exe":"release/preview/Bipovo-Print-Review.exe")
         : "src-tauri/target/release/bipovo-mini-lab.exe",
     ),
     [],
@@ -31,6 +34,7 @@ async function run() {
       },
     },
   );
+  console.log("Lab",child.pid,root,port,new Date().toISOString());
   let browser, page;
   const errors = [];
   const control = (op) =>
@@ -70,7 +74,8 @@ async function run() {
 
     if (review) {
       await page.waitForSelector(".web-layer");
-      await page.click(".chest");
+      if(!await page.$("#chestBox .foldChest")) await page.click(".chest");
+      await page.waitForSelector("#chestBox .foldChest",{visible:true});
       await page.waitForSelector('[data-act="toy:112"]');
       await page.click("#chestBox .foldChest");
       assert.equal(
@@ -83,6 +88,8 @@ async function run() {
     }
     const session = await page.createCDPSession();
     await session.send("Input.setIgnoreInputEvents", { ignore: true });
+    if(memory) await session.send("Performance.enable");
+    const metrics = async () => memory ? Object.fromEntries((await session.send("Performance.getMetrics")).metrics.map(m=>[m.name,m.value])) : {};
     const sample = async (phase) => {
       if (verify) return;
       const stats = () =>
@@ -92,7 +99,7 @@ async function run() {
           window.miniFrames,
           window.bytes,
         ]);
-      const start = await stats();
+      const start = await stats(), before = await metrics();
       const { stdout } = await promisify(execFile)(
         "powershell.exe",
         [
@@ -101,14 +108,16 @@ async function run() {
           path.join(root, "experiments/cabin/evening-process.ps1"),
           String(child.pid),
           phase,
-          cpu ? "cpu" : "default",
+          memory ? "memory" : reactions ? "reactions" : cpu ? "cpu" : "default",
         ],
         { windowsHide: true, timeout: 90000 },
       );
       const [ticks, pulses, frames, bytes] = (await stats()).map(
         (n, i) => n - start[i],
       );
+      const after = await metrics();
       const line = JSON.stringify({
+        ...(memory && {heapMiB:after.JSHeapUsedSize/1048576, scriptMs:(after.ScriptDuration-before.ScriptDuration)*1000,layouts:after.LayoutCount-before.LayoutCount,styles:after.RecalcStyleCount-before.RecalcStyleCount}),
         phase,
         ticks,
         pulses,
@@ -143,6 +152,11 @@ async function run() {
         else window.lastOp = e.detail;
       });
     });
+    if (reactions) {
+      if (!verify) fs.writeFileSync(path.join(root,output),"");
+      await wait(3500);
+      await sample("cabin");
+    }
     await control("park");
     await wait(6700);
     const check = async () =>
@@ -169,22 +183,22 @@ async function run() {
       p.url().includes("?widget"),
     );
     assert(!mini);
-    if (!verify) fs.writeFileSync(path.join(root, output), "");
+    if (!verify && !reactions) fs.writeFileSync(path.join(root, output), "");
     await sample("idle");
     const burst = () =>
-      page.evaluate(() => {
+      page.evaluate((index) => {
         transport.postMessage({
           op: "air",
           value: {
             type: "reaction",
-            index: 5,
+            index,
             mainSound: true,
             room: keys[me.room],
             target: me.id,
             from: me.id,
           },
         });
-      });
+      },reactions?32:5);
     await burst();
     await wait(1300);
     await check();
@@ -197,7 +211,7 @@ async function run() {
       }
     }
     await check();
-    if (!verify) {
+    if (!verify && !reactions) {
       for (const size of ["small", "tiny", "normal"]) {
         await page.evaluate(
           (value) =>
@@ -214,7 +228,7 @@ async function run() {
     }
     assert(await page.evaluate(() => window.pulses > 3));
     if (!verify) {
-      await wait(8000);
+      await wait(reactions?14000:8000);
       const n = await page.evaluate(() => window.pulses);
       await sample("settled");
       if (cpu) await sample("late");
@@ -233,17 +247,63 @@ async function run() {
       }
     }
     assert.deepEqual(errors, []);
+    if (memory) {
+      if (!baseline) assert.equal(await page.evaluate(()=>window.__lowMemory), true);
+      const duringAudio = setTimeout(()=>burst().catch(()=>{}),3300);
+      const audio = await page.evaluate(async () => {
+        const ctx = new AudioContext();
+        const player = new Audio();
+        const a = new RTCPeerConnection({iceServers:[]});
+        const b = new RTCPeerConnection({iceServers:[]});
+        try {
+          const tone = ctx.createOscillator(), stream = ctx.createMediaStreamDestination();
+          await ctx.resume();
+          tone.connect(stream);
+          tone.start();
+          a.addTrack(stream.stream.getAudioTracks()[0], stream.stream);
+          const negotiate = async (sender, receiver, description) => {
+            await sender.setLocalDescription(description);
+            if (sender.iceGatheringState !== "complete")
+              await Promise.race([new Promise(resolve=>sender.onicecandidate=e=>{if(!e.candidate)resolve()}),new Promise(resolve=>setTimeout(resolve,3000))]);
+            await receiver.setRemoteDescription(sender.localDescription);
+          };
+          await negotiate(a,b,await a.createOffer());
+          await negotiate(b,a,await b.createAnswer());
+          const sink = ctx.createGain(), meter = ctx.createAnalyser();
+          sink.gain.value=0;
+          player.srcObject = new MediaStream([b.getReceivers()[0].track]);
+          player.muted=true;
+          await player.play();
+          ctx.createMediaStreamSource(new MediaStream([b.getReceivers()[0].track])).connect(meter).connect(sink).connect(ctx.destination);
+          const read = async () => [...(await b.getStats()).values()].find(v=>v.type==="inbound-rtp");
+          await new Promise(resolve=>setTimeout(resolve,1800));
+          const start=await read();
+          await new Promise(resolve=>setTimeout(resolve,4500));
+          const end=await read();
+          const bins=new Uint8Array(meter.frequencyBinCount);
+          meter.getByteFrequencyData(bins);
+          const peakHz=bins.indexOf(Math.max(...bins))*ctx.sampleRate/meter.fftSize;
+          return {peakHz,ctxTime:ctx.currentTime,state:ctx.state, packets:end.packetsReceived-start.packetsReceived,
+            lost:end.packetsLost-start.packetsLost,energy:end.totalAudioEnergy-start.totalAudioEnergy};
+        } finally { player.pause(); player.srcObject=null; a.close(); b.close(); await ctx.close(); }
+      });
+      clearTimeout(duringAudio);
+      console.log("loopback",audio);
+      assert(audio.packets>0 && Math.abs(audio.peakHz-440)<35);
+      if(!verify) await wait(14000);
+    }
     await control("widget-close");
     await wait(4700);
     await sample("tray");
     await control("open");
     await wait(1800);
     assert(await page.$(".web-layer"));
+    if(memory && !baseline) assert.equal(await page.evaluate(()=>window.__lowMemory),false);
   } finally {
     if (page) await Promise.race([control("quit").catch(() => {}), wait(1500)]);
     await browser?.disconnect();
     await wait(1500);
-    if (child.exitCode === null) child.kill();
+    if (child.exitCode === null) throw Error("Lab did not quit: "+child.pid);
   }
 }
 await run();

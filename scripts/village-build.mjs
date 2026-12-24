@@ -27,11 +27,11 @@ export function villagePage(app){return app
   )
   .replace(
     "function dropPoint(e){",
-    "function dropPoint(e){const slot=window.racks?.hover(e,pull?.id);if(slot!=null)return {slot,x:50,y:75,tapeX:75};",
+    "function dropPoint(e){const slot=window.racks?.hover(e,pull?.id);if(slot!=null)return {slot,plan:window.racks.plan(),x:50,y:75,tapeX:75};",
   )
   .replace(
     "  hideChest();\n  if(id===6)",
-    "  hideChest();if(point?.slot!=null)window.racks.put(id,point.slot);\n  if(id===6)",
+    "  hideChest();if(id===6&&point?.slot!=null)window.racks.put(id,point.slot,point.plan);\n  if(id===6)",
   )
   .replace(
     "  pull?.ghost?.remove();",
@@ -67,8 +67,8 @@ export function villagePage(app){return app
     "day,deckState,slots,lampReady,boardStored,boardTable} of data.rooms",
   )
   .replace(
-    "tapeY,day,deckState:[",
-    "tapeY,day,slots:Array.isArray(slots)?slots.slice(0,12):[],lampReady:lampReady===true,boardStored:boardStored===true,boardTable:boardTable===true,deckState:[",
+    "tapeY,ballSpot,day,deckState:[",
+    "tapeY,ballSpot,day,slots:Array.isArray(slots)?slots.slice(0,12):[],lampReady:lampReady===true,boardStored:boardStored===true,boardTable:boardTable===true,deckState:[",
   )
   .replace(
     'esc(p.name) + (i ? "" : " · ты")',
@@ -78,13 +78,9 @@ export function villagePage(app){return app
     "function collectible(id){",
     "collectibles.push(" +
       JSON.stringify(board) +
-      ");if(lampAvailable)collectibles.push([document.documentElement.lang===\"en\"?\"Desk lamp\":\"\u041d\u0430\u0441\u0442\u043e\u043b\u044c\u043d\u0430\u044f \u043b\u0430\u043c\u043f\u0430\"],[document.documentElement.lang===\"en\"?\"Printer\":\"\u041f\u0440\u0438\u043d\u0442\u0435\u0440\"]);function collectible(id){",
+      ");collectibles.push([document.documentElement.lang===\"en\"?\"Desk lamp\":\"\u041d\u0430\u0441\u0442\u043e\u043b\u044c\u043d\u0430\u044f \u043b\u0430\u043c\u043f\u0430\"],[document.documentElement.lang===\"en\"?\"Printer\":\"\u041f\u0440\u0438\u043d\u0442\u0435\u0440\"]);function collectible(id){",
   )
   .replace("const ids=[...(d.deckState", "const ids=[110,...(d.deckState")
-  .replace(
-    "return ids.filter(id=>!taken.has(id));",
-    "return [...new Set(ids)].filter(id=>!taken.has(id));",
-  )
   .replace(
     'const cls = "seat" +',
     'const cls = "seat "+(p.offline?"absent":p.onBreak?"resting":p.away?"absent":p.mode)+(i?"":" yourself") +',

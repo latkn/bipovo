@@ -1,9 +1,9 @@
 param([int]$RootProcess,[string]$Phase,[string]$Variant)
 $ErrorActionPreference='Stop'
 $root=Get-Process -Id $RootProcess
-if($root.ProcessName -notin @('bipovo-evening-lab','bipovo-mini-lab')){throw 'Not a lab process'}
+if($root.ProcessName -notin @('bipovo-evening-lab','bipovo-mini-lab','Bipovo-Reactions-Review','Bipovo-Memory-Review')){throw 'Not a lab process'}
 $ids=@($RootProcess)
-if ($root.ProcessName -eq 'bipovo-mini-lab') {
+if ($root.ProcessName -in @('bipovo-mini-lab','Bipovo-Reactions-Review','Bipovo-Memory-Review') -and $Phase -ne 'cabin') {
  Add-Type @'
 using System;
 using System.Runtime.InteropServices;
@@ -13,7 +13,7 @@ public class MiniCheck {
  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
 }
 '@
- $class=if($Variant -eq 'cpu'){'BipovoNativeMiniCpu'}else{'BipovoNativeMiniLab'}
+ $class=if($Variant -eq 'memory'){'BipovoMemoryReviewWidget'}elseif($Variant -eq 'reactions'){'BipovoReactionsReviewWidget'}elseif($Variant -eq 'cpu'){'BipovoNativeMiniCpu'}else{'BipovoNativeMiniLab'}
  $handle=[MiniCheck]::FindWindow($class,[IntPtr]::Zero)
  [uint32]$owner=0
  [void][MiniCheck]::GetWindowThreadProcessId($handle,[ref]$owner)

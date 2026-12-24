@@ -229,6 +229,7 @@
   font-size: 16px;
 }
 #chestBox .toys {
+  min-height:56px;
   gap: 4px;
   scrollbar-color: #ffc575 #562d3a;
 }
@@ -428,13 +429,13 @@ body:has(#cabin) {
 }
 #cabin .studio .deskTray {
   --mat-top: 94px;
-  --mat-bottom: 40px;
-  --deck-min: 146px;
+  --mat-bottom: 29px;
+  --deck-min: 32px;
 }
 #cabin .studio .deskTray .playmat {
   top: var(--mat-top);
   bottom: var(--mat-bottom);
-  left: 146px;
+  inset-inline: var(--deck-min);
 }
 #cabin .studio .deskTray .chest {
   width: 100px;
@@ -453,10 +454,7 @@ body:has(#cabin) {
 }
 @media (max-width: 600px) {
   #cabin .studio .deskTray {
-    --deck-min: 106px;
-  }
-  #cabin .studio .deskTray .playmat {
-    left: 106px;
+    --deck-min: 25px;
   }
   #cabin .studio .deskTray .chest {
     width: 68px;
@@ -612,6 +610,7 @@ body:has(#cabin) {
   font-size: 14px;
 }
 #board #stickies {
+  overflow-x:hidden;
   background: transparent;
   box-shadow: none;
   border: 0;
@@ -625,6 +624,33 @@ body:has(#cabin) {
 #board:has(#pinForm:not([hidden])) #stickies {
   min-height: 0;
   max-height: 24vh;
+}
+#board:has(#pinForm[data-drawing]:not([hidden])) #stickies {max-height:12vh}
+#board #pinForm[data-drawing] {animation:none;transform:none;width:100%;max-width:none}
+#popup:has(#pinForm[data-drawing]:not([hidden])) {width:min(680px,95vw)}
+#popup #board #pinForm[data-drawing] textarea {height:36px;min-height:0}
+.pinSketch[hidden],.sticky p:empty {display:none}
+.pinSketch canvas,.noteInk {display:block;image-rendering:pixelated;width:100%;height:auto}
+.noteInk {pointer-events:none;margin-bottom:8px}
+.pinSketch canvas {
+  max-width:min(65vh,560px);
+  margin:8px auto;
+  background:#fff5;
+  outline:1px dashed #61364680;
+  touch-action:none;
+  cursor:crosshair;
+}
+.inkTools {display:flex;gap:8px;justify-content:center;margin:10px 0;flex-wrap:wrap}
+#board .inkTools button,#board #pinPencil {
+  --ink:#fff7d9;
+  display:grid;place-items:center;
+  width:26px;height:26px;padding:0;
+  color:#38253f;background:var(--ink,#fff7d9);
+  border:1px solid #38253f66;border-radius:3px;
+  font-size:21px;line-height:1;box-shadow:none;
+}
+#board .inkTools [aria-pressed=true],#board #pinPencil[aria-pressed=true] {
+  outline:2px solid #38253f;outline-offset:2px
 }
 #board .emptyBoard {
   grid-column: 1/-1;
@@ -647,6 +673,48 @@ body:has(#cabin) {
 #board .sticky footer {
   margin-top: auto;
 }
+#board .noteReactions {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  min-height:31px;
+  gap:4px;
+  margin:0 0 9px;
+}
+#board .noteReactions button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:3px;
+  min-width:28px;
+  height:31px;
+  padding:0 3px 3px;
+  border:1px solid #562d4240;
+  border-radius:4px;
+  color:#48263b;
+  background:#fff7d990;
+  box-shadow:0 2px #62334436;
+  font-size:12px;
+  font-weight:900;
+}
+#board .noteReactions svg { width:23px; height:23px }
+#board .noteReactions [data-pick] { background:transparent;box-shadow:none;padding:0 }
+#board .noteReactions [data-pick][hidden] {display:none}
+#board .noteReactions:not(.choosing) [data-pick] {order:1}
+@media (hover:hover) {
+  #board .sticky:not(:hover) .noteReactions:not(.choosing) [data-pick]:not(:focus-visible) {
+    opacity:0;
+    pointer-events:none;
+  }
+}
+#board .noteReactions [data-pick] svg { width:18px;height:18px }
+#board .noteReactions.choosing {flex-wrap:nowrap}
+#board .noteReactions.choosing button {min-width:0;padding-inline:1px}
+#board .noteReactions.choosing svg {max-width:100%}
+#board .noteReactions:not(.choosing) [data-stamp]:not(.used),
+#board .noteReactions.choosing span {display:none}
+#board .noteReactions button:is(:hover,:focus-visible,[aria-expanded=true]) { background:#fff7d9; border-color:#613b44 }
+#board .noteReactions [aria-pressed=true] {background:#fff9de;border-color:#31213b;box-shadow:0 2px #31213b}
 #board .sticky:before {
   width: 44px;
   height: 16px;
@@ -715,7 +783,7 @@ body:has(#cabin) {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #board .sticky:last-child,
+  #board .sticky.newPaper,
   #board #pinForm {
     animation: landNote 0.22s steps(5);
   }

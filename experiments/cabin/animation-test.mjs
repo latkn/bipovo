@@ -35,6 +35,13 @@ try {
       const el = document.querySelector('[data-prop="' + id + '"]'),
         art = el.querySelector("svg");
       const samples = new Set();
+      if(id===108){
+        const rect=PIXI.Graphics.prototype.rect;
+        PIXI.Graphics.prototype.rect=function(...args){
+          if(this.label==="blossom") samples.add(args.join(","));
+          return rect.apply(this,args);
+        };
+      }
       let gaps = [],
         last;
       el.click();
@@ -45,7 +52,7 @@ try {
         if (last) gaps.push(now - last);
         last = now;
         const css = getComputedStyle(art);
-        if (css.opacity !== "0")
+        if (id!==108 && css.opacity !== "0")
           samples.add(id === 604 ? css.transform : css.scale);
       }
       return {

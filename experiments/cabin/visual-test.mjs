@@ -61,7 +61,8 @@ try {
     await p.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
     await p.mouse.down();
     await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2, { steps: 10 });
-    await p.mouse.up();
+    await p.waitForTimeout(160); // Place rather than flick.
+  await p.mouse.up();
     await p.waitForTimeout(300);
     assert.equal(await p.evaluate((i) => layout(me.room).slots[i], i), 111);
   }
@@ -107,6 +108,7 @@ try {
   await p.mouse.move(mat.x + mat.width * 0.55, mat.y + mat.height * 0.68, {
     steps: 14,
   });
+  await p.waitForTimeout(160); // Place rather than flick.
   await p.mouse.up();
   await p.waitForFunction(() => !layout(me.room).slots.includes(111));
   assert.equal(await p.locator(".eveningLamp.onRack").count(), 0);
@@ -121,11 +123,39 @@ try {
   await p.waitForSelector(".placed .toyFx.steam", { state: "attached" });
   await prop(107).click();
   assert.equal(await p.locator(".placed .toyFx.steam").count(), 0);
+  await p.evaluate(()=>document.addEventListener("table-effect",e=>window.lastEffect=e.detail,{once:true}));
   await prop(108).click();
-  await p.waitForSelector(".giantToy:not(.web-rendered)");
+  await p.waitForFunction(()=>window.lastEffect==="blossom");
+  await p.waitForSelector('[data-prop="108"].web-rendered:not(.playingToy)');
   await prop(604).click();
   await p.waitForSelector(".playingToy:not(.web-rendered)");
   await p.waitForSelector('[data-prop="604"].web-rendered');
+  await p.evaluate(() => {
+    const d = layout(me.room);
+    d.objects = [
+      { id: 108, x: 65, y: 30, magic: true },
+      { id: 101, x: 85, y: 30, magic: true },
+      { id: 100, x: 30, y: 85 },
+    ];
+    renderDecor();
+  });
+  await p.waitForSelector('[data-prop="101"].web-rendered');
+  assert.equal(await p.locator(".giantToy").count(), 0);
+  await prop(108).click();
+  const duck = await prop(100).boundingBox();
+  await p.mouse.move(duck.x + duck.width * 0.5, duck.y + duck.height * 0.5);
+  await p.mouse.down();
+  await p.mouse.move(mat.x + mat.width * 0.96, mat.y + mat.height * 0.88, {
+    steps: 20,
+  });
+  await p.waitForTimeout(160); // Place rather than flick.
+  await p.mouse.up();
+  const right = await p.evaluate(
+    () => layout(me.room).objects.find((o) => o.id === 100)?.x,
+  );
+  console.log("Right edge", right);
+  assert(right > 90);
+  assert.equal(await p.locator(".giantToy").count(), 0);
   assert.deepEqual(errors, []);
   console.log("visuals, four bites and lamp OK");
 } finally {

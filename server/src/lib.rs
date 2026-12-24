@@ -7,6 +7,7 @@ mod voice {
     }
 }
 mod play;
+mod photo_link;
 mod room_air;
 pub mod clock;
 use serde::{Deserialize, Serialize};
@@ -58,6 +59,15 @@ fn image(s: &str, toy: bool) -> bool {
     })
 }
 
+fn valid_ball_spot(d: &Value) -> bool {
+    d.get("ballSpot").is_none_or(|spot| {
+        spot.as_object().is_some_and(|fields| fields.len() == 2)
+            && ["x", "y"].iter().all(|k| {
+                spot[*k].as_f64().is_some_and(|v| (0.0..=100.0).contains(&v))
+            })
+    })
+}
+
 fn valid_room(d: &Value, count: u64) -> bool {
     let point = |v: &Value| v.as_f64().is_some_and(|x| (0.0..=100.0).contains(&x));
     d.as_object().is_some_and(|m| {
@@ -68,6 +78,7 @@ fn valid_room(d: &Value, count: u64) -> bool {
                     | "symbol"
                     | "objects"
                     | "lampReady"
+                    | "ballSpot"
                     | "boardStored"
                     | "boardTable"
                     | "slots"
@@ -83,7 +94,7 @@ fn valid_room(d: &Value, count: u64) -> bool {
                     | "tapeY"
             )
         })
-    }) && d["sky"].as_u64().is_some_and(|x| x < 6)
+    }) && valid_ball_spot(d) && d["sky"].as_u64().is_some_and(|x| x < 6)
         && ["left", "right"]
             .iter()
             .all(|k| d[*k].as_u64().is_some_and(|x| x < 8))
@@ -113,8 +124,18 @@ fn valid_room(d: &Value, count: u64) -> bool {
         && d.get("stickies").is_none_or(|v| {
             v.as_object().is_some_and(|o| o.len() == 2) && v["day"].is_u64() &&
             v["notes"].as_array().is_some_and(|a| a.len() <= 40 && a.iter().all(|n| {
-                n.as_object().is_some_and(|o| o.len() == 4) &&
-                n["text"].as_str().is_some_and(|s| !s.trim().is_empty() && s.chars().count() <= 160) &&
+                n.as_object().is_some_and(|o| o.len() == 4 + usize::from(o.contains_key("reactions")) + usize::from(o.contains_key("drawing"))) &&
+                n.get("drawing").is_none_or(|v| v.as_str().is_some_and(|s|
+                    matches!(s.len(), 2304 | 4096) && s.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_lowercase())
+                    && s.bytes().any(|b| b != b'0'))) &&
+                n.get("reactions").is_none_or(|v| v.as_array().is_some_and(|a| {
+                    let mut voters = std::collections::HashSet::new();
+                    a.len() <= 128 && a.iter().all(|r|
+                        r.as_object().is_some_and(|obj| obj.len() == 2) &&
+                        r["by"].as_str().is_some_and(|id| !id.is_empty() && id.len() <= 128 && voters.insert(id)) &&
+                        r["kind"].as_u64().is_some_and(|kind| kind < 5))
+                })) &&
+                n["text"].as_str().is_some_and(|s| (!s.trim().is_empty() || n.get("drawing").is_some()) && s.chars().count() <= 160) &&
                 n["author"].as_str().is_some_and(|s| s.chars().count() <= 96) &&
                 n["color"].as_u64().is_some_and(|i| i < 4) && n["done"].is_boolean()
             }))
@@ -132,6 +153,10 @@ fn valid_room(d: &Value, count: u64) -> bool {
                                 "duckRight" => v.is_boolean() && o["id"].as_u64().is_some_and(|id| id==100 || id==600 || (1100..1484).contains(&id) && (id-1100)%3==1),
                                 "pinnedPrint" => v.is_boolean() && o["id"].as_u64().is_some_and(|id| (8..8+count).contains(&id))
                                     && (!v.as_bool().unwrap_or(false) || !d["slots"].as_array().is_some_and(|a| a.contains(&o["id"]))),
+                                "wireX" => point(v) && o["id"].as_u64().is_some_and(|id| (8..8+count).contains(&id))
+                                    && o["pinnedPrint"] != true && !d["slots"].as_array().is_some_and(|a| a.contains(&o["id"])),
+                                "rackX" => point(v),
+                                "smallPrint" => v.is_boolean() && o["id"].as_u64().is_some_and(|id| (8..8+count).contains(&id)),
                                 "magic" | "spent" => v.is_boolean(),
                                 "bites" => v.as_u64().is_some_and(|n|n<=4),
                                 "result" | "roll" => v.as_u64().is_some_and(|n|n<125),
@@ -142,10 +167,17 @@ fn valid_room(d: &Value, count: u64) -> bool {
         })
 }
 
+const SCENE_BALL: &str = "Не удалось сохранить положение мяча.";
+const SCENE_LIBRARY: &str = "Не удалось сохранить коллекцию предметов.";
+const SCENE_ROOMS: &str = "Список изб изменился. Обнови деревню.";
+const SCENE_WIRE: &str = "На гирлянде можно разместить только распечатанную фотографию.";
+const SCENE_SIZE: &str = "Слишком большой файл оформления";
+const SCENE_FORMAT: &str = "Не удалось сохранить обстановку. Проверь данные избы.";
+
 fn decorate(o: &Office, src: &Value, import: bool, rev: u64) -> Res<Office> {
-    let err = "Неверный формат оформления";
+    let err = SCENE_FORMAT;
     if src.to_string().len() > 850000 {
-        return Err("Слишком большой файл оформления");
+        return Err(SCENE_SIZE);
     }
     let library = src["library"].as_array().ok_or(err)?;
     if library.len() > 24
@@ -154,12 +186,13 @@ fn decorate(o: &Office, src: &Value, import: bool, rev: u64) -> Res<Office> {
                 .as_str()
                 .is_some_and(|s| s.encode_utf16().count() <= 24)
                 && i["url"].as_str().is_some_and(|s| image(s, true))
+                && i.get("printView").is_none_or(|v| v.as_str().is_some_and(|s| image(s, false)))
                 && i.as_object().is_some_and(|obj|
-                    obj.keys().all(|k|matches!(k.as_str(),"url"|"title"|"trick")))
+                    obj.keys().all(|k|matches!(k.as_str(),"url"|"title"|"trick"|"printView")))
                 && i.get("trick").is_none_or(|v| matches!(v.as_str(),Some("jump"|"grow"|"lights"|"boo")))
         })
     {
-        return Err(err);
+        return Err(SCENE_LIBRARY);
     }
     let mut changed = o.clone();
     let mut decor = json!({});
@@ -200,13 +233,23 @@ fn decorate(o: &Office, src: &Value, import: bool, rev: u64) -> Res<Office> {
     } else {
         let map = src["byRoom"].as_object().ok_or(err)?;
         if map.len() != o.rooms.len() || !map.keys().all(|k| o.rooms.contains_key(k)) {
-            return Err(err);
+            return Err(SCENE_ROOMS);
         }
         decor = src["byRoom"].clone();
     }
     for (k, d) in decor.as_object_mut().unwrap() {
         if !valid_room(d, library.len() as u64) {
+            if !valid_ball_spot(d) {
+                return Err(SCENE_BALL);
+            }
             return Err(err);
+        }
+        if d["objects"].as_array().is_some_and(|items| items.iter().any(|obj|
+            obj.get("wireX").is_some() && obj["id"].as_u64()
+                .and_then(|id| id.checked_sub(8))
+                .and_then(|i| library.get(i as usize))
+                .and_then(|item| item.get("printView")).is_none())) {
+            return Err(SCENE_WIRE);
         }
         // Archives contain furnishings only. Never restore an earlier day's messages.
         let today = std::time::UNIX_EPOCH.elapsed().unwrap_or_default().as_secs() / 86400;
@@ -223,6 +266,37 @@ fn decorate(o: &Office, src: &Value, import: bool, rev: u64) -> Res<Office> {
     changed.studio = Some(json!({"title":changed.name,"library":library,"byRoom":decor,"rev":rev}));
     Ok(changed)
 }
+// Library IDs identify objects across rooms; ordinary room equipment is local.
+fn personal_placements(scene: &mut Value, repair: bool) -> Res<std::collections::BTreeSet<u64>> {
+    let ids: std::collections::BTreeSet<_> = scene["library"].as_array().into_iter()
+        .flatten().enumerate().filter(|(_, item)| item.get("printView").is_none())
+        .map(|(i, _)| 8 + i as u64).collect();
+    let mut used = std::collections::BTreeSet::new();
+    if let Some(rooms) = scene.get_mut("byRoom").and_then(Value::as_object_mut) {
+        for room in rooms.values_mut() {
+            let mut here = std::collections::BTreeSet::new();
+            if let Some(objects) = room.get_mut("objects").and_then(Value::as_array_mut) {
+                let mut duplicate = false;
+                objects.retain(|o| {
+                    let Some(id) = o["id"].as_u64().filter(|n| ids.contains(n)) else { return true };
+                    if !used.insert(id) { duplicate = true; return false; }
+                    here.insert(id);
+                    true
+                });
+                if duplicate && !repair { return Err("Личный предмет уже стоит в избе"); }
+            }
+            if let Some(slots) = room.get_mut("slots").and_then(Value::as_array_mut) {
+                for slot in slots {
+                    if let Some(id) = slot.as_u64().filter(|n| ids.contains(n)) {
+                        if !here.remove(&id) { *slot = Value::Null; }
+                    }
+                }
+            }
+        }
+    }
+    Ok(used)
+}
+
 // Profile ids come from the authenticated connection, never from scene data.
 fn owned_scene(o: &Office, request: &Value, mut data: Value, import: bool, rev: u64,
                uid: &str, name: &str) -> Res<Office> {
@@ -253,11 +327,15 @@ fn owned_scene(o: &Office, request: &Value, mut data: Value, import: bool, rev: 
                 }
             };
             for room in data["byRoom"].as_object_mut().ok_or("Нет изб")?.values_mut() {
-                if let Some(objects) = room["objects"].as_array_mut() {
+                if let Some(objects) = room.get_mut("objects").and_then(Value::as_array_mut) {
                     objects.retain(|obj| obj["id"] != id);
                     for obj in objects { shift(&mut obj["id"]); }
                 }
-                if let Some(slots) = room["slots"].as_array_mut() {
+                if let Some(spent) = room.get_mut("spent").and_then(Value::as_array_mut) {
+                    spent.retain(|v| *v != id);
+                    for v in spent { shift(v); }
+                }
+                if let Some(slots) = room.get_mut("slots").and_then(Value::as_array_mut) {
                     for slot in slots {
                         if *slot == id { *slot = Value::Null; } else { shift(slot); }
                     }
@@ -267,6 +345,17 @@ fn owned_scene(o: &Office, request: &Value, mut data: Value, import: bool, rev: 
             data["library"][i] = value.clone();
         }
     } else {
+        // Revision checked before owned_scene. Only expand an unchanged
+        // photograph at its original index, never a reference in an import.
+        if !import {
+            if let Some(items) = data.get_mut("library").and_then(Value::as_array_mut) {
+                for (i,(item,original)) in items.iter_mut().zip(before).enumerate() {
+                    if original.get("printView").is_some() && *item == json!({"printRef":i}) {
+                        *item = original.clone();
+                    }
+                }
+            }
+        }
         let items = data["library"].as_array().ok_or("Нет библиотеки")?;
         if !items.starts_with(before) {
             return Err("Нельзя заменять общую коллекцию. Для другой копии создай новую деревню");
@@ -278,6 +367,15 @@ fn owned_scene(o: &Office, request: &Value, mut data: Value, import: bool, rev: 
     }
     let mut changed = decorate(o, &data, import, rev)?;
     let scene = changed.studio.as_mut().unwrap();
+    let placed = personal_placements(scene, import)?;
+    if !import && request.get("toyChange").is_none() {
+        for id in placed {
+            if ids[id as usize - 8].as_str() == Some(uid) { continue; }
+            let on_table = old["byRoom"].as_object().is_some_and(|rooms| rooms.values().any(|room|
+                room["objects"].as_array().is_some_and(|items| items.iter().any(|o| o["id"] == id))));
+            if !on_table { return Err("Достать личный предмет может только его автор"); }
+        }
+    }
     scene["toyCreators"] = json!(ids);
     scene["toyOwners"] = json!(names);
     Ok(changed)
@@ -325,8 +423,26 @@ struct Office {
     invites: Map<String, u64>,
     open: bool,
 }
+// A reference addresses an item in exactly one prior scene. Full snapshots
+// remain self-contained for joining, recovery, imports and legacy clients.
+fn compact_studio(old: Option<&Value>, next: &Value, prior: u64) -> Option<Value> {
+    let before = old?.get("library")?.as_array()?;
+    let mut scene = next.clone();
+    let mut reused = false;
+    for (i, item) in scene.get_mut("library")?.as_array_mut()?.iter_mut().enumerate() {
+        if item.get("printView").is_none() { continue; }
+        // Removing a library item shifts subsequent indices by one.
+        if let Some(j) = [i, i + 1].into_iter().find(|&j| before.get(j) == Some(&*item)) {
+            *item = json!({"printRef":j});
+            reused = true;
+        }
+    }
+    reused.then(|| json!({"type":"studio","photoBase":prior,"data":scene}))
+}
 #[derive(Serialize)]
 struct Peer {
+    #[serde(skip)]
+    photo_refs: bool,
     id: String,
     name: String,
     role: String,
@@ -387,7 +503,7 @@ impl Peer {
     }
     fn accepts_nudge(&self, sender: &str, room: &str) -> bool {
         self.can_nudge && !self.quiet && self.presence == "online"
-            && matches!(self.availability.as_str(), "focus" | "dnd")
+            && self.availability == "dnd"
             && self.id != sender && self.room == room
     }
     fn hears_meow(&self, sender: &str, room: &str) -> bool {
@@ -536,6 +652,7 @@ impl Hub {
             return Err("Профиль уже подключён");
         }
         let p = Peer {
+            photo_refs: v["photoRefs"] == true,
             air: v["air"] == true,
             id: uid.clone(),
             name: m.name.clone(),
@@ -561,7 +678,7 @@ impl Hub {
             hall: false,
         };
         let initial_table = v["initialTable"] == true;
-        p.send(json!({"type":"welcome","toyEditing":true,"initialTable":initial_table,"id":uid,"office":oid,"token":token,"title":o.name,"home":m.home,"air":self.local.is_some()}));
+        p.send(json!({"type":"welcome","ballSpot":true,"toyEditing":true,"photoChunks":v["photoChunks"]==true,"initialTable":initial_table,"id":uid,"office":oid,"token":token,"title":o.name,"home":m.home,"air":self.local.is_some()}));
         // Queue the saved table before the roster makes the cabin visible.
         if initial_table {
             p.send(json!({"type":"studio","data":o.studio}));
@@ -642,7 +759,7 @@ impl Hub {
                 p.availability = field(&v, "availability");
                 p.quiet = v["quiet"] != false;
                 p.can_nudge = v["canNudge"] == true && !p.quiet && p.presence == "online"
-                    && matches!(p.availability.as_str(), "focus" | "dnd");
+                    && p.availability == "dnd";
                 p.radio = self.local.is_some() && v["radio"] == true;
                 p.hall = v["hall"] == true;
                 p.look = field(&v, "look");
@@ -709,6 +826,9 @@ impl Hub {
                 }
                 let changed = owned_scene(o, &v, data, import, prior + 1, uid, &p.name)?;
                 let data = changed.studio.clone();
+                let compact = if import { None } else {
+                    data.as_ref().and_then(|next| compact_studio(o.studio.as_ref(), next, prior))
+                };
                 self.save(oid, changed).await?;
                 if import {
                     let first = self.offices[oid].rooms.keys().next().unwrap();
@@ -720,7 +840,11 @@ impl Hub {
                     self.snapshot(oid);
                 }
                 for other in self.live[oid].values() {
-                    other.send(json!({"type":"studio","data":data}));
+                    if let Some(packet) = compact.as_ref().filter(|_| other.photo_refs) {
+                        other.send(packet.clone());
+                    } else {
+                        other.send(json!({"type":"studio","data":data}));
+                    }
                 }
                 return Ok(());
             }
@@ -1038,10 +1162,9 @@ impl Hub {
                 .map_err(|_| "Ошибка чтения")?;
             for row in rows {
                 let (k, v) = row.map_err(|_| "Ошибка чтения")?;
-                hub.offices.insert(
-                    k,
-                    serde_json::from_str(&v).map_err(|_| "Данные офиса повреждены")?,
-                );
+                let mut office: Office = serde_json::from_str(&v).map_err(|_| "Данные офиса повреждены")?;
+                if let Some(scene) = &mut office.studio { personal_placements(scene, true)?; }
+                hub.offices.insert(k, office);
             }
         }
         hub.local = Some(db);
@@ -1104,7 +1227,10 @@ pub async fn serve(
         return;
     }
 
-    let login = h.lock().await.login(auth, tx.clone()).await;
+    let chunks = auth["photoChunks"] == true;
+    let (to_link, mut outgoing) = mpsc::channel(64);
+    let mut link = photo_link::Link::default();
+    let login = h.lock().await.login(auth, if chunks { to_link } else { tx.clone() }).await;
     let (oid, uid) = match login {
         Ok(pair) => pair,
         Err(msg) => {
@@ -1134,9 +1260,29 @@ pub async fn serve(
                 }
             },
             _ = tx.closed() => break,
+            frame = outgoing.recv(), if chunks => {
+                let Some(frame) = frame else {break};
+                if link.forward(frame, &tx).is_err() {break}
+            },
             frame = rx.recv() => {
-                let Some(s)=frame else {break};
+                let Some(mut s)=frame else {break};
                 idle=0;
+                if chunks {
+                    if s["op"]=="photoAck" {
+                        if link.ack(s["seq"].as_u64(), &tx).is_err() {break}
+                        if link.busy() || !link.refresh {continue}
+                        link.refresh=false;
+                        s=json!({"op":"studioGet"});
+                    } else if s["op"]=="photoPart" {
+                        match link.upload(&s,&tx) {
+                            Ok(Some(packet)) => s=packet,
+                            Ok(None) => continue,
+                            Err(()) => break,
+                        }
+                    } else if s["op"]=="studioGet" && link.busy() {
+                        continue;
+                    }
+                }
                 if s["op"]=="rtp" || s["op"]=="music" {
                     // Independent burst budgets: music cannot consume the radio allowance.
                     if s["op"]=="rtp" {voice_frames+=1} else {music_frames+=1}
@@ -1151,9 +1297,23 @@ pub async fn serve(
                     count+=1;
                     if count>15 {break}
                 }
+                let saving = s["op"] == "studioSave";
                 let result=h.lock().await.handle(&oid,&uid,s).await;
                 if let Err(msg)=result {
-                    if tx.try_send(json!({"type":"error","msg":msg})).is_err(){break}
+                    let mut reply = json!({"type":"error","msg":msg});
+                    if saving {
+                        reply["op"] = json!("studioSave");
+                        reply["code"] = json!(match msg {
+                            SCENE_BALL => "sceneBall",
+                            SCENE_LIBRARY => "sceneLibrary",
+                            SCENE_ROOMS => "sceneRooms",
+                            SCENE_WIRE => "sceneWire",
+                            SCENE_SIZE => "sceneSize",
+                            SCENE_FORMAT => "sceneFormat",
+                            _ => "scene",
+                        });
+                    }
+                    if tx.try_send(reply).is_err(){break}
                 }
             }
         }
@@ -1194,7 +1354,7 @@ mod tests {
             clients.push(rx);
             hub.live.entry("v".into()).or_default().insert(uid.into(),p);
         }
-        hub.handle("v","b",json!({"op":"state","availability":"focus","presence":"online",
+        hub.handle("v","b",json!({"op":"state","availability":"dnd","presence":"online",
             "quiet":false,"canNudge":true})).await.unwrap();
         for rx in &mut clients {
             while rx.try_recv().is_ok() {}
@@ -1313,6 +1473,7 @@ mod tests {
 
     fn peer() -> Peer {
         Peer {
+            photo_refs: false,
             air: true,
             id: id(),
             name: String::new(),
@@ -1357,6 +1518,20 @@ mod tests {
         old[10] = 4;
         assert!(!valid_repair(&current, &old));
         assert!(!valid_repair(&current, &[]));
+    }
+    #[test]
+    fn ball_spot_is_optional_and_bounded() {
+        let mut d = json!({"sky":0,"left":1,"right":6});
+        assert!(valid_room(&d,0));
+        for point in [json!({"x":0,"y":100}),json!({"x":42.2,"y":11.9})] {
+            d["ballSpot"]=point;
+            assert!(valid_room(&d,0));
+        }
+        for point in [Value::Null,json!({"x":0}),json!({"x":0,"y":-1}),
+            json!({"x":101,"y":0}),json!({"x":"0","y":0}),json!({"x":0,"y":0,"z":1})] {
+            d["ballSpot"]=point;
+            assert!(!valid_room(&d,0));
+        }
     }
     #[test]
     fn toy_save_validation() {
@@ -1432,16 +1607,16 @@ mod tests {
     fn quiet_nudge_only_for_opted_in_busy_peers_here() {
         let mut p = peer();
         let room = p.room.clone();
-        p.availability = "focus".into();
+        p.availability = "dnd".into();
         assert!(!p.accepts_nudge("other",&room));
         p.can_nudge = true;
-        for mode in ["focus","dnd"] {
-            p.availability = mode.into();
-            assert!(p.accepts_nudge("other",&room));
-            assert!(!p.receptive());
-            assert!(!p.accepts_nudge("other","elsewhere"));
-            assert!(!p.accepts_nudge(&p.id,&room));
-        }
+        p.availability = "focus".into();
+        assert!(!p.accepts_nudge("other",&room));
+        p.availability = "dnd".into();
+        assert!(p.accepts_nudge("other",&room));
+        assert!(!p.receptive());
+        assert!(!p.accepts_nudge("other","elsewhere"));
+        assert!(!p.accepts_nudge(&p.id,&room));
         p.quiet = true;
         assert!(!p.accepts_nudge("other",&room));
         p.quiet = false;
@@ -1470,17 +1645,40 @@ mod tests {
         let mut room = json!({"left":0,"right":6,"sky":1,"lampReady":true,
             "slots":[null,null,null,null,null,null,null,null,null,null,null,111],
             "objects":[{"id":111,"x":90,"y":60},{"id":112,"x":71,"y":14},
-                       {"id":8,"x":33,"y":26,"pinnedPrint":true}]});
+                       {"id":8,"rackX":33.5,"x":33,"y":26,"pinnedPrint":true}]});
         assert!(valid_room(&room,1));
         assert!(!valid_room(&room,0));
         room["slots"][0] = json!(8);
         assert!(!valid_room(&room,1));
         room["slots"][0] = Value::Null;
+        room["objects"][2]["wireX"] = json!(38.25);
+        assert!(!valid_room(&room,1));
+        room["objects"][2].as_object_mut().unwrap().remove("pinnedPrint");
+        assert!(valid_room(&room,1));
+        room["slots"][0] = json!(8);
+        assert!(!valid_room(&room,1));
+        room["slots"][0] = Value::Null;
+        room["objects"][2]["wireX"] = json!(101);
+        assert!(!valid_room(&room,1));
+        room["objects"][2].as_object_mut().unwrap().remove("wireX");
         room["objects"][0]["pinnedPrint"] = json!(true);
         assert!(!valid_room(&room,1));
         room["objects"][0].as_object_mut().unwrap().remove("pinnedPrint");
         room["slots"].as_array_mut().unwrap().push(Value::Null);
         assert!(!valid_room(&room,1));
+    }
+    #[test]
+    fn compact_photos_follow_revision_and_deletions() {
+        let photo = json!({"url":"small","printView":"large"});
+        let old = json!({"rev":4,"library":[{"title":"pet"},photo]});
+        let next = json!({"rev":5,"library":[photo,{"printView":"new"}]});
+        let packet = compact_studio(Some(&old), &next, 4).unwrap();
+        assert_eq!(packet["photoBase"], 4);
+        assert_eq!(packet["data"]["library"][0], json!({"printRef":1}));
+        assert_eq!(packet["data"]["library"][1]["printView"], "new");
+        assert_eq!(next["library"][0],photo);
+        assert!(compact_studio(None,&next,0).is_none());
+        assert!(compact_studio(Some(&old),&json!({"library":[]}),4).is_none());
     }
     #[test]
     fn shared_board_payload() {
@@ -1491,6 +1689,22 @@ mod tests {
         room["slots"][0] = json!(110);
         assert!(!valid_room(&room,0));
         room["slots"] = json!([]);
+        room["stickies"]["notes"][0]["reactions"] = json!([{"by":"a","kind":0},{"by":"b","kind":4}]);
+        assert!(valid_room(&room,0));
+        room["stickies"]["notes"][0]["text"] = json!("");
+        for bad in ["0".repeat(2304), "1".repeat(2303), "!".repeat(2304)] {
+            room["stickies"]["notes"][0]["drawing"] = json!(bad);
+            assert!(!valid_room(&room,0));
+        }
+        room["stickies"]["notes"][0]["drawing"] = json!("z".repeat(2304));
+        assert!(valid_room(&room,0));
+        room["stickies"]["notes"][0]["drawing"] = json!("z".repeat(4096));
+        assert!(valid_room(&room,0));
+        room["stickies"]["notes"][0]["reactions"][1]["by"] = json!("a");
+        assert!(!valid_room(&room,0));
+        room["stickies"]["notes"][0]["reactions"] = json!([{"by":"a","kind":5}]);
+        assert!(!valid_room(&room,0));
+        room["stickies"]["notes"][0].as_object_mut().unwrap().remove("reactions");
         room["stickies"]["notes"][0]["color"] = json!(4);
         assert!(!valid_room(&room,0));
     }
@@ -1501,7 +1715,43 @@ mod tests {
         let toy=json!({"title":"cat","url":"data:image/png;base64,iVBORw0KGgo="});
         let room=json!({"sky":1,"left":1,"right":6,"slots":[8,9],"objects":[{"id":8,"x":1,"y":1},{"id":9,"x":2,"y":3}]});
         let mut data=json!({"library":[toy,toy],"byRoom":{"a":room,"b":room},"toyCreators":["fake"]});
+        assert!(owned_scene(&o,&Value::Null,data.clone(),false,1,"alice","Sam").is_err());
+        let mut legacy=data.clone();
+        personal_placements(&mut legacy,true).unwrap();
+        assert_eq!(legacy["byRoom"]["b"]["slots"],json!([null,null]));
+        assert_eq!(legacy["byRoom"]["b"]["objects"],json!([]));
+        data["byRoom"]["b"]=json!({"sky":1,"left":1,"right":6,"objects":[]});
         let a=owned_scene(&o,&Value::Null,data.clone(),false,1,"alice","Sam").unwrap();
+        let mut moved_item=data.clone();
+        moved_item["byRoom"]["b"]=room.clone();
+        moved_item["byRoom"]["a"]=json!({"sky":1,"left":1,"right":6});
+        assert!(owned_scene(&a,&Value::Null,moved_item,false,2,"bob","Sam").is_ok());
+        let mut stored=data.clone();
+        stored["byRoom"]["a"]["objects"]=json!([]);
+        stored["byRoom"]["a"]["slots"]=json!([]);
+        let hidden=owned_scene(&a,&Value::Null,stored,false,2,"bob","Sam").unwrap();
+        assert!(owned_scene(&hidden,&Value::Null,data.clone(),false,3,"bob","Sam").is_err());
+        assert!(owned_scene(&hidden,&Value::Null,data.clone(),false,3,"alice","Sam").is_ok());
+        let mut photo=data.clone();
+        photo["library"][0]["printView"]=toy["url"].clone();
+        assert!(owned_scene(&o,&Value::Null,photo.clone(),false,1,"alice","Sam").is_ok());
+        let printed=owned_scene(&o,&Value::Null,photo.clone(),false,1,"alice","Sam").unwrap();
+        let mut hung=photo.clone();
+        hung["byRoom"]["a"]["slots"][0]=Value::Null;
+        hung["byRoom"]["a"]["objects"][0]["wireX"]=json!(46.125);
+        assert!(owned_scene(&printed,&Value::Null,hung.clone(),false,2,"bob","Alex").is_ok());
+        hung["byRoom"]["a"]["slots"][1]=Value::Null;
+        hung["byRoom"]["a"]["objects"][1]["wireX"]=json!(73);
+        assert!(owned_scene(&printed,&Value::Null,hung,false,2,"bob","Alex").is_err());
+        let mut refs=photo.clone();
+        refs["library"][0]=json!({"printRef":0});
+        let moved=owned_scene(&printed,&Value::Null,refs.clone(),false,2,"bob","Alex").unwrap();
+        assert_eq!(moved.studio.unwrap()["library"],photo["library"]);
+        assert!(owned_scene(&printed,&Value::Null,refs.clone(),true,2,"bob","Alex").is_err());
+        refs["library"][0]=json!({"printRef":1});
+        assert!(owned_scene(&printed,&Value::Null,refs,false,2,"bob","Alex").is_err());
+        photo["library"][0]["printView"]=json!("invalid");
+        assert!(owned_scene(&o,&Value::Null,photo,false,1,"alice","Sam").is_err());
         let del=json!({"toyChange":{"index":0,"value":null}});
         let mut edit=json!({"toyChange":{"index":0,"value":toy}});
         edit["toyChange"]["value"]["title"]=json!("new");
@@ -1514,10 +1764,9 @@ mod tests {
         assert_eq!(b.studio.as_ref().unwrap()["library"][0]["title"],"new");
         let c=owned_scene(&b,&del,Value::Null,false,3,"alice","Sam").unwrap().studio.unwrap();
         assert_eq!(c["toyCreators"],json!(["alice"]));
-        for key in ["a","b"] {
-            assert_eq!(c["byRoom"][key]["slots"],json!([null,8]));
-            assert_eq!(c["byRoom"][key]["objects"],json!([{"id":8,"x":2,"y":3}]));
-        }
+        assert_eq!(c["byRoom"]["a"]["slots"],json!([null,8]));
+        assert_eq!(c["byRoom"]["a"]["objects"],json!([{"id":8,"x":2,"y":3}]));
+        assert_eq!(c["byRoom"]["b"]["objects"],json!([]));
     }
     #[test]
     fn archive_decorations_only() {

@@ -66,8 +66,8 @@ function buildStudio() {
         'bridge("wave",p.id);\n      setTimeout',
       )
       .replace(
-        /function miniDemo\(\)[\s\S]*?function people/,
-        "function miniDemo(){renderMini()}\nfunction people",
+        /function miniDemo\(\)[\s\S]*?\n\}/,
+        "function miniDemo(){renderMini()}",
       )
       .replace(
         /function chooseMeter\(\)[\s\S]*?function stop\(\)/,
@@ -287,7 +287,7 @@ const read = file => fs.readFileSync(file, "utf8");
 fs.writeFileSync(out + "cabin-pixi.js", [
   pixi + "dist/pixi.min.js",
   pixi + "dist/packages/unsafe-eval.min.js",
-  ...["silhouette", "contact", "evening", "actors", "village", "web"].map(name => scene + name + ".js"),
+  ...["silhouette", "contact", "evening", "actors", "tabby", "village", "web"].map(name => scene + name + ".js"),
 ].map(read).join("\n;\n"));
 fs.copyFileSync(pixi + "LICENSE", out + "pixi-license.txt");
 const sceneStyles = ["web","evening"].map(name => read(scene+name+".css")).join("\n");

@@ -140,5 +140,25 @@ try {
   await visit('c','bacd',true);
   await visit('a','abcd');
   await visit('b','bcd');
+  // Both profiles can see placed items, but only the owner can take a stored one.
+  await p.evaluate(()=>{
+    const toy=data.scene.library[0];
+    const room=objects=>({sky:3,left:0,right:6,objects});
+    const cat={id:10,x:42,y:50};
+    data.scene={rev:data.scene.rev+1,library:[toy,{...toy,title:"mine"},{...toy,title:"placed"}],
+      toyCreators:["2","1","1"],toyOwners:["Sam","Sam","Sam"],
+      byRoom:{b:room([]),c:room([cat]),d:room([{...cat}])}};
+    efirUpdate(data);
+  });
+  await p.click(".chest");
+  await p.waitForSelector("#chestBox");
+  assert.equal(await p.locator('[data-act="toy:8"]').count(),0);
+  assert.equal(await p.locator('[data-act="toy:9"]').count(),1);
+  assert.equal(await p.locator('[data-act="toy:10"]').count(),0);
+  await p.keyboard.press("Escape");
+  for(const key of ["c","d"]){
+    await p.evaluate(key=>{data.peers[0].room=key;efirUpdate(data)},key);
+    assert.equal(await p.locator('[data-prop="10"]').count(),key==="c"?1:0);
+  }
   assert.deepEqual(errors,[]);
 }finally{await browser.close()}

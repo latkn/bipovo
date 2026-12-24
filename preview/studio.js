@@ -55,16 +55,16 @@ const choice = (a, t, on) =>
 const modes = {
   open: [
     "Доступен",
-    "Слышу кабинет и общий эфир. Мне можно помахать.",
+    "Слышу свой кабинет и общий эфир.",
     "audio",
   ],
-  focus: ["Фокус", "Слышу только свой кабинет. Без приветствий.", "focus"],
+  focus: ["Фокус", "Слышу только свой кабинет.", "focus"],
   meeting: [
     "На встрече",
     "Рация выключена. Таймер на паузе до смены статуса.",
     "mute",
   ],
-  dnd: ["Не беспокоить", "Рация и приветствия выключены.", "mute"],
+  dnd: ["Не беспокоить", "Рация выключена. Если включён «Тук-тук», меня можно тихо позвать.", "mute"],
 };
 const me = {
   name: "Миша",
@@ -637,6 +637,29 @@ function miniDemo() {
     me.mode === "open" ? 2400 : 200,
   );
 }
+const voiceGaps = new Map();
+function paintVoiceGaps(){
+  const members=team.filter(p=>p.room===me.room);
+  $("desks").querySelectorAll(".seat").forEach((seat,i)=>{
+    const p=members[i],old=seat.querySelector(".voiceGap");
+    if(!p||p===me||p.offline||!voiceGaps.has(p.id)){old?.remove();return}
+    if(old)return;
+    const badge=document.createElement("span");
+    badge.className="voiceGap";
+    badge.setAttribute("role","img");
+    badge.title=document.documentElement.lang==="en"?"Incoming voice is breaking up":"Перебои входящего звука";
+    badge.setAttribute("aria-label",badge.title);
+    badge.innerHTML='<svg viewBox="0 0 16 14" shape-rendering="crispEdges" aria-hidden="true"><path fill="#342339" d="M2 0h12v1h1v1h1v9h-1v1h-1v1H9v1H7v-1H2v-1H1v-1H0V2h1V1h1z"/><path fill="#ffb452" d="M2 1h12v1h1v8h-1v1H2v-1H1V2h1z"/><path fill="#fff1a7" d="M2 1h12v1H2z"/><path fill="#482339" d="M3 8h2v2H3zm3-2h2v4H6zm3-2h2v6H9zm3-1h1v7h-1z"/><path fill="#ffb452" d="M5 8h2V7h2V6h2V5h2v3h-2v1H9v1H7v1H5z"/><path fill="#b33546" d="M3 9h2V8h2V7h2V6h2V5h2V4h1v2h-1v1h-2v1H9v1H7v1H5v1H3z"/></svg>';
+    seat.append(badge);
+  });
+}
+window.showVoiceGap=id=>{
+  if(!id||!team.some(p=>p!==me&&p.room===me.room&&p.id===id))return;
+  const previous=voiceGaps.get(id);
+  clearTimeout(previous);
+  voiceGaps.set(id,setTimeout(()=>{voiceGaps.delete(id);paintVoiceGaps()},3500));
+  if(!previous)paintVoiceGaps();
+};
 function people() {
   hideMood();
   // Same visual seats on every client. DOM indices still map to team (self first).
@@ -678,6 +701,7 @@ function people() {
     })
     .join("");
   window.paintBreakScreens?.();
+  if(voiceGaps.size)paintVoiceGaps();
   renderMini();
   const timer = $("timer"),
     caption = me.away
@@ -854,7 +878,7 @@ function stop() {
   draw();
 }
 function start() {
-  if (tx || $("ptt").disabled) return;
+  if (tx || $("ptt").disabled || window.micTestActive?.()) return;
   clearMini();
   tx = true;
   document.querySelectorAll("#rooms button").forEach((el,i)=>{
@@ -1374,9 +1398,10 @@ function modeArt(mode) {
  <g class="charm">${accent}</g></svg>`;
 }
 function modeHint(mode) {
-  if (me.mute && !stopped({ mode }))
-    return "Звук выключен. Включи его кнопкой динамика.";
-  return modes[mode][1];
+  const audio = me.mute && !stopped({ mode })
+    ? "Звук выключен. Включи его кнопкой динамика."
+    : modes[mode][1];
+  return audio + " Все реакции для меня видны на мини-виджете.";
 }
 function edit() {
   show(

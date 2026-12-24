@@ -134,6 +134,7 @@
   switcher.onclick = () => {
     const on = bulbs.classList.contains("unlit");
     light(on);
+    window.playCabinEffect?.(on?"garlandOn":"garlandOff");
     try { localStorage.setItem(lightKey, on ? "on" : "off"); } catch {}
   };
   studio.append(switcher);

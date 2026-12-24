@@ -80,3 +80,7 @@ body .airChoice,.airRepeat{display:grid;place-items:center;min-height:0;width:34
 #desks .visitorWave{background:none;border:none;box-shadow:none;padding:0}
 #desks .visitorWave .visitorName{display:none}
 #desks .visitorWave .palm .pixel{width:44px;height:44px}
+
+.airStrip.afterSpeech b:before{background:#bc96a0;box-shadow:none}
+.airMenu:not(.ownPlay):has([data-emote="3"]){grid-template-columns:repeat(4,40px)}
+#tuning .airStrip b{width:clamp(62px,15vw,155px);overflow:hidden;text-overflow:ellipsis}

@@ -24,23 +24,23 @@
    menu=document.createElement("div");menu.className="airMenu";
    if(!target)return;
    menu.classList.toggle("ownPlay",target===me);
-   menu.innerHTML=buttons(target===me?mine:gifts)+'<small>'+(target===me?"Мои эмоции":esc(target.name))+'</small>';document.body.append(menu);
+   menu.innerHTML=buttons(target===me?mine:gifts);document.body.append(menu);
    menu.style.left=Math.min(innerWidth-menu.offsetWidth-8,Math.max(8,x-menu.offsetWidth/2))+"px";
    menu.style.top=Math.max(8,y-menu.offsetHeight-9)+"px";
-   menu.onpointerover=e=>{const b=e.target.closest("[data-emote]");if(b)menu.querySelector("small").textContent=b.ariaLabel};
    menu.onclick=e=>{const btn=e.target.closest("[data-emote]");if(btn)send(target,+btn.dataset.emote);menu.remove()};
  }
  let until=0,who,repeat;
  const strip=document.createElement("div");strip.className="airStrip";
  strip.onclick=e=>{const more=e.target.closest(".airMore");if(more&&who){
-     const r=more.getBoundingClientRect();openMenu(me,r.left+r.width/2,r.top);return;
+     const r=more.getBoundingClientRect();openMenu(who,r.left+r.width/2,r.top);return;
    }
-   const b=e.target.closest("[data-emote]");if(b&&who)send(me,+b.dataset.emote)};
+   const b=e.target.closest("[data-emote]");if(b&&who)send(who,+b.dataset.emote)};
  function talk(){
    const p=team.find(t=>t!==me&&t.room===me.room&&!t.offline&&!t.away&&t.mode==="open");
    if(!p||tx)return;
    repeat?.remove();who=window.demoSpeaker=p;until=Date.now()+(window.throwDemo?90000:24000);
-   strip.innerHTML="<b>"+esc(p.name)+" в эфире</b>"+buttons(mine.slice(0,5))+'<button class="airChoice airMore" aria-label="Ещё реакции">•••</button>';
+   strip.classList.remove("afterSpeech");
+   strip.innerHTML="<b>"+esc(p.name)+" в эфире</b>"+buttons([33,0,3,2,5,12,8])+'<button class="airChoice airMore" aria-label="Ещё реакции">•••</button>';
    people();
  }
  const phones='<svg viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M5 1h6v2H5zM3 3h2v2H3zm8 0h2v2h-2zM1 5h2v3h3v7H2v-2H1zm12 0h2v8h-1v2h-4V8h3z"/></svg>';
@@ -75,13 +75,19 @@
  };
  function tick(){
    window.showAudience();
-   if(who&&(Date.now()>until||who.room!==me.room||tx||$("popup").open)){
+   if(who&&window.demoSpeaker&&Date.now()>until){
+     window.demoSpeaker=null;
+     strip.classList.add("afterSpeech");
+     strip.firstChild.textContent=who.name;
+     people();
+   }
+   if(who&&((Date.now()>until+8000&&!strip.matches(":hover")&&!menu?.isConnected)||who.room!==me.room||tx||$("popup").open)){
      menu?.remove();who=window.demoSpeaker=null;strip.remove();$("tuning").classList.remove("airOn");people();
    }
    if(who){
      $("tuning").classList.add("airOn");
      if(!strip.isConnected)$("tuning").append(strip);
-     paintVoice("demoSpeaker",.06+Math.random()*.55);
+     if(window.demoSpeaker)paintVoice("demoSpeaker",.06+Math.random()*.55);
    }else if(!tx&&!repeat?.isConnected){
      repeat=document.createElement("button");repeat.className="airRepeat";repeat.textContent="↻ Повторить эфир";repeat.onclick=talk;
      $("caption").append(repeat);

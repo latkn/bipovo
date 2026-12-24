@@ -52,13 +52,6 @@ function royalCall(room, local = false) {
       ],
       { duration: 285, iterations: 3 },
     );
-  const tag = document.createElement("div");
-  tag.className = "royalCall";
-  tag.setAttribute("role", "status");
-  tag.innerHTML = art(goldId) + "<span>Кря-кря-КРЯ!<small></small></span>";
-  tag.querySelector("small").textContent = rooms[room] || "Бипово";
-  document.body.append(tag);
-  setTimeout(() => tag.remove(), 2300);
   toySound("royal");
 }
 window.presentGold = () => {

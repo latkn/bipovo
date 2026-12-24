@@ -66,7 +66,7 @@ async function storePack(id, title, sheet, file) {
   }
 }
 const transport = new BroadcastChannel("efir.widget.v5");
-let alertAudio;
+let alertAudio, previousOverrun;
 let model,
   keys = [],
   lastVersion = -1,
@@ -136,18 +136,49 @@ if (!widgetOnly && !restOnly)
         sendScene(window.snapshot());
     }
   }, 60000);
-function sendScene(data, change) {
+// Rust returns JSON object keys in sorted order. No need to tear down a
+// live animation on acknowledgement of the exact layout we just sent.
+function sameLayout(a,b) {
+  if(a===b)return true;
+  if(!a||!b||typeof a!=="object"||typeof b!=="object"||Array.isArray(a)!==Array.isArray(b))return false;
+  // Empty shelf positions become explicit nulls after JSON transport.
+  if(Array.isArray(a)){
+    if(a.length!==b.length)return false;
+    for(let i=0;i<a.length;i++)if(!sameLayout(a[i]??null,b[i]??null))return false;
+    return true;
+  }
+  const keys=Object.keys(a).filter(k=>a[k]!==undefined);
+  return keys.length===Object.keys(b).filter(k=>b[k]!==undefined).length &&
+    keys.every(k=>Object.hasOwn(b,k)&&sameLayout(a[k],b[k]));
+}
+let pendingLayout, pendingLamp;
+// Coalesce switches while a scene is in flight. Reapply just this field to
+// the acknowledged scene so unrelated changes from colleagues survive.
+window.queueLamp=on=>{
+  if(!waitingScene)return false;
+  pendingLamp={hut:keys[me.room],id:model.id,on};
+  return true;
+};
+function sendScene(data, change, alreadyApplied=false) {
   if (widgetOnly || !window.efirReady || lastVersion<0) return;
   if (waitingScene) {
-    notice("Обновляем стол…");
+    window.bipFault?.("sceneBusy");
     return;
   }
   const scene = BipovoCabin.pack(model.title, keys, data, key =>
-    change?.key === key ? change.pins : currentPins(key));
+    change?.key === key ? change.pins : currentPins(key), model.supportsBallSpot !== false);
   if (new TextEncoder().encode(JSON.stringify(scene)).length > 840000) {
-    notice("В офисе слишком много изображений");
+    window.efirNotify("sceneFailure","sceneSize");
     return;
   }
+  // The host verifies lastVersion before resolving saved photo references.
+  if(Array.isArray(scene.library))scene.library=scene.library.map((item,index)=>{
+    const saved=model.scene?.library?.[index];
+    return item.printView && saved?.printView===item.printView &&
+      saved.url===item.url && saved.title===item.title && saved.trick===item.trick
+      ? {printRef:index} : item;
+  });
+  pendingLayout = alreadyApplied ? structuredClone([scene.byRoom,data.library]) : null;
   waitingScene = true;
   bridge("scene", change?.toyChange ? {rev:lastVersion,toyChange:change.toyChange} : { rev: lastVersion, data: scene });
   return true;
@@ -274,14 +305,28 @@ function updatePanel(data) {
     waitingScene = false;
     const state = BipovoCabin.unpack(data, keys);
     try {
-      restore(validateOffice(state));
+      const echoed = !changed && !first && pendingLayout && rev===lastVersion+1 &&
+        sameLayout(pendingLayout,[data.scene?.byRoom,data.scene?.library]);
+      pendingLayout=null;
+      // The editor mutates objects in place. Retain the last accepted snapshot for recovery.
+      if(!echoed)restore(validateOffice(structuredClone(state)));
       lastVersion=rev;
+      const queued=pendingLamp;
+      pendingLamp=null;
+      if(queued && queued.id===data.id && queued.hut===keys[me.room]){
+        const lamp=layout(me.room).objects.find(o=>o.id===111);
+        const saved=data.scene?.byRoom?.[queued.hut]?.objects?.find(o=>o.id===111);
+        if(lamp && (saved?.magic!==false)!==queued.on){
+          lamp.magic=queued.on;
+          renderDecor();
+          sendScene(snapshot(),undefined,true);
+        }
+      }
       window.dispatchEvent(new Event("bipovo-board"));
     } catch {
       lastVersion=-1;
       window.bipFault?.("sceneLoad");
       if(priorLayouts)window.remapFurniture(keys.map(key=>priorLayouts.get(key)));
-      notice("Не удалось загрузить обстановку");
     }
   }
   window.efirReady = true;
@@ -404,6 +449,21 @@ function tickPanel(e) {
     normal = restMode === "normal" && !e.outside;
   document.body.classList.toggle("warning", normal && e.current === null && !overdue && left <= 10);
   document.body.classList.toggle("overdue", overdue);
+  // Use elapsed seconds from Rust. Roster updates may repeat a tick, and a
+  // busy WebView may skip the exact second at a two-minute boundary.
+  const seconds = waiting && overdue && !e.away ? e.overrun : null;
+  const reminder = seconds >= 120 && seconds !== previousOverrun &&
+    (seconds % 120 === 0 || (previousOverrun != null &&
+      seconds - previousOverrun <= 5 &&
+      Math.floor(seconds / 120) > Math.floor(previousOverrun / 120)));
+  previousOverrun = seconds;
+  if (reminder && !widgetOnly && !restOnly) window.playVillageCue?.("overrun", true);
+  if (reminder && widgetOnly && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    $("mini")?.querySelector(".miniClock")?.animate(
+      [{translate:"0 0"}, {translate:"0 -4px"}, {translate:"0 0"}],
+      {duration:210, iterations:3, easing:"ease-in-out"},
+    );
+  }
   document.body.classList.toggle(
     "remind",
     normal && overdue && !waiting && -left % 120 < 6,
@@ -621,6 +681,18 @@ rhythm = function () {
 };
 window.efirUpdate = updatePanel;
 window.efirNotify = (op, value) => {
+  if (op === "sceneFailure") {
+    const known = ["sceneBall","sceneLibrary","sceneRooms","sceneWire","sceneSize","sceneFormat","sceneConflict"];
+    window.bipFault?.(known.includes(value) ? value : "scene");
+    pendingLamp=null;
+    pendingLayout=null;
+    waitingScene=false;
+    if (model && !widgetOnly && !model.scenePending) {
+      lastVersion=-1;
+      updatePanel(model);
+    }
+    return;
+  }
   if(op==="notice")return notice(value);
   if(op==="air") return window.receiveAir?.(value);
   if(op==="toy") return window.tableEvent?.(value);
@@ -657,6 +729,7 @@ window.efirNotify = (op, value) => {
     return;
   }
   if (op === "error") {
+    pendingLamp=null;
     window.bipFault(waitingScene?"scene":"service");
     if (waitingScene) window.dispatchEvent(new Event("bipovo-board"));
     waitingScene = false;

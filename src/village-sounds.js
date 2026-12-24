@@ -7,6 +7,7 @@
     wave: true,
     "meow": true,
     prepare: true,
+    overrun: true,
     breakStart: true,
     breakEnd: true,
     level: 35,
@@ -18,6 +19,7 @@
     wave: "Мне помахали",
     "meow": "Мяуканье кота",
     prepare: "Обратный отсчёт перед перерывом",
+    overrun: "Напоминание о перерыве каждые две минуты",
     breakStart: "Начало перерыва",
     breakEnd: "Конец перерыва",
   };
@@ -100,6 +102,10 @@
     }
     if (kind === "toys") { tone(330, 0, 0.4, 0.22, "sine"); return; }
     if (kind === "prepare") { tone(784, 0, 0.12, 0.48, "sine"); return; }
+    if (kind === "overrun") {
+      for (let i=0;i<3;i++) tone(740, i*0.21, 0.135, 0.45, "sine");
+      return;
+    }
     const notesByCue = {
       breakStart: [784, 659, 523, 392],
       breakEnd: [523, 659, 784, 1047],

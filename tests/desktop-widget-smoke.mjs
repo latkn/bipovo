@@ -135,6 +135,13 @@ try {
       assert.equal(await p.locator("#timer span").first().innerText(),"Ждём паузу");
     }
     await p.screenshot({path:".tmp-overrun-"+size+".png"});
+    assert.equal(await p.evaluate(()=>{
+      const e={...widgetData.engine,overrun:120,used:[0,1620,0]};
+      efirNotify("tick",e);
+      efirNotify("tick",e);
+      return document.querySelector("#mini .miniClock").getAnimations()
+        .filter(a=>a.effect.getTiming().iterations===3).length;
+    }),1);
     await p.evaluate(()=>efirNotify("tick",{...widgetData.engine,current:1,left:227,overrun:null}));
     assert.equal(await p.locator("#mini .miniClock strong svg").getAttribute("aria-label"),"03:47");
   }

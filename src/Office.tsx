@@ -1,4 +1,7 @@
 import { loadStudio } from "./studio";
+import { restorePrints } from "./printRefs";
+import { PhotoLink } from "./photoLink";
+import { installVoiceReport, path as voicePath, voiceFault } from "./voiceDiagnostics";
 import { dom, group, classes } from "./dom";
 import "./Office.css";
 
@@ -27,6 +30,8 @@ import {
   speaker,
   stop,
   radioSample,
+  mic,
+  audioContextState,
 } from "./radio";
 import VillageAtlas from "./VillageAtlas";
 import { menuMusic } from "./village.js";
@@ -66,6 +71,7 @@ let expiration = 0;
 const hosting = derived(() => isHost(account.value?.server || ""));
 const solo = derived(() => account.value?.server === "solo");
 const embedded = derived(() => isPeer(account.value?.server || ""));
+window.localVoiceAvailable = () => embedded.value;
 const profiles = signal<Account[]>(JSON.parse(localStorage.getItem("profiles") || "[]")),
   account = signal<Account>();
 const rooms = signal<Record<string, string>>({}),
@@ -145,7 +151,7 @@ const canNudge = derived(
     !quiet.value &&
     notifications.value.knock &&
     physical.value === "online" &&
-    ["focus", "dnd"].includes(current.value),
+    current.value === "dnd",
 );
 let nudge: { from: string; name: string; id: string } | undefined;
 function clearNudge() {
@@ -167,8 +173,9 @@ function bookmark() {
   auto.value = auto.value === identity(account.value!) ? "" : identity(account.value!);
   localStorage.setItem("rejoin", auto.value);
 }
+let photoLink: PhotoLink | undefined;
 function send(op: string, data: object = {}) {
-  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ op, ...data }));
+  if (socket?.readyState === WebSocket.OPEN) photoLink?.send({ op, ...data });
 }
 function update() {
   send("state", {
@@ -187,6 +194,8 @@ function update() {
 }
 let clocksSupported = false,
   airSupported = false,
+  photoChunks = false,
+  supportsBallSpot = false,
   toyEditing = false;
 let clockSync = Promise.resolve();
 function syncClocks(value: unknown) {
@@ -202,7 +211,11 @@ watch(
     if (clocksSupported && !solo.value) send("alarmMember", { room: room || "" });
   },
 );
+const disconnected = signal(false);
+let reconnect: (() => void) | undefined;
 function leave() {
+  disconnected.value = false;
+  reconnect = undefined;
   clearNudge();
   airSupported = false;
   clocksSupported = false;
@@ -372,6 +385,10 @@ function villageSound(kind: "arrive" | "room" | "back" | "meow") {
   frame?.playVillageCue?.(kind);
 }
 function connect(auth: object) {
+  clearTimeout(retry);
+  reconnect = undefined;
+  disconnected.value = false;
+  auth = { ...auth, photoRefs: true, photoChunks: true };
   // A fresh snapshot establishes a baseline, so a reconnect cannot replay the room.
   let baseline = false;
   const resting = new Set<string>();
@@ -399,6 +416,8 @@ function connect(auth: object) {
   status.value = t("Подключение…", "Connecting…");
   const ws = isPeer(base) ? new PeerSession(base, auth) : new WebSocket(base.replace(/^http/, "ws") + "/ws");
   socket = ws;
+  const transfer = new PhotoLink(raw => ws.send(raw));
+  photoLink = transfer;
   last = Date.now();
   heartbeat = window.setInterval(() => {
     if (Date.now() - last > 35000) ws.close();
@@ -411,6 +430,14 @@ function connect(auth: object) {
     };
   ws.onclose = () => {
     if (ws !== socket) return;
+    // The first table snapshot can be interrupted while the scene is inert.
+    if (document.documentElement.dataset.loadingTable) {
+      delete document.documentElement.dataset.loadingTable;
+      document.body.inert = false;
+      document.body.style.visibility = "visible";
+    }
+    if (panel()) document.querySelector<HTMLDialogElement>("#popup")?.close();
+    photoLink = undefined;
     clearNudge();
     clearInterval(heartbeat);
     closeRadio();
@@ -418,21 +445,27 @@ function connect(auth: object) {
     incoming.value = undefined;
     if (token && account.value) {
       status.value = t("Связь прервалась. Повтор через 5 секунд…", "Connection lost. Retrying in 5 seconds…");
-      retry = window.setTimeout(() => connect({ op: "login", office: account.value?.office, token }), 5000);
+      reconnect = () => connect({ op: "login", office: account.value?.office, token });
+      retry = window.setTimeout(reconnect, 5000);
     } else {
       leave();
-      error.value =
+      status.value =
         (ws instanceof PeerSession && ws.message) ||
         t(
           "Сервер недоступен. Проверь адрес и подключение.",
           "Server unavailable. Check the address and connection.",
         );
+      if ("op" in auth && auth.op === "login") reconnect = () => connect(auth);
     }
+    disconnected.value = true;
   };
   ws.onmessage = async (e: { data: string }) => {
     if (ws !== socket) return;
     last = Date.now();
-    const m = JSON.parse(e.data);
+    let m;
+    try { m = transfer.receive(JSON.parse(e.data)) as ReturnType<typeof JSON.parse>; }
+    catch { ws.close(); return; }
+    if (!m) return;
     switch (m.type) {
       case "host":
         if (ws instanceof PeerSession && isHost(base)) base = m.server;
@@ -449,12 +482,18 @@ function connect(auth: object) {
         error.value = serverMessage(m.msg);
         break;
       case "error":
+        if (panel() && (m.op === "studioSave" || m.msg === "Неверный формат оформления")) {
+          notifyPanel("sceneFailure", m.code ?? "sceneFormat");
+          break;
+        }
         error.value = serverMessage(m.msg);
         if (voice.value && m.msg.includes("LiveKit")) closeRadio();
         break;
       case "welcome": {
         airSupported = m.air === true;
         toyEditing = m.toyEditing === true;
+        supportsBallSpot = m.ballSpot === true;
+        photoChunks = m.photoChunks === true;
         status.value = "";
         key.value = "";
         link.value = "";
@@ -511,12 +550,15 @@ function connect(auth: object) {
         break;
       case "studio":
         if ((m.data?.rev ?? 0) < (scene.value?.rev ?? 0)) break;
+        if (m.photoBase !== undefined) {
+          if (m.data?.rev === scene.value?.rev) break;
+          if (!restorePrints(m, scene.value)) {
+            send("studioGet");
+            break;
+          }
+        }
         scene.value = m.data ?? null;
-        if (m.conflict)
-          notifyPanel(
-            "error",
-            t("Стол уже изменился. Попробуй ещё раз", "The table has changed. Try again."),
-          );
+        if (m.conflict) notifyPanel("sceneFailure", "sceneConflict");
         break;
       case "catVisit":
         receiveCat(m.visit);
@@ -677,9 +719,13 @@ async function sound() {
 
     try {
       await activateHome(corridor.value, (scope, data, repair) => {
-        if (allowed.value && me.value) send("rtp", { scope, room: me.value.room, data, repair });
+        if (!allowed.value || !me.value) return;
+        if (socket?.readyState !== WebSocket.OPEN) return voiceFault("voiceSend");
+        send("rtp", { scope, room: me.value.room, data, repair });
+        voicePath.sent = true;
       });
     } catch (x) {
+      voiceFault("voiceInit");
       closeRadio();
       error.value = String(x);
     }
@@ -915,7 +961,7 @@ const choosingVillage = derived(
 watch(tuneHost, (host, _, cleanup) => {
   if (host) cleanup(menuMusic(host));
 });
-const scene = signal<{ rev?: number; title?: string } | null>(),
+const scene = signal<{ rev?: number; title?: string; library?: unknown[] } | null>(),
   receiveAway = signal(false);
 watch(
   () => !!(me.value && (embedded.value || solo.value)),
@@ -928,6 +974,11 @@ watch(
       observer?.disconnect();
     });
     try {
+      installVoiceReport(() => ({
+        connected: online.value, enabled: voice.value, allowed: allowed.value,
+        muted: embedded.value && muted.value, customMic: !!mic.value, customSink: !!sink.value,
+        zeroVolume: volume.value === 0, context: audioContextState(), local: embedded.value,
+      }));
       await loadStudio("office");
       if (!activeView) return;
       const town = document.getElementById("town");
@@ -1006,6 +1057,8 @@ function paintStudio() {
       JSON.stringify({
         nudge,
         toyEditing,
+        supportsBallSpot: solo.value || supportsBallSpot,
+        photoChunks,
         airSupported: airSupported && !solo.value,
         clocksSupported,
         ball: solo.value ? null : ballState,
@@ -1277,17 +1330,24 @@ export default function Office() {
             menu={choosingVillage.value}
           >
             {status.value || (account.value && !self) ? (
-              <p class="loadingTown">
-                {status.value || t("Расставляем компьютеры…", "Setting up computers…")}{" "}
-                <button
-                  class="textKey"
-                  onclick={() => {
-                    leave();
-                  }}
-                >
-                  {t("Отмена", "Cancel")}
+              <section class="signalCard" role="status">
+                <div aria-hidden="true" art={`<svg width="192" height="72" viewBox="0 0 64 24" shape-rendering="crispEdges">
+                  <path fill="#17142f" d="M1 21h23v2H1zm39 0h23v2H40z"/>
+                  <path fill="#e1a56f" d="M9 16h6v4h5v2H4v-2h5zm40 0h6v4h5v2H44v-2h5z"/>
+                  <path fill="#ffe5ab" d="M2 3h20v14H2zm40 0h20v14H42z"/>
+                  <path fill="#241d3c" d="M4 5h16v10H4zm40 0h16v10H44z"/>
+                  <path fill="#77ebcf" d="M7 8h2v3H7zm8 0h2v3h-2zm-5 4h4v1h-4z"/>
+                  <path fill="#afa0c9" d="M47 9h3v1h-3zm7 0h3v1h-3zm-4 3h4v1h-4z"/>
+                  <path fill="#ffb469" d="M22 10h5v2h-5zm15 0h5v2h-5z"/>
+                  <path class="spark" fill="#ffe783" d="M32 3h4l-4 6h4l-7 10 2-8h-3z"/>
+                </svg>`} />
+                <strong>{disconnected.value ? t("Деревня не отвечает", "Village offline") : t("Ищем деревню…", "Finding the village…")}</strong>
+                <p>{status.value || t("Расставляем компьютеры…", "Setting up computers…")}</p>
+                {disconnected.value && reconnect ? <button class="mainKey" onclick={() => reconnect?.()}>{t("Повторить сейчас", "Retry now")}</button> : null}
+                <button class="signalBack" onclick={() => leave()}>
+                  {disconnected.value ? t("К деревням", "Back to villages") : t("Отмена", "Cancel")}
                 </button>
-              </p>
+              </section>
             ) : !account.value ? (
               <>
                 {choosing.value ? (
@@ -2001,24 +2061,25 @@ export default function Office() {
                     {
                       {
                         available: t(
-                          "Слышу избу и общий эфир. Мне можно помахать.",
-                          "Hear my cabin and village broadcasts. Greetings are welcome.",
+                          "Слышу свою избу и общий эфир.",
+                          "I hear my cabin and village broadcasts.",
                         ),
                         focus: t(
-                          "Слышу только свою избу. Без приветствий.",
-                          "Hear my cabin only. No greetings.",
+                          "Слышу только свою избу.",
+                          "I hear only my cabin.",
                         ),
                         meeting: t(
-                          "Полная тишина. Рация и приветствия выключены.",
-                          "Silence. Radio and greetings are off.",
+                          "Рация выключена. Таймер на паузе до смены статуса.",
+                          "Radio off. Timer paused until you change status.",
                         ),
                         dnd: t(
-                          "Тишина. Причину коллеги не увидят.",
-                          "Silence. Teammates will not see a reason.",
+                          "Рация выключена. Если включён «Тук-тук», меня можно тихо позвать.",
+                          "Radio off. With Knock enabled, colleagues can nudge me silently.",
                         ),
                         off: t("Входящий эфир выключен.", "Incoming audio is off."),
                       }[current.value]
-                    }
+                    }{" "}
+                    {t("Все реакции для меня видны на мини-виджете.", "All reactions sent to me appear on the mini widget.")}
                   </small>
                 </section>
               </div>

@@ -43,7 +43,7 @@ export function tableFeatures(source){return source
   .replace('filter(id=>!taken.has(id))','filter(id=>id!==102&&!taken.has(id)&&!d.spent?.includes(id))')
   .replace('day,deckState,slots','day,magicDay,spent,deckState,slots')
   .replace('day,slots:Array.isArray(slots)','day,magicDay,spent:Array.isArray(spent)?spent.filter(Number.isInteger):[],slots:Array.isArray(slots)')
-  .replace('delete d.deckState;d.objects=[]','delete d.deckState;delete d.spent;d.objects=[]')
+  .replace('delete d.deckState;','delete d.deckState;delete d.spent;')
   .replace('<p class="hint" id="toyHint">','<label class="field">По нажатию<select id="toyTrick"><option value="jump">Подпрыгнуть</option><option value="grow">Вырастить</option><option value="lights">Зажечь огоньки</option><option value="boo">Улететь до завтра</option></select></label><p class="hint" id="toyHint">')
   .replace('library.push({title:', 'library.push({trick:$("toyTrick").value,title:')
   .replace("</head>", '<meta name="bipovo-toys"></head>')
@@ -58,17 +58,25 @@ export function tableFeatures(source){return source
   )
   .replace(
     "point?.y??75));saveRooms()",
-    "point?.y??auto.y));window.tableContact?.place(d,id,point?.contact);announceToy(id);saveRooms()",
+    "point?.y??auto.y));if(point?.slot!=null)window.racks.put(id,point.slot,point.plan);else window.tableContact?.place(d,id,point?.contact);announceToy(id);saveRooms()",
   )
 ;
 }
 
 import fs from 'node:fs';
+export function toyClips(){
+  const clips=["pull","switch","feed","bin","page","leaf","potion","float","board","clock","deck","chest",
+    "pine","steam","paper","sprout","bounce","hide","tumble","kick","crunch","tom"];
+  return JSON.stringify(Object.fromEntries(clips.map(name=>
+    [name,fs.readFileSync("preview/"+name+".mp3","base64")])));
+}
 export function installTable(out){
  const read=p=>fs.readFileSync(p,'utf8').replaceAll('\r\n','\n');
  const scripts=['props','daily','gold','arcade','toy-sounds','tricks','party-engine','party-art','party','parcels','football'];
  const css=['props','daily','tricks','party','parcels','visits','football','status-hover'].map(n=>read('preview/'+n+'.css')).join('\n');
- let toys=scripts.map(n=>read('preview/'+n+'.js')).join('\n;\n')
+ let toys=[...scripts,'frog'].map(n=>read('preview/'+n+'.js')).join('\n;\n')
+ .replace('__FROG_MP3__',fs.readFileSync('preview/frog.mp3','base64'))
+ .replace('"__TOY_CLIPS__"',toyClips())
  .replace('function launchParcel(el, id) {',()=>read("preview/mushroom.js").split("window.prepareVisit =")[0]+'\nfunction launchParcel(el, id) {')
  .replace('if(id===101) m.pos=freeSpot(ensure(layout(to)),to);', `
     if(id===101){
@@ -110,7 +118,7 @@ export function installTable(out){
  .replace('delete d.boardTable;', 'delete d.boardTable;delete d.transfers;delete d.craterX;')
  .replace('day,magicDay,spent,deckState','day,transfers,craterX,magicDay,spent,deckState')
  .replace('day,magicDay,spent:Array','day,transfers,craterX,magicDay,spent:Array')
- .replace('if(window.efirReady)sendScene(snapshot());','if(window.efirReady&&!receiving)sendScene(snapshot());')
+ .replace('if(window.efirReady)sendScene(snapshot());','if(window.efirReady&&!receiving)sendScene(snapshot(),undefined,true);')
  .replace('Object.assign(window,{snapshot',()=> 'const goldDemo=false;\n'+toys+'\n;'+read('src/table-bridge.js')+'\nObject.assign(window,{snapshot');
  for(const marker of ['decorateProps();paintFootball()', 'function deliverParcel','function partyStock','...dailyStock()', 'function tableReceive','carry(e,g))return'])if(!panel.includes(marker))throw Error(marker);
  fs.writeFileSync(out+'panel3.js',panel);

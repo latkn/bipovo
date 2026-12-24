@@ -1,3 +1,4 @@
+import {toyClips} from "../scripts/table-build.mjs";
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
 import assert from "node:assert/strict";
@@ -23,16 +24,34 @@ try {
         ...Array.from({ length: 10 }, (_, i) => "play" + i),
       ]) {
         const fx = new OfflineAudioContext(1, 110400, 48000);
+        // Route recorded cues through the same offline peak check as synthesized sounds.
+        let clip;
+        class OfflineClip {
+          constructor(url){this.url=url;}
+          play(){
+            clip=(async()=>{
+              const src=fx.createBufferSource(), gain=fx.createGain();
+              src.buffer=await fx.decodeAudioData(await (await fetch(this.url)).arrayBuffer());
+              gain.gain.value=this.volume;
+              src.playbackRate.value=this.playbackRate;
+              src.connect(gain).connect(fx.destination);
+              src.start();
+            })();
+            return clip;
+          }
+        }
         const render = Function(
+          "Audio",
           "fx",
           "me",
           "silent",
           "localStorage",
           code + ";return toySound;",
-        )(fx, { mode: "open" }, () => false, {
+        )(OfflineClip, fx, { mode: "open" }, () => false, {
           getItem: () => '{"level":100}',
         });
         render(kind);
+        await clip;
         const samples = (await fx.startRendering()).getChannelData(0);
         output.push({
           kind,
@@ -45,7 +64,7 @@ try {
       }
       return output;
     },
-    fs.readFileSync("preview/toy-sounds.js", "utf8"),
+    fs.readFileSync("preview/toy-sounds.js", "utf8").replace('"__TOY_CLIPS__"',toyClips()),
   );
   for (const { kind, peak } of results)
     assert(peak > 0 && peak < 0.5, kind + " " + peak);

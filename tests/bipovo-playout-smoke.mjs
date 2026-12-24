@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import ts from "typescript";
-const js = ts.transpileModule(fs.readFileSync("src/homeAudio.ts","utf8").replace(/^import capture.*$/m,""),{
+const js = ts.transpileModule(fs.readFileSync("src/homeAudio.ts","utf8").replace(/^import capture.*$/m,"")
+  .replace(/^import .*voiceDiagnostics.*$/m,()=>fs.readFileSync("src/voiceDiagnostics.ts","utf8")),{
   compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}
 }).outputText;
 const { VoicePlayout, VoiceOrder, VoiceRepair, HomeAudio } = await import("data:text/javascript;base64,"+Buffer.from(js).toString("base64"));
@@ -31,6 +32,23 @@ assert.ok(peak>.32 && peak<=.8);
 assert.ok(gaps<1e-8 && gaps<oldGaps);
 assert.equal(remote.target,.32);
 assert.equal(steady.target,.32);
+// A new speaker must prove stability before shortening the next phrase.
+const first=new VoicePlayout();
+for(let i=0;i<60;i++)first.schedule(i*.02,.02);
+assert.equal(first.nextPhraseDelay(),.32);
+for(let i=60;i<100;i++)first.schedule(i*.02,.02);
+const fast=new VoicePlayout();
+fast.target=first.nextPhraseDelay();
+assert.equal(fast.target,.18);
+for(let i=0;i<130;i++){
+  const prev=fast.next;
+  // Simulate a 100 ms delay, including the wait for a repair packet.
+  const slot=fast.schedule(i>=90 && i<95?1.9:i*.02,.02);
+  if(prev)assert.equal(slot.start,prev);
+  assert.ok(Math.abs(slot.rate-1)<=.0151);
+}
+assert.ok(fast.nextPhraseDelay()>=.32);
+assert.equal(new VoicePlayout().nextPhraseDelay(),.32);
 const burst = new VoicePlayout();
 const scheduled=Array.from({length:100},()=>burst.schedule(1,.02)).filter(Boolean);
 assert.ok(scheduled.length>=50 && scheduled.length<=55);
@@ -68,7 +86,7 @@ console.log("Ordered late arrival, wrap, duplicate, timeout and cancel OK");
 const ring = new VoiceRepair(), restored=[];
 const playback = new VoiceOrder(data=>restored.push(data[0]));
 const listener={ssrc:0,playout:{target:.32,next:0},order:playback};
-const simulated={streams:new Map([["test",listener]])};
+const simulated={streams:new Map([["test",listener]]),ctx:{state:"running"}};
 globalThis.window=globalThis;
 for(let i=0;i<100;i++){
   const bytes=Buffer.alloc(13);

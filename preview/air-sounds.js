@@ -49,14 +49,35 @@ function playAirCue(ctx,id,volume,variation=1){
      note(30,343,94,83,.86);rustle(52,870,270,156,1.42);
      [66,100,149,223].forEach((t,i)=>plop(t,[155,275,208,334][i],.52-i*.055));break;
    case 13: [330,415,494].forEach((h,i)=>note(i*40,h*.92,h,298,.51));break;
+   case 16: bell(75,660,.48);bell(166,988,.23);break;
+   case 17: rustle(0,570,1720,275,.54);plop(90,187,.5);plop(202,235,.35);break;
+   case 18: note(0,360,240,480,.46);rustle(0,480,310,500,.33);break;
+   case 19: plop(0,370,.42);plop(108,459,.29);break;
+   case 20: for(const i of [0,95,215])rustle(i,1750,960,78,.4);break;
+   case 29:
+     rustle(180,1080,360,485,.55);
+     for(const ms of [365,406,472,575,730])plop(ms,190+(ms%103),.34);
+     break;
+   case 34: note(0,320,405,118,.35);note(130,405,610,175,.42);break;
+   case 33: plop(0,290,.48);bell(58,740,.36);break;
    case 14: plop(0,270,.78);plop(106,358,.73);break;
  }
 }
 function airSounds(){
  let audio,previous=-Infinity;
- function ready(){
+ let tearClip, fireClip, activeFire, lastFire=-Infinity;
+ function ready(id){
+
    try{
      audio??=window.villageAudio();
+     if(id===16&&!tearClip){
+       const bytes=Uint8Array.from(atob("__TEAR_MP3__"),c=>c.charCodeAt(0));
+       tearClip=audio.decodeAudioData(bytes.buffer).catch(()=>null);
+     }
+     if(id===3&&!fireClip){
+       const bytes=Uint8Array.from(atob("__FIRE_MP3__"),c=>c.charCodeAt(0));
+       fireClip=audio.decodeAudioData(bytes.buffer).catch(()=>null);
+     }
      if(audio.state==="suspended")void audio.resume().catch(()=>{});
    }catch{}
  }
@@ -67,9 +88,43 @@ function airSounds(){
    const level=Math.min(100,Math.max(0,Number(prefs.level??35)));
    if(!level||prefs.toys===false)return;
    const now=performance.now(),gap=now-previous;
-   if(gap<95)return;
+   if(gap<95&&id!=="flare")return;
    previous=now;
    const duck=(window.demoSpeaker||team.some(p=>p.speaking)||miniEvent?.kind==="voice") ? .53 : 1;
+   if(id===16){
+     tearClip?.then(buffer=>{
+       if(!buffer||performance.now()-now>240||document.hidden||tx||me.away||silent(me)||me.mode!=="open")return;
+       const drop=audio.createBufferSource(), gain=audio.createGain();
+       drop.buffer=buffer;
+       gain.gain.value=.45*level/100*duck;
+       drop.connect(gain).connect(audio.destination);
+       drop.start();
+       playAirCue(audio,16,.068*level/100*duck);
+     });
+
+     return;
+   }
+   if(id==="fire"||id==="flare"){
+     const finale=id==="flare";
+     if(!finale&&now-lastFire<450)return;
+     lastFire=now;
+     fireClip?.then(buffer=>{
+       if(!buffer||performance.now()-now>240||document.hidden||tx||me.away||silent(me)||me.mode!=="open")return;
+       const source=audio.createBufferSource(), gain=audio.createGain();
+       source.buffer=buffer;
+       source.playbackRate.value=finale ? .82 : 1+Math.random()*.09;
+       gain.gain.value=.5*level/100*duck*(gap<350 ? .58 : 1);
+       source.connect(gain).connect(audio.destination);
+       if(activeFire){
+         activeFire.gain.gain.setTargetAtTime(0,audio.currentTime,.018);
+         activeFire.source.stop(audio.currentTime+.08);
+       }
+       activeFire={source,gain};
+       source.onended=()=>{if(activeFire?.source===source)activeFire=null};
+       source.start();
+     });
+     return;
+   }
    playAirCue(audio,id,.16*level/100*duck*(gap<350 ? .58 : 1),.967+Math.random()*.066);
  }};
 }

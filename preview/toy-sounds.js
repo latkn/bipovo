@@ -1,11 +1,34 @@
 const soundTimes = new Map();
+// The desktop CSP permits local media blobs, but not data: media URLs.
+const clipUrls=new Map();
+function clipUrl(name,encoded){
+  if(!window.__TAURI_INTERNALS__)return "data:audio/mpeg;base64,"+encoded;
+  if(!clipUrls.has(name)){
+    const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+    clipUrls.set(name,URL.createObjectURL(new Blob([bytes],{type:"audio/mpeg"})));
+  }
+  return clipUrls.get(name);
+}
+const clipsByToy="__TOY_CLIPS__";
+const toyEffects={
+  bite:["crunch",1],
+  daily9:["tom",1],
+  tumble:["tumble",1],
+  lampOn:["pull",1.04],lampOff:["pull",.91],
+  garlandOn:["switch",1.08],garlandOff:["switch",.89],
+  printerFeed:["feed",1],discard:["bin",1],read:["page",1],bonsai:["leaf",1],
+  daily6:["potion",1],play4:["float",1],flipchart:["board",1],windClock:["clock",1],
+  cassette:["deck",1],chest:["chest",1],pine:["pine",1],steam:["steam",1],
+  photo:["paper",1],grow:["sprout",1],jump:["bounce",1],hide:["hide",1]
+};
+window.playCabinEffect=kind=>{if(Object.hasOwn(toyEffects,kind))toySound(kind)};
 let lastToySound = -Infinity;
 function toySound(kind) {
   if (silent(me) || me.away || me.mode !== "open") return;
   const now = performance.now();
   if (
     now - (soundTimes.get(kind) ?? -Infinity) <
-    (kind === "daily3" ? 850 : 360)
+    (kind === "bite" ? 730 : kind === "daily3" ? 850 : kind === "daily9" ? 240 : 360)
   )
     return;
   if (now - lastToySound < 240) return;
@@ -14,8 +37,24 @@ function toySound(kind) {
   try {
     const prefs = JSON.parse(localStorage.getItem("bipovo.sounds.v1") || "{}");
     if (prefs?.toys === false) return;
-    const level = Math.min(100, Math.max(0, prefs?.level ?? 35)) * 0.58;
+    const recorded = Object.hasOwn(toyEffects,kind) || kind==="frog";
+    const level = Math.min(100, Math.max(0, prefs?.level ?? 35)) * (recorded ? 0.58 : 0.42);
     if (!level) return;
+    if(Object.hasOwn(toyEffects,kind)){
+      const [name,rate]=toyEffects[kind];
+      const sound=new Audio(clipUrl(name,clipsByToy[name]));
+      sound.preservesPitch=false;
+      sound.playbackRate=rate+(Math.random()-.5)*.045;
+      sound.volume=level/100*.65;
+      void sound.play().catch(()=>{});
+      return;
+    }
+    if(kind==="frog"){
+      const croak=new Audio(clipUrl("frog","__FROG_MP3__"));
+      croak.volume=level/100;
+      void croak.play().catch(()=>{});
+      return;
+    }
     fx ??= window.villageAudio();
     if (fx.state === "suspended") void fx.resume();
     const t = fx.currentTime + 0.012;
@@ -90,13 +129,11 @@ function toySound(kind) {
       return;
     }
     const cues = {
-      seat: [294, 370],
       roundWin: [330, 415, 494],
       play0: [330],
       play1: [220, 294, 247],
       play2: [392, 330],
       play3: [246],
-      play4: [330, 494],
       play5: [523, 392],
       play6: [294, 220],
       play7: [220],
@@ -142,20 +179,15 @@ function toySound(kind) {
       return;
     }
     const tunes = {
-      grow: [196, 294, 392, 494],
-      jump: [330, 554],
       bloom: [349, 440, 523],
       flower: [392, 587],
 
       lava: [196, 277],
       bubble: [370, 523, 659],
-      read: [330, 494],
-      steam: [262, 349],
     };
     if (Object.hasOwn(tunes, kind)) {
-      if (kind === "read" || kind === "steam") air(0, 0.32, 1100, 0.03);
       tunes[kind].forEach((f, i) =>
-        tone(f, i * 0.083, 0.32, 0.052, kind === "bubble" ? f * 1.5 : f),
+          tone(f, i * 0.083, 0.32, 0.052, kind === "bubble" ? f * 1.5 : f),
       );
       return;
     }
@@ -211,12 +243,6 @@ function toySound(kind) {
       reed(0.19, 282, 0.23);
       return;
     }
-    if (kind === "bite") {
-      air(0, 0.09, 1280, 0.18);
-      air(0.06, 0.12, 650, 0.16);
-      tone(330, 0.02, 0.1, 0.07, 145);
-      return;
-    }
     if (kind === "print") {
       air(0, 0.06, 1100, 0.22);
       tone(440, 0.05, 0.12, 0.08, 230);
@@ -258,7 +284,6 @@ function toySound(kind) {
         air(3.21, 1, 480, 0.11);
         tone(280, 3.38, 0.75, 0.05, 705);
         break;
-      case 6:
       case 10:
         [290, 392, 520, 660].forEach((f, i) =>
           tone(f, 0.11 * i, 0.16, 0.098, f * 1.52),
@@ -272,11 +297,6 @@ function toySound(kind) {
       case 8:
         pluck(523.25, 0, 1.35, 0.098);
         tone(785, 0.05, 1, 0.034);
-        break;
-      case 9:
-        tone(220, 0, 0.35, 0.19, 80);
-        tone(290, 0.17, 0.24, 0.135, 120);
-        air(0.17, 0.14, 800, 0.15);
         break;
       case 11:
         air(0, 0.15, 740, 0.25);

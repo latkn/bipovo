@@ -1,5 +1,26 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod engine;
+
+// Keep audio and reaction handlers running even while the scene is paused.
+#[cfg(windows)]
+fn set_background_memory(main: &tauri::WebviewWindow, paused: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use windows_core::Interface;
+    let _ = main.with_webview(move |webview| {
+        let target = if paused {
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+        } else {
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+        };
+        // Older runtimes can keep their default policy.
+        let _result = unsafe {
+            webview.controller().CoreWebView2()
+                .and_then(|v| v.cast::<ICoreWebView2_19>())
+                .and_then(|v| v.SetMemoryUsageTargetLevel(target))
+        };
+    });
+}
+
 mod rhythm;
 mod language;
 mod updates;
@@ -118,6 +139,8 @@ fn mini_command(app: &AppHandle, op: &str, value: &Value) -> Result<(), String> 
             && main.emit_to("main", "scene-paused", paused).is_ok()
         {
             mini.scene_paused = paused;
+            #[cfg(windows)]
+            set_background_memory(&main, paused);
         }
         if mini.size.is_none() {return Ok(());}
         if mini.sync_window(visible, minimized, existing.is_some()).is_none() {

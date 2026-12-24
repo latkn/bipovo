@@ -1,3 +1,4 @@
+import { path, voiceFault, micFault, resetVoicePath } from "./voiceDiagnostics";
 import { HomeAudio } from "./homeAudio";
 import { signal, watch } from "./signals";
 import { invoke } from "@tauri-apps/api/core";
@@ -60,6 +61,7 @@ const names = {
   },
 };
 let home: HomeAudio | undefined;
+export const audioContextState = () => home?.state;
 let forward: ((scope: string, data: string, repair?: string) => void) | undefined;
 export const speaking = signal<string[]>([]);
 const talkers = new Map<string, string>();
@@ -80,10 +82,12 @@ export function receive(
   try {
     home.receive(id, data, repair);
   } catch {
+    voiceFault("voiceDecode");
     talkers.delete(id);
   }
 }
 export function resetHome(hall: boolean) {
+  resetVoicePath();
   stop();
   home?.reset();
   if (home) connected.value = hall ? ["room", "hall"] : ["room"];
@@ -96,10 +100,12 @@ export async function activateHome(
     !window.AudioEncoder ||
     !window.AudioDecoder ||
     !navigator.mediaDevices?.getUserMedia
-  )
+  ) {
+    voiceFault("voiceApi");
     throw Error(macRadio
       ? t("Для рации нужен доступ к аудио в WebKit. Проверь обновления macOS.", "Voice requires WebKit audio support. Check for macOS updates.")
       : t("Для рации обнови WebView2", "Update WebView2 for voice"));
+  }
   const instance = new HomeAudio(level, setActive, meter, () => {
     if (home === instance) {
       closeRadio();
@@ -109,9 +115,10 @@ export async function activateHome(
   home = instance;
   forward = send;
   resetHome(hall);
-  void instance.resume();
+  void instance.resume().catch(() => { if (home === instance) voiceFault("voiceResume"); });
   if (sink.value)
     void instance.output(sink.value).catch(() => {
+      voiceFault("voiceSink");
       error.value = t("Устройство вывода недоступно", "Output device unavailable");
     });
   await shortcuts();
@@ -185,6 +192,7 @@ async function shortcuts() {
     await invoke("shortcuts", { keys: [roomShortcut.value] });
     localStorage.setItem("keys", JSON.stringify([roomShortcut.value]));
   } catch (x) {
+    voiceFault("voiceShortcut");
     error.value = t("Клавиши не назначены. ", "Could not assign shortcuts. ") + x;
   }
   if (!voice.value) await invoke("shortcuts", { keys: [] });
@@ -193,6 +201,7 @@ export async function refreshDevices() {
   try {
     devices.value = await navigator.mediaDevices.enumerateDevices();
   } catch {
+    voiceFault("voiceDevices");
     error.value = t("Устройства недоступны", "Devices unavailable");
   }
 }
@@ -209,6 +218,7 @@ watch(sink, async () => {
     await home?.output(sink.value);
     for (const a of audios.keys()) await a.setSinkId(sink.value);
   } catch {
+    voiceFault("voiceSink");
     error.value = t("Устройство вывода недоступно", "Output device unavailable");
   }
 });
@@ -230,9 +240,9 @@ export async function connectRadio(
     const a = tr.attach();
     a.volume = Math.min(1,level(p.identity));
     audios.set(a, p.identity);
-    if (sink.value && a.setSinkId) void a.setSinkId(sink.value).catch(() => {});
+    if (sink.value && a.setSinkId) void a.setSinkId(sink.value).catch(() => voiceFault("voiceSink"));
     a.play().catch(
-      () => (error.value = t("Нажми «Включить звук» для воспроизведения", "Press Enable audio to play sound")),
+      () => { voiceFault("voicePlay"); error.value = t("Нажми «Включить звук» для воспроизведения", "Press Enable audio to play sound"); },
     );
   })
     .on(RoomEvent.TrackUnsubscribed, (tr) => {
@@ -249,6 +259,7 @@ export async function connectRadio(
     });
   const lost = () => {
     if (voice.value && rooms.get(scope) === r) {
+      voiceFault("voiceLink");
       closeRadio();
       error.value = t("Связь с аудиоканалом прервана", "Audio channel disconnected");
     }
@@ -269,13 +280,17 @@ export async function resumeAudio() {
   await home?.resume();
   for (const r of rooms.values()) await r.startAudio();
 }
+window.micTestInput = () => mic.value;
+window.micTestBusy = () => !!held;
+window.micTestFailure = reason => voiceFault(micFault(reason));
 export async function press(scope: Scope, source: string) {
-  if (window.airRecording?.()) return;
+  if (window.airRecording?.() || window.micTestActive?.()) return;
   if (privateName.value && scope === "room") scope = "private";
   const r = rooms.get(scope);
   if (held || !voice.value || (!home && !r) || !connected.value.includes(scope))
     return;
   const g = ++generation;
+  path.mic = path.encoded = path.sent = false;
   held = source;
   transmitting.value = names[scope] + t(" · подключение", " · connecting");
   try {
@@ -297,8 +312,9 @@ export async function press(scope: Scope, source: string) {
       throw new Error("Microphone unavailable");
     }
     track = audio;
+    path.mic = true;
     audio.onended = audio.onmute = () => {
-      if (g === generation) release(source);
+      if (g === generation) { voiceFault("micLost"); release(source); }
     };
     transmitting.value =
       names[scope] + t(" · микрофон включён", " · microphone on");
@@ -340,6 +356,7 @@ export async function press(scope: Scope, source: string) {
   } catch (reason) {
     if (g === generation) {
       stop();
+      voiceFault(path.mic ? (home ? "voiceEncode" : "voiceLink") : micFault(reason));
       error.value = macRadio && reason instanceof DOMException && reason.name === "NotAllowedError"
         ? micDenied() :
         t("Не удалось включить микрофон. Проверь разрешения и устройство.", "Could not enable microphone. Check permissions and your device.");

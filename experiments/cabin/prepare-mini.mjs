@@ -64,7 +64,7 @@ export function attachMini(dir, lab, edit, write, out) {
   edit(dir + "runtime.js", (s) =>
     s.replace(
       "  if(asleep)return;",
-      "  window.miniTick?.({left,waiting,overdue,normal,shared:!!shared,paused:restMode==='paused',idle:e.away&&!shared&&!e.outside&&e.current===null,progress:e.idle_progress}); if(asleep)return;",
+      "  window.miniTick?.({left,waiting,overdue,reminder,normal,shared:!!shared,paused:restMode==='paused',idle:e.away&&!shared&&!e.outside&&e.current===null,progress:e.idle_progress}); if(asleep)return;",
     ),
   );
   if (
@@ -91,6 +91,7 @@ export function attachMini(dir, lab, edit, write, out) {
       'ctx=layer.getContext("2d")',
       'ctx=layer.getContext("2d",{willReadFrequently:true})',
     )
+    .replace('leaveTread(seat(f.to)?.querySelector("svg.machine"),f.sign);','host.tread={at:now,sign:f.sign};')
     .replaceAll("innerWidth", "host.w")
     .replaceAll("innerHeight", "host.h")
     .replaceAll("requestAnimationFrame(paint)", "host.next=paint")

@@ -1,6 +1,6 @@
 [package]
 name="efir"
-version="0.9.15"
+version="0.9.16"
 edition="2021"
 [build-dependencies]
 tauri-build= { version = "2", features = [] }
@@ -25,3 +25,7 @@ strip=true
 codegen-units=8
 [target.'cfg(any(windows,target_os="macos"))'.dependencies]
 keyring= {version="3",features= ["windows-native", "apple-native"] }
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39.1"
+windows-core = "0.62.2"

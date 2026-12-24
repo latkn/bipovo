@@ -97,3 +97,8 @@
 }
 
 @keyframes toyGrow {from {scale:1}}
+
+.placed:is([data-prop="108"],[data-prop="101"]) > svg {pointer-events:none;transform-origin:50% 95%}
+
+.placed.litProp .toyFx i {width:6px;height:6px;animation:none;box-shadow:0 2px #733340,0 0 5px #ffe684}
+.placed.litProp .toyFx:is(.flower,.bloom) i {box-shadow:0 -3px #ff8090,0 3px #db414d,-3px 0 #f35479,3px 0 #ff7593;background:#ffed93}

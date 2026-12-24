@@ -79,3 +79,20 @@
   #prologue .join .questBody { grid-template-columns: repeat(2, minmax(0,1fr)); column-gap: 16px }
   #prologue .join .questBody > :is(p,small,button,label:last-of-type:nth-of-type(odd)) { grid-column: 1 / -1 }
 }
+#prologue .gameStage .signalCard {
+  display:grid; justify-items:center; gap:14px; margin:auto;
+  width:min(386px,calc(100% - 20px)); box-sizing:border-box;
+  background:#302746; color:#ffe4a8; padding:24px 20px 16px;
+  border:4px solid #bc7959;
+  box-shadow:0 -4px #ffda92,4px 0 #ffda92,-4px 0 #ffda92,0 4px #955057,0 10px #17142e,inset 0 0 0 4px #211a39;
+}
+#prologue .gameStage .signalCard svg {display:block;width:192px;height:72px}
+#prologue .signalCard strong {font-size:21px}
+#prologue .signalCard p {color:#ebdff7;font-size:15px;line-height:1.45;margin:0 0 4px;overflow-wrap:anywhere}
+#prologue .signalCard .mainKey {width:100%;font-size:16px;min-height:44px}
+#prologue .signalCard .signalBack {background:transparent;color:#ffe4a8;border:0;padding:8px 18px;font-size:15px;cursor:pointer}
+#prologue .signalCard .signalBack:hover {color:#91f5dd}
+@media (prefers-reduced-motion:no-preference) {
+  #prologue .signalCard .spark {animation:signalPulse 1.6s steps(3) infinite alternate}
+}
+@keyframes signalPulse {to {opacity:.42}}

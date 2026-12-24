@@ -214,18 +214,12 @@ globalThis.createVillage = (app, studio, state, listen, restore) => {
       [0xe7f5ff, 0xffcbd9, 0xfff89e, 0xffab5d][season],
     ),
   );
-  const cat = new PIXI.Container();
-  front.addChild(cat);
-  pixel(cat, -5, -5, 9, 4, 0x331e3b);
-  pixel(cat, -4, -5, 7, 3, 0xf19558);
-  pixel(cat, 1, -7, 6, 5, 0x321f39);
-  pixel(cat, 1, -8, 2, 2, 0x321f39);
-  pixel(cat, 5, -8, 2, 2, 0x321f39);
-  pixel(cat, 2, -6, 4, 3, 0xffad59);
-  pixel(cat, 4, -5, 1, 1, 0x241d35);
-  pixel(cat, 6, -4, 1, 1, 0xffe7b5);
-  const tail = pixel(cat, -7, -7, 3, 4, 0xf49b56);
-  const feet = [-3, 2].map((x) => pixel(cat, x, -2, 2, 2, 0x3b2338));
+  const steps = Array.from({length:8},(_,i)=>texture(window.tabbyFrame("walk",i)));
+  const crouch = texture(window.tabbyFrame("curl",0));
+  const footprint = pixel(front,0,115,16,2,0x38243b);
+  footprint.alpha=.32;
+  const cat = sprite(front,steps[0]);
+  cat.anchor.set(.5,1);
   const path = glow(front, 0, 115, 23, 4, 0xffd488);
 
   function geometry() {
@@ -305,11 +299,16 @@ globalThis.createVillage = (app, studio, state, listen, restore) => {
       s.alpha = (0.55 + 0.33 * Math.sin(t + i)) * Math.sin(v * Math.PI);
     });
     const phase = t * 0.17;
-    cat.x = Math.round(200 - 107 * Math.cos(phase));
-    cat.y = 116;
-    cat.scale.x = Math.sin(phase) < 0 ? -1 : 1;
-    tail.y = -7 + Math.round(Math.sin(t * 3));
-    feet.forEach((f, i) => (f.y = -2 + (Math.floor(t * 6 + i) % 2)));
+    const distance = 107 * Math.cos(phase);
+    const jump = Math.max(0, 1 - (distance / 9) ** 2);
+    const facing = Math.sin(phase)<0 ? 1 : -1;
+    cat.texture = jump>0 ? steps[2] : Math.abs(distance)<11 ? crouch :
+      steps[Math.floor((107-distance)*.62)&7];
+    cat.x = Math.round(200-distance);
+    cat.y = 116-Math.round(7*jump);
+    cat.scale.set(.65*facing,.65);
+    footprint.x=cat.x-8;
+    footprint.alpha=.32-.18*jump;
     path.x = rows[selected]?.group.x ?? 200;
     path.alpha = 0.55 + 0.19 * Math.sin(t * 3);
   }

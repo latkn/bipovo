@@ -29,7 +29,7 @@
     return (d.slots ??= []);
   }
   let landing;
-  function put(id, index) {
+  function put(id, index, plan) {
     if(index!=null){
       const held=studio.querySelector(".movingProp")||document.getElementById("toyGhost");
       if(held) landing={id,room:me.room,box:held.getBoundingClientRect(),at:performance.now()};
@@ -37,7 +37,17 @@
     const a = slots();
     for (let i = 0; i < a.length; i++) if (a[i] === id) a[i] = null;
     if(id===110){layout(me.room).boardTable=index==null;if(index!=null)index=rowOf(index)*2;}
-    if (index != null) a[index] = id;
+    const d=layout(me.room);
+    const obj=d.objects.find(o=>o.id===id);
+    if(obj)delete obj.rackX;
+    if(index==null)return;
+    insert(d,id,index);
+    if(plan?.held===id&&id!==110){
+      for(const o of d.objects){
+        const j=plan.ids.indexOf(o.id);
+        if(j>=0&&rowSlots(plan.row).some(i=>a[i]===o.id))o.rackX=plan.anchors[j];
+      }
+    }
   }
   function reserved(index,id){
     const row=rowOf(index), a=slots(), d=layout(me.room);
@@ -47,35 +57,145 @@
     if(board>=0 ? rowOf(board)===row : row===1&&!d.boardTable&&d.objects.some(o=>o.id===110))return true;
     return a[index]!=null&&a[index]!==id;
   }
-  function hover(e,id){
-    let match=null,nearest=Infinity;
-    const area=guides.getBoundingClientRect();
-    const near=e.clientY>=area.top&&e.clientY<=area.bottom&&
-      (e.clientX<area.left+cells[0].offsetWidth*3+32||e.clientX>area.right-cells[0].offsetWidth*3-32);
-    if(!near){clear();return null}
-    for(const [i,cell] of cells.entries()){
-      const r=cell.getBoundingClientRect(), free=!reserved(i,id);
-      cell.classList.toggle("free",free);
-      const distance=Math.abs(e.clientX-r.left-r.width/2);
-      if(free&&distance<nearest&&distance<=r.width*.62&&e.clientY>=r.top-8&&e.clientY<=r.bottom+10){
-        match=i;nearest=distance;
+  let preview;
+  // Resolve contacts along the shelf, keeping the held item under the pointer
+  // until the chain of neighbours reaches an end stop.
+  function arrange(row, d, scale, held, x) {
+    const keys=rowSlots(row), r=cells[keys[0]].getBoundingClientRect();
+    const length=r.width*3;
+    const ids=keys.map(i=>d.slots[i]).filter(id=>id!=null&&id!==held);
+    const n=ids.length+(held!=null?1:0);
+    const width=Math.min(length*.97/n,r.height*1.35,(held===110||ids.includes(110)?110:62)*scale);
+    const gap=Math.min(length/n,width+2*scale);
+    const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
+    const centers=ids.map((id,k)=>{
+      const anchor=d.objects.find(o=>o.id===id)?.rackX;
+      const fallback=id===110 ? .5:ids.length===1?[.25,.5,.75][keys.indexOf(d.slots.indexOf(id))]:(k+.5)/ids.length;
+      return length*(Number.isFinite(anchor)?anchor/100:fallback);
+    });
+    let index;
+    if(held!=null){
+      const offset=x-r.left;
+      const rank=centers.filter(c=>c<offset).length;
+      index=keys[clamp(Math.floor(offset/r.width),rank,3-n+rank)];
+      if(n===2){
+        const other=keys.indexOf(d.slots.indexOf(ids[0]));
+        if(rank?keys.indexOf(index)<=other:keys.indexOf(index)>=other)index=keys[rank?2:0];
       }
+      ids.splice(rank,0,held);
+      centers.splice(rank,0,held===110?length/2:offset);
+      centers[rank]=clamp(centers[rank],width/2+rank*gap,length-width/2-(n-1-rank)*gap);
+      for(let j=rank-1;j>=0;j--)centers[j]=Math.min(centers[j],centers[j+1]-gap);
     }
-    guides.classList.add("visible");
-    cells.forEach((cell,i)=>cell.classList.toggle("target",match!=null&&(i===match||id===110&&rowOf(i)===rowOf(match))));
-    return match;
+    for(let j=0;j<n;j++){
+      centers[j]=clamp(centers[j],j?centers[j-1]+gap:width/2,length-width/2-(n-1-j)*gap);
+    }
+    return {row,index,width,held,ids,anchors:centers.map(c=>100*c/length),centers:centers.map(c=>c+r.left)};
   }
-  function clear(){guides.classList.remove("visible")}
-  window.racks={put,hover,clear,firstFree:()=>[0,1,4,5,6,7,2,3,8,9,10,11].find(i=>!reserved(i,-1)),freePair:i=>rowSlots(rowOf(i)).every(j=>!reserved(j,-1))};
+  function insert(d,id,index){
+    const keys=rowSlots(rowOf(index)), a=d.slots;
+    if(a[index]!=null&&a[index]!==id){
+      const k=keys.indexOf(index),free=keys.findIndex(i=>a[i]==null);
+      if(free<0)return;
+      const step=Math.sign(k-free);
+      for(let j=free;j!==k;j+=step)a[keys[j]]=a[keys[j+step]];
+    }
+    a[index]=id;
+  }
+  function hover(e,id){
+    const d=layout(me.room);
+    slots();
+    for(let row=0;row<4;row++){
+      const r=cells[row*2].getBoundingClientRect();
+      if(!r.width||e.clientX<r.left-4||e.clientX>r.left+3*r.width+4||e.clientY<r.top-8||e.clientY>r.bottom+10)continue;
+      if(!rowSlots(row).some(i=>!reserved(i,id)))continue;
+      const scale=guides.getBoundingClientRect().width/guides.offsetWidth;
+      preview=arrange(row,d,scale,id,e.clientX);
+      place();
+      return preview.index;
+    }
+    clear();return null;
+  }
+  function clear(){
+    if(!preview)return;
+    preview=null;place();
+  }
+  window.racks={put,hover,clear,insert,plan:()=>preview,freePair:i=>rowSlots(rowOf(i)).every(j=>!reserved(j,-1))};
+  // Match the pixel wire in cabin.js, including mirrored repeats on wide desks.
+  const hook=document.createElement("span");
+  hook.className="printPeg";
+  hook.hidden=true;
+  guides.append(hook);
+  function wirePoint(percent){
+    const units=wall.viewBox.baseVal.width;
+    const m=wall.getScreenCTM();
+    if(!m||!units||!m.a)return;
+    const x=units*percent/100;
+    const y=Math.round(3+8*Math.abs(Math.sin(Math.floor(x)*Math.PI/80)))+.5;
+    return {x:m.e+x*m.a,y:m.f+y*m.d};
+  }
+  function locate(el,point){
+    const area=el.parentElement, r=area.getBoundingClientRect();
+    if(!r.width||!r.height)return;
+    el.style.setProperty("--peg-x",(point.x-r.left)*100/r.width+"%");
+    el.style.setProperty("--peg-y",(point.y-r.top)*100/r.height+"%");
+  }
+  // Keep the saved anchor. On smaller screens nudge only the displayed
+  // positions so returning to the original width restores the arrangement.
+  function hangingPositions(skip){
+    const photos=layout(me.room).objects.filter(o=>o.id!==skip&&Number.isFinite(o.wireX))
+      .sort((a,b)=>a.wireX-b.wireX);
+    const gap=Math.min(5800/studio.offsetWidth,100/Math.max(1,photos.length));
+    const positions=new Map();
+    let left=gap/2;
+    photos.forEach((o,i)=>{
+      const right=100-gap*(photos.length-i-.5);
+      const x=Math.min(right,Math.max(left,o.wireX));
+      positions.set(o.id,x);
+      left=x+gap;
+    });
+    return positions;
+  }
+  let landingPrint;
+  function clearWire(){hook.hidden=true}
+  window.photoWire={target:()=>hook.target,land(id){landingPrint={id,room:me.room}},hover(e,id){
+    clearWire();
+    const r=wall.getBoundingClientRect();
+    if(!r.width||e.clientX<r.left||e.clientX>r.right)return null;
+    const at=(e.clientX-r.left)*100/r.width;
+    const point=wirePoint(at);
+    if(!point||Math.abs(e.clientY-point.y)>30)return null;
+    const gap=58*100/studio.offsetWidth, edge=gap/2;
+    const occupied=[...hangingPositions(id).values()];
+    const candidates=[Math.max(edge,Math.min(100-edge,at)),...occupied.flatMap(x=>[x-gap,x+gap])];
+    const x=candidates.filter(x=>x>=edge&&x<=100-edge&&occupied.every(v=>Math.abs(x-v)>=gap-.001))
+      .sort((a,b)=>Math.abs(a-at)-Math.abs(b-at))[0];
+    if(x==null||Math.abs(x-at)>gap*1.25)return null;
+    const target=wirePoint(x);
+    locate(hook,target);
+    hook.target=target;
+    hook.hidden=false;
+    return x;
+  }};
+  for(const name of ["pointerup","pointercancel","blur"])window.addEventListener(name,clearWire,true);
   function place() {
     const tray = studio.querySelector(".deskTray");
     if (!tray) return;
     const a = slots(),
       d = layout(me.room);
+    const rows = [];
+    const hanging=hangingPositions();
     for (const el of tray.querySelectorAll(".placed,.tape")) {
       const id = el.matches(".tape")
         ? 6
         : d.objects[Number(el.dataset.object)]?.id;
+      const obj=d.objects[Number(el.dataset.object)];
+      if(Number.isFinite(obj?.wireX)&&el.matches(".printPhoto:not(.movingProp)")){
+        const point=wirePoint(hanging.get(id));
+        if(point)locate(el,point);
+        if(landingPrint?.id===id&&landingPrint.room===me.room){el.classList.add("wireLanding");landingPrint=null}
+        continue;
+      }
       const i = a.indexOf(id);
       if(id===110)el.classList.toggle("onTable",i<0 && !!d.boardTable);
       if(i<0)el.classList.remove("onRack");
@@ -84,13 +204,10 @@
         area = el.parentNode.getBoundingClientRect();
       const scale = area.width / el.parentNode.offsetWidth;
       el.classList.add("onRack");
-      // Give one or two objects the space of the unused centre slot.
-      const row = rowSlots(rowOf(i));
-      const occupied = row.filter(j=>a[j]!=null);
-      const n = id===110 ? 1 : occupied.length;
-      const span = r.width*3/n;
-      const left = cells[row[0]].getBoundingClientRect().left;
-      const center = n===1&&id!==110 ? Math.min(left+span*.75,Math.max(left+span*.25,r.left+r.width/2)) : left+span*(id===110 ? .5 : occupied.indexOf(i)+.5);
+      const row=rowOf(i);
+      const positions=rows[row]??=(preview?.row===row?preview:arrange(row,d,scale));
+      const center=positions.centers[positions.ids.indexOf(id)];
+      if(preview?.row===row)el.classList.add("rackShift");
       el.style.setProperty(
         "--rack-x",
         (center-area.left)/scale + "px",
@@ -98,7 +215,7 @@
       el.style.setProperty("--rack-y", (r.bottom - area.top) / scale + "px");
       el.style.setProperty(
         "--rack-w",
-        Math.min(span * .97, r.height * 1.35, (id===110?110:62)*scale) / scale + "px",
+        positions.width / scale + "px",
       );
       if(landing?.id===id&&landing.room===me.room){
         const {box,at}=landing;landing=null;

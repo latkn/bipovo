@@ -96,8 +96,8 @@ try {
       await new Promise((resolve) => requestAnimationFrame(resolve));
     }
   });
-  console.log("landings", await p.evaluate(() => hits.size));
-  assert.equal(await p.evaluate(() => hits.size), 33);
+  const missing=await p.evaluate(()=>airIcons.map((_,i)=>i).filter(i=>!hits.has(i)));
+  assert.deepEqual(missing, [], "all reaction IDs must land");
   await p.waitForSelector(".throwLayer", { state: "detached" });
   assert.equal(
     await p

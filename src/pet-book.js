@@ -1,5 +1,5 @@
 // Runs in the workshop closure. The server verifies each change independently.
-const ownToy=t=>!!t && (model.solo || model.scene?.toyCreators?.[library.indexOf(t)]===me.id);
+const ownToy=t=>!!t && !isPrint(t) && (model.solo || !!me.id && model.scene?.toyCreators?.[library.indexOf(t)]===me.id);
 function managePets(){
  hideChest();
  const rows=library.map((t,i)=>!ownToy(t)?"":'<button class="petRow" data-editpet="'+i+'"><img alt="" src="'+t.url+'"><span>'+esc(t.title||"Без имени")+'</span><b>Изменить</b></button>').join("");
@@ -28,6 +28,7 @@ function commitPet(i,t,value){
      const id=i+8, shift=v=>v>id&&v<8+library.length?v-1:v;
      for(const d of next.rooms){
        d.objects=(d.objects||[]).filter(o=>o.id!==id).map(o=>({...o,id:shift(o.id)}));
+       if(d.spent)d.spent=d.spent.filter(v=>v!==id).map(shift);
        if(d.slots)d.slots=d.slots.map(v=>v===id?null:shift(v));
      }
      next.library.splice(i,1);
@@ -57,7 +58,7 @@ function editPet(i){
 }
 document.addEventListener("contextmenu",e=>{
  const item=e.target.closest(".placed[data-prop]");if(!item)return;
- const i=+item.dataset.prop-8;if(!library[i])return;
+ const i=+item.dataset.prop-8;if(!library[i]||isPrint(library[i]))return;
  e.preventDefault();e.stopImmediatePropagation();
  if(ownToy(library[i]))editPet(i);
 },true);

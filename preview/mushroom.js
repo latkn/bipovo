@@ -33,7 +33,7 @@ function stepNoise(index, land = false) {
   } catch {}
 }
 function walkMushroom(m, incoming, area, track) {
-  const target = incoming
+  const target = incoming || m.roundTrip
     ? document.querySelector('.placed[data-prop="101"]')
     : null;
   const room = me.room;
@@ -44,10 +44,7 @@ function walkMushroom(m, incoming, area, track) {
   const origin = m.origin;
   const width =
     rect?.width ||
-    Math.min(
-      132,
-      Math.max(76, (origin?.width || 56) * (origin?.large ? 1 : 1.85)),
-    );
+    Math.min(72, Math.max(42, (origin?.width || 56) * 1.12));
   const height = width * 0.8;
   const y = rect
     ? rect.bottom - r.top
@@ -57,7 +54,7 @@ function walkMushroom(m, incoming, area, track) {
       ? -width * 0.5
       : r.width + width * 0.5
     : (origin?.x ?? m.x * r.width);
-  const endX = rect
+  const endX = m.roundTrip ? startX+direction*Math.min(140,r.width*.23) : rect
     ? rect.left - r.left + rect.width / 2
     : direction === 1
       ? r.width + width * 0.5
@@ -86,7 +83,7 @@ function walkMushroom(m, incoming, area, track) {
     if (finished) return;
     finished = true;
     area.remove();
-    if (incoming && me.room === room) {
+    if ((incoming || m.roundTrip) && me.room === room) {
       const mushroom = layout(room).objects.find((o) => o.id === 101);
       if (mushroom) delete mushroom.arrives;
       document
@@ -113,12 +110,12 @@ function walkMushroom(m, incoming, area, track) {
     const scale =
       1 +
       ((origin?.width || width) / width - 1) * (1 - progress) ** 2 +
-      0.075 * Math.sin(progress * Math.PI);
+      0.22 * Math.sin(progress * Math.PI) + (incoming?0:.18*Math.sin(f*Math.PI));
     const x = reduced
       ? incoming
         ? endX
         : startX
-      : startX + (endX - startX) * f;
+      : startX + (endX - startX) * (m.roundTrip?Math.sin(f*Math.PI):f);
     const footY = incoming
       ? floor + (y - floor) * f
       : y + (floor - y) * Math.min(1, f * 4);

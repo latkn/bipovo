@@ -7,12 +7,12 @@ const clean=original.replace(/<path d="M0 0h18[^>]+>/,'').split('<g stroke="#224
 const data=s=>Buffer.from(s).toString("base64");
 let html=base.replaceAll(data(original),data(clean));
 if(!html.includes(data(clean)))throw Error("studio background missing");
-const js=(read("src/game/cabin.js")+"\n"+read("preview/workshop.js").replace("function customToy(){",()=>read("preview/printer.js")+"\nfunction customToy(){")).replace(/\r\n/g,"\n");
-html=html.replace('roomScene(i) + "<strong>" + esc(symbols[i]===["🏡","🚀","🍕"][i]?rooms[i]:roomLabel(i))','"<strong>" + esc(rooms[i])').replace('</style>',()=>read("preview/workshop.css")+read("preview/printer.css")+'</style>')
+const js=(read("src/game/cabin.js")+"\n"+read("preview/workshop.js").replace("function customToy(){",()=>read("preview/print-view.js")+"\n"+read("preview/printer.js")+"\nfunction customToy(){")).replace(/\r\n/g,"\n");
+html=html.replace('roomScene(i) + "<strong>" + esc(symbols[i]===["🏡","🚀","🍕"][i]?rooms[i]:roomLabel(i))','"<strong>" + esc(rooms[i])').replace('</style>',()=>read("preview/workshop.css")+read("preview/printer.css")+read("preview/print-view.css")+'</style>')
 .replace('</body>',()=>'<script>'+js+'</script></body>')
 .replace('case "room":','case "room":\n      if(+n===me.room)break;')
 .replace('    manage();\n  };','    saveRooms(); manage();\n  };')
-.replace('case "manage":','case "furnish": furnish(); break;\n    case "deck": deck(); break;\n    case "archive": archiveMenu(); break;\n    case "manage":')
+.replace('case "manage":','case "furnish": if(!$("chestBox"))window.playCabinEffect?.("chest"); furnish(); break;\n    case "deck": window.playCabinEffect?.("cassette"); deck(); break;\n    case "archive": archiveMenu(); break;\n    case "manage":')
 .replace('action("invite", "people",','action("furnish","paint","Обустроить кабинет",esc(rooms[me.room])) + action("archive","downloadGrid","Копия офиса","Сохранить или восстановить оформление") + action("invite", "people",')
 .replace('Изменения в макете действуют до перезагрузки страницы.','Оформление сохраняется на этом устройстве.')
 .replace('tx = true;\n  document','tx = true;\n  mixMusic();\n  document')

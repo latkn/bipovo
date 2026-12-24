@@ -28,6 +28,35 @@ globalThis.createEvening = (app, studio, redraw, listen, state) => {
   const ctx = c.getContext("2d");
   const light = new PIXI.Sprite(PIXI.Texture.from(c));
   layer.addChild(light);
+  // Build once in the wire's SVG coordinates. Each bulb casts short stepped
+  // bands in its own colour, with more light below the socket.
+  const timber = studio.querySelector(".timber");
+  const wire = timber?.querySelector("#lights");
+  const glow = new PIXI.Graphics();
+  layer.addChild(glow);
+  for (const bulb of wire?.querySelectorAll(".bulbGlass") ?? []) {
+    const bx = bulb.x.baseVal.value + 2.5;
+    const by = bulb.y.baseVal.value + 2;
+    const color = bulb.getAttribute("fill");
+    // Hard-edged reflections, not concentric halos.
+    const left = bx - 2.5;
+    glow.rect(left, by + 2, 5, 2).rect(left - 1, by + 4, 7, 2)
+      .rect(left - 2, by + 6, 9, 1).fill({color, alpha:.16});
+    glow.rect(left + 1, by + 2, 3, 2).rect(left + 2, by + 4, 1, 1)
+      .fill({color, alpha:.34});
+    glow.rect(left, by - 2, 5, 1).rect(left, by - 1, 1, 2)
+      .fill({color:0xfffbd5,alpha:.6});
+    const index = Math.floor(bx/16);
+    if (index % 3 !== 1) {
+      const px = left + (index % 3 ? -4 : 8), py = by + (index % 3 ? 4 : -1);
+      glow.rect(px-1,py,3,1).rect(px,py-1,1,1).rect(px,py+1,1,1)
+        .fill({color,alpha:.8});
+      glow.rect(px,py,1,1).fill(0xfff9d1);
+    }
+  }
+  listen(studio, "click", event => {
+    if (event.target.closest(".garlandSwitch")) redraw();
+  });
   let x = 0,
     y = 0,
     foot = 0,
@@ -61,15 +90,7 @@ globalThis.createEvening = (app, studio, redraw, listen, state) => {
     light.texture.source.update();
   }
   paint();
-  listen(studio, "click", (e) => {
-    const target = e.target.closest(".eveningLamp");
-    if (!target) return;
-    on = !on;
-    state.lamps.set(room, on);
-    target.setAttribute("aria-pressed", String(on));
-    paint();
-    redraw();
-  });
+  listen(studio, "lamp-change", () => redraw());
   listen(window, "bipovo-visuals", () => {
     stop();
     paint();
@@ -191,7 +212,7 @@ globalThis.createEvening = (app, studio, redraw, listen, state) => {
         room = current;
         lifted = undefined;
         settling.clear();
-        on = state.lamps.get(room) ?? true;
+        on = true;
         stored = true;
         paint();
       }
@@ -208,13 +229,24 @@ globalThis.createEvening = (app, studio, redraw, listen, state) => {
       }
       light.width = width = bounds.width;
       light.height = height = bounds.height;
+      glow.visible = !!wire && state.effects && !wire.classList.contains("unlit");
+      if (glow.visible) {
+        const box = timber.getBoundingClientRect();
+        const origin = studio.getBoundingClientRect();
+        const sx = width / origin.width, sy = height / origin.height;
+        glow.position.set((box.left-origin.left)*sx, (box.top-origin.top)*sy);
+        glow.scale.set(box.width*sx/320, box.height*sy/92);
+      }
       cup = null;
       const lamp = group.find((o) => o.node.dataset.prop === "111");
+      const lit = lamp?.node.dataset.lamp !== "false";
+      const changed = on !== lit;
+      on = lit;
       const hidden = !lamp?.sprite.visible;
       const nx = hidden ? 0 : lamp.sprite.x / width,
         ny = hidden ? 0 : lamp.sprite.y / height;
       const base = hidden ? 0 : Math.round((lamp.shadow.y / height) * 240);
-      if (hidden !== stored || x !== nx || y !== ny || foot !== base) {
+      if (changed || hidden !== stored || x !== nx || y !== ny || foot !== base) {
         foot = base;
         stored = hidden;
         x = nx;
@@ -222,7 +254,6 @@ globalThis.createEvening = (app, studio, redraw, listen, state) => {
         paint();
       }
       if (lamp) {
-        lamp.node.setAttribute("aria-pressed", String(on));
         lamp.sprite.tint = on ? 0xffffff : 0x9588a6;
       }
       let count = 0;

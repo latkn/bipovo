@@ -111,11 +111,27 @@ try {
       );
     }
   }
+  await p.evaluate(() => sound());
+  const latency = p.locator("#popup .fastVoice input");
+  assert.equal(await latency.count(), 0);
+  await p.keyboard.press("Escape");
+  await p.evaluate(() => {
+    window.localVoiceAvailable = () => true;
+    sound();
+  });
+  assert.equal(await latency.isChecked(), false);
+  await latency.check();
+  await p.keyboard.press("Escape");
+  await p.evaluate(() => sound());
+  assert.equal(await latency.isChecked(), true);
+  await latency.uncheck();
+  await p.keyboard.press("Escape");
   // Pass a generated sound through the actual capture worklet, Opus encoder and decoder.
   const ts = (await import("typescript")).default;
   const audioJS = ts.transpileModule(
     fs
       .readFileSync("src/homeAudio.ts", "utf8")
+      .replace(/^import .*voiceDiagnostics.*$/m,()=>fs.readFileSync("src/voiceDiagnostics.ts","utf8"))
       .replace(
         /^import capture.*$/m,
         "const capture=URL.createObjectURL(new Blob([" +

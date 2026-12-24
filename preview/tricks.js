@@ -71,6 +71,9 @@ function bookArt(open = false) {
   );
 }
 // Hand the animated artwork to the compositor for the duration of a trick.
+function playTableEffect(el,kind){
+  if(el && gameMotion()) el.dispatchEvent(new CustomEvent("table-effect",{bubbles:true,detail:kind}));
+}
 function animateToy(el, frames, options) {
   const art=el.querySelector(":scope > svg,:scope > img");
   if(!art)return;
@@ -84,10 +87,11 @@ function dressToy(el, obj) {
   const id = obj.id,
     kind = trickFor(id);
   if (!kind) return;
-  const on = !!obj.magic;
+  const on = id!==101 && id!==108 && !!obj.magic;
+  el.classList.toggle("litProp", on && ["lights","flower","bloom"].includes(kind));
   el.classList.toggle("giantToy", kind === "grow" && on);
   el.classList.toggle("glowingToy", kind === "lava" && on);
-  if (kind === "read") el.innerHTML = bookArt(on);
+  if (kind === "read") {el.classList.add("liveGame");el.innerHTML = bookArt(on)}
   el.querySelector(".toyFx")?.remove();
   if (on) {
     const fx = document.createElement("span");
@@ -138,7 +142,7 @@ function dressToy(el, obj) {
     }
   }
   el.onclick = () => {
-    const next = kind === "grow" || !obj.magic;
+    const next = id===101 || id===108 || !layout(me.room).objects.find(item=>item.id===id)?.magic;
     emit("trick", { id, on: next });
     playTrick(me.room, id, next);
   };
@@ -152,7 +156,24 @@ function playTrick(room, id, on) {
   const here = room === me.room,
     el = here && document.querySelector('.placed[data-prop="' + id + '"]');
   const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (here) ding(kind);
+  if (here) {
+    const custom=id>=8&&id<32;
+    const cue=id===108?"bonsai":id===5?"pine":custom&&kind==="boo"?"hide":kind;
+    ding(cue);
+  }
+  if (id===101 || id===108) {
+    // Older layouts persisted the enlarged pose. Never resize the hit area.
+    delete obj.magic;
+    if(id===108){if(on)playTableEffect(el,"blossom");return}
+    if(el && motion && on && !document.documentElement.classList.contains("visuals-off")){
+      el.toyMotion?.cancel();
+      animateToy(el,[
+        {scale:"1"}, {scale:"1.12",offset:.32},
+        {scale:"1.09",offset:.66}, {scale:"1"}
+      ],{duration:560,easing:"ease-in-out"});
+    }
+    return;
+  }
   if (kind === "boo") {
     if (el) {
       const rect = el.getBoundingClientRect(),

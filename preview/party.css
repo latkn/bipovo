@@ -218,8 +218,23 @@
   scale: 1.45;
   transform-origin: 50% 90%;
 }
+#cabin #desks .seat:has(.jackpotCrown) > .mood {
+  translate: -50% -27px;
+}
+.machine:has(.jackpotCrown),
 #cabin .machine:has(.melonHelmet) {
   overflow: visible;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.visuals-off) .jackpotCrown {
+    animation: crownDrop 480ms ease-out;
+  }
+}
+@keyframes crownDrop {
+  from { transform: translateY(-18px); opacity: 0 }
+  65% { transform: translateY(3px) }
+  85% { transform: translateY(-2px) }
+  to { transform: translateY(0) }
 }
 #partyPanel.fruitResult {
   overflow: visible;

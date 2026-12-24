@@ -82,3 +82,16 @@ html.visuals-off .studio .vistaLife {
 
 
 .studio.evening:not(.pixi-lost) .web-rendered .toyFx.steam { display:none }
+.studio:not(.pixi-lost, .pixi-away):has(> .web-layer) .boardProp .standingBoard { filter: none; }
+
+.studio.evening:not(.pixi-lost, .pixi-away) .bulbHalo { opacity: 0 }
+#kitty > canvas.tabby {
+  position:absolute;
+  bottom:7px;
+  width:clamp(86px,14vw,144px);
+  height:auto;
+  pointer-events:none;
+  image-rendering:pixelated;
+}
+#kitty:has(> canvas.tabby) svg { opacity:0; }
+#kitty.carried:has(> canvas.tabby) span { visibility:hidden; }

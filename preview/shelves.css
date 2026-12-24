@@ -111,14 +111,10 @@
 #cabin .rackGuides {
   visibility: hidden;
 }
-#cabin .rackGuides.visible {visibility: visible}
-.rackGuides.visible i.free::after{
-  content:"";position:absolute;inset:auto 12% 2px;height:3px;
-  background:#ffe3a782;box-shadow:0 2px #41243977;
-}
-.rackGuides.visible i.target::after{
-  height:65%;background:#ffde801f;
-  border:2px dashed #ffe19a;border-bottom:4px solid #fff3bd;
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.visuals-off) #cabin .studio .deskTray button.onRack.rackShift:not(.movingProp) {
+    transition: left 115ms ease-out, width 115ms ease-out;
+  }
 }
 #townExtras {
   display: flex;
@@ -168,7 +164,7 @@
 }
 
 #cabin .studio .deskTray {
-  --mat-top: 42px;
+  --mat-top: 32px;
 }
 #cabin .studio .deskTray .boardProp:is(.movingProp, .onTable):not(.onRack) {
   width: 66px;

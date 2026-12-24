@@ -164,7 +164,7 @@
 
   async function record(p) {
     if (!current(p) || p.record || p.saving) return;
-    if (window.airBusy?.()) {
+    if (window.airBusy?.() || window.micTestActive?.()) {
       notice(p, tr("Заверши передачу по рации", "Finish transmitting on the radio"));
       return;
     }

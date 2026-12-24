@@ -81,6 +81,12 @@ function drawLife(layer,i,now){
     c.save();
     c.translate(x,pathY);
     if(from<door)c.scale(-1,1);
+    if(window.tabbyFrame){
+      c.imageSmoothingEnabled=false;
+      c.drawImage(window.tabbyFrame("walk",Math.floor(t*12)),-10,-10,20,13);
+      c.restore();
+      return;
+    }
     dot(-5,1,10,1,"#3d263655");
     dot(-4,-4,8,5,ink);dot(-3,-3,6,3,fur);
     dot(-5,-6,5,5,ink);dot(-5,-7,1,1,ink);dot(-1,-7,1,1,ink);
@@ -307,11 +313,23 @@ function turnDuck(obj){
 }
 function placed(id,x=50,y=65){return turnDuck({id,x,y})}
 let library=[],dragging=null,previousRoom=-1;
+const basketEnabled=false;
+// These belong to each room, independent of the daily toy allocation.
+const roomTools=[112,106,110,109,6,199];
 const lampAvailable=!!globalThis.createEvening||document.documentElement.dataset.studio==="office";
 function ensure(d){
+  if(d.spent?.some(id=>roomTools.includes(id)))
+    d.spent=d.spent.filter(id=>!roomTools.includes(id));
+  if(d.objects?.some(o=>o.id===600))d.objects=d.objects.filter(o=>o.id!==600);
+  if(d.slots?.includes(600))d.slots=d.slots.map(id=>id===600?null:id);
+  if(!basketEnabled){
+    if(d.objects?.some(o=>o.id===113))d.objects=d.objects.filter(o=>o.id!==113);
+    if(d.slots?.includes(113))d.slots=d.slots.map(id=>id===113?null:id);
+  }
   if(!d.objects)d.objects=[d.left,d.right].flatMap((id,k)=>id<6?[placed(id,k?78:13,65)]:[]);
   if(d.day&&d.day!==dayKey()){d.objects=[];delete d.tapeX;delete d.tapeY;}
   if(new Set(d.objects.map(o=>o.id)).size!==d.objects.length)d.objects=[...new Map(d.objects.map(o=>[o.id,o])).values()];
+  for(const item of d.objects)if(item.id===101||item.id===108)delete item.magic;
   if(!d.lampReady && lampAvailable){
     d.lampReady=true;
     const a=d.slots??=[];
@@ -359,11 +377,71 @@ function collectible(id){
   const pixels=rows.map((row,y)=>[...row].map((c,x)=>c===" "?"":'<rect x="'+(x+2)+'" y="'+(y+15-rows.length)+'" width="1" height="1" fill="'+colors[c]+'"/>').join("")).join("");
   return '<svg class="toy" viewBox="0 0 20 16" shape-rendering="crispEdges" aria-hidden="true">'+pixels+'</svg>';
 }
+if(collectibles.length===13)collectibles.push([document.documentElement.lang==="en"?"Wastebasket":"Корзина",[
+  "  ############",
+  " #wttttttttttg#",
+  " #g##########g#",
+  " #wttttttttttg#",
+  "  #gggggggggg#",
+  "  #wtgtggtgtg#",
+  "  #wtgtggtgtg#",
+  "  #wtgtggtgtg#",
+  "  #wtgtggtgtg#",
+  "   #tgtggtgg#",
+  "   #tgtggtgg#",
+  "   #gggggggg#",
+  "    ########"
+]]);
+function wastebasketAt(e,source,drag){
+  if(!basketEnabled)return null;
+  const bin=document.querySelector('.playmat .placed[data-prop="113"]:not(.onRack)');
+  if(!bin||bin===source||source.matches(".tape,.boardProp,.inGame"))return null;
+  const b=bin.getBoundingClientRect();
+  const dx=Math.abs(e.clientX-b.left-b.width/2);
+  const dy=Math.abs(e.clientY-b.top-b.height/2);
+  const inside=dx<=b.width/2&&dy<=b.height/2;
+  if(drag){
+    const near=dx<=b.width/2+32&&dy<=b.height/2+32;
+    if(drag.openBin!==bin&&near){
+      drag.openBin=bin;
+      bin.classList.add("binOpen");
+    }else if(!near)closeBasket(drag);
+    bin.classList.toggle("binTarget",inside);
+  }
+  return inside?bin:null;
+}
+function closeBasket(drag){
+  drag.openBin?.classList.remove("binOpen","binTarget");
+  drag.openBin=null;
+}
+function personalId(id){
+  return Number.isInteger(id)&&id>=8&&id<8+library.length&&!isPrint(library[id-8]);
+}
+// Old snapshots could hold the same library item in several houses.
+function uniquePersonalItems(){
+  const used=new Set();
+  for(const d of furniture){
+    if(!d?.objects)continue;
+    const here=new Set();
+    d.objects=d.objects.filter(o=>{
+      if(!personalId(o.id))return true;
+      if(used.has(o.id))return false;
+      used.add(o.id);here.add(o.id);return true;
+    });
+    if(d.slots)d.slots=d.slots.map(id=>personalId(id)&&!here.delete(id)?null:id);
+  }
+}
 function stock(){
   const d=ensure(layout(me.room));
   const taken=new Set(d.objects.map(o=>o.id));
-  const ids=[...(d.deckState==="stored"?[6]:[]),...library.map((_,i)=>8+i).reverse(),0,1,2,3,4,5,...collectibles.map((_,i)=>100+i)];
-  return ids.filter(id=>!taken.has(id));
+  for(const room of furniture){
+    if(room?.day && room.day!==d.day)continue;
+    for(const o of room?.objects??[])if(personalId(o.id))taken.add(o.id);
+    for(const id of room?.spent??[])if(personalId(id))taken.add(id);
+  }
+  const ids=[...(d.deckState==="stored"?[6]:[]),...library.flatMap((item,i)=>!personalId(i+8)||(typeof ownToy==="function"&&!ownToy(item))?[]:[8+i]).reverse(),0,1,2,3,4,5,...collectibles.map((_,i)=>100+i)];
+  // Featured and daily items may also be in the regular catalogue.
+  return [...new Set(ids)].filter(id=>(basketEnabled||id!==113)&&(lampAvailable||id!==111)).filter(id=>!taken.has(id));
 }
 
 function itemName(id){return id>=100?collectibles[id-100][0]:id<=6?items[id]:library[id-8]?.title||"Предмет"}
@@ -402,7 +480,15 @@ let paintedLayout;
 window.refreshRoomDecor=()=>{
   // Presence updates must not detach the captured pointer or a live animation.
   if(paintedLayout===layout(me.room) && previousRoom===me.room &&
-     (dragging || $("chestBox") || window.hasTableMotion?.()))return;
+     document.querySelector(".studio .deskTray") && paintedLayout.day===dayKey()){
+    // Occupancy changes affect the neighbouring windows, not the table.
+    const view=document.querySelector(".studio .view.villageView");
+    if(view){
+      const sky=currentView().sky;
+      view.style.backgroundImage="url("+landscape(sky)+")";
+    }
+    return;
+  }
   renderDecor();
 };
 function renderDecor(){
@@ -421,6 +507,7 @@ function renderDecor(){
 
   attachLife(view,vista.sky,vista.picture);
   if(!document.querySelector(".skyEdit"))view.parentElement.insertAdjacentHTML("beforeend",btn("landscape",'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg>',"skyEdit",'title="Изменить вид из окна" aria-label="Изменить вид из окна"'));
+  document.querySelector(".studio .deskTray .football")?.cancelAim?.();
   document.querySelectorAll(".studio .deskTray").forEach(x=>x.remove());
   view.parentElement.insertAdjacentHTML("beforeend",'<div class="deskTray">'+
     btn("furnish",chestArt+chestOpen,"chest",'aria-label="Открыть сундук"')+
@@ -501,6 +588,7 @@ function furnish(){
     suppressDropClick(e);
     const point=dropPoint(e);
     if(point&&pull.contact)point.contact=pull.contact;
+    if(point&&point.slot==null&&typeof sinkIntoCrater==="function"&&sinkIntoCrater(id,ghost))return;
     hideChest();
     if(point)addToy(id,point);
     else furnish();
@@ -518,7 +606,8 @@ function dropPoint(e){
   const desk=document.querySelector(".deskTray").getBoundingClientRect();
   const mat=document.querySelector(".playmat").getBoundingClientRect();
   const chest=document.querySelector(".chest").getBoundingClientRect();
-  if(e.clientY<desk.top||e.clientY>desk.bottom||e.clientX<chest.right||e.clientX>desk.right)return null;
+  if(e.clientY<desk.top||e.clientY>desk.bottom||e.clientX<desk.left||e.clientX>desk.right)return null;
+  if(e.clientX<=chest.right&&e.clientX>=chest.left&&e.clientY>=chest.top&&e.clientY<=chest.bottom)return null;
   return BipovoCabin.placement({x:e.clientX,y:e.clientY},mat,desk,chest);
 }
 window.addEventListener("resize",alignChest);
@@ -652,6 +741,7 @@ document.addEventListener("pointerdown",e=>{
   el.setPointerCapture(e.pointerId);
   const idx=+el.dataset.object;
   dragging={room:me.room,item:layout(me.room).objects[idx],tape:el.matches(".tape"),el,p:e.pointerId,x:e.clientX,y:e.clientY,idx};
+  dragging.grabbed=e.timeStamp;
 });
 document.addEventListener("pointermove",e=>{
   const g=dragging;if(!g||g.p!==e.pointerId)return;
@@ -664,19 +754,33 @@ document.addEventListener("pointermove",e=>{
   const pos=BipovoCabin.placement(point,mat,desk,r);
   const visual=BipovoCabin.relative(point,g.tape?desk:mat);
   if(!pos||!visual)return;
+  if(typeof trackFlick==="function")trackFlick(g,e);
+  if(!g.moved)g.el.toyMotion?.cancel();
   g.moved=true;
   g.el.classList.add("movingProp");
+  g.el.classList.remove("freshPrint","smallPrint");
   g.nx=g.tape?pos.tapeX:pos.x;
   g.ny=pos.y;
-  g.drop=e.clientX>=r.left-14&&e.clientX<=r.right+14&&e.clientY>=r.top-14&&e.clientY<=r.bottom+14;
-  chest.classList.toggle("target",g.drop);
+  g.drop=e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;
+  chest.classList.toggle("target",g.drop&&!g.el.matches(".printPhoto"));
+  if(g.drop)closeBasket(g);
+  g.bin=g.drop?null:wastebasketAt(e,g.el,g);
   const board=document.querySelector(".boardProp");
   const rect=board?.getBoundingClientRect();
-  g.pin=!!(rect&&g.item?.id>=8&&g.item.id<8+library.length&&e.clientX>=rect.left&&e.clientX<=rect.right&&e.clientY>=rect.top&&e.clientY<=rect.bottom);
+  const photo=g.el.matches(".printPhoto");
+  g.wireX=photo?window.photoWire?.hover(e,g.item.id):null;
+  g.pin=!!(photo&&g.wireX==null&&rect&&e.clientX>=rect.left&&e.clientX<=rect.right&&e.clientY>=rect.top&&e.clientY<=rect.bottom);
   board?.classList.toggle("printTarget",g.pin);
-  g.slot=window.racks?.hover(e,g.tape?6:g.item?.id);
+  if(g.wireX!=null||g.pin||g.drop||g.bin)window.racks?.clear();
+  g.slot=g.wireX!=null||g.pin||g.drop||g.bin?null:window.racks?.hover(e,g.tape?6:g.item?.id);
+  g.rackPlan=window.racks?.plan();
   if(typeof edgePreview==="function")edgePreview(e,g);
   if(!g.tape&&g.item&&g.item.id!==110)window.tableContact?.move(g,layout(g.room),mat,visual);
+  if(g.wireX!=null){
+    const target=window.photoWire.target();
+    visual.x=100*(target.x-mat.left)/mat.width;
+    visual.y=100*(target.y-mat.top+40*mat.width/g.el.parentElement.offsetWidth)/mat.height;
+  }
   g.el.style.left=visual.x+"%";
   g.el.style.top=visual.y+"%";
   if(g.tape){
@@ -687,7 +791,7 @@ document.addEventListener("pointermove",e=>{
     else delete chest.dataset.tip;
   }else{
     g.el.style.zIndex=5;
-    g.el.style.opacity=g.drop?".4":"1";
+    g.el.style.opacity=g.bin?".3":g.drop?".4":"1";
   }
 });
 function returnToChest(idx){
@@ -697,19 +801,42 @@ function returnToChest(idx){
 document.addEventListener("pointerup",e=>{
   const g=dragging;if(!g||g.p!==e.pointerId)return;
   dragging=null;
+  closeBasket(g);
   const stale=!g.el.isConnected||g.room!==me.room||(!g.tape&&layout(me.room).objects[g.idx]!==g.item);
   if(!g.moved&&!stale)return;
   suppressDropClick(e);
   if(stale){window.racks?.clear();document.getElementById("carryDoor")?.remove();return}
+  if(g.drop&&g.el.matches(".printPhoto")){
+    window.racks?.clear();renderDecor();
+    notice(printText("Снимки не хранятся в сундуке","Photos stay outside the chest"));
+    return;
+  }
+  if(g.bin?.isConnected&&typeof discardToy==="function"){
+    if(wastebasketAt(e,g.el)===g.bin){
+      document.getElementById("carryDoor")?.remove();
+      window.racks?.clear();
+      if(discardToy(g.tape?6:g.item.id,g.el,g.bin.getBoundingClientRect()))return;
+    }
+  }
+  if(g.item?.smallPrint)delete g.item.smallPrint;
+  if(g.wireX!=null){
+    window.racks?.clear();window.racks?.put(g.item.id,null);
+    g.item.wireX=g.wireX;
+    window.photoWire.land(g.item.id);
+    delete g.item.pinnedPrint;
+    saveRooms();renderDecor();return;
+  }
+  if(g.item?.wireX!=null)delete g.item.wireX;
   if(g.pin&&!g.drop){
     window.racks?.clear();window.racks?.put(g.item.id,null);
     g.item.pinnedPrint=true;saveRooms();renderDecor();return;
   }
+  if(!g.drop&&g.slot==null&&typeof sinkIntoCrater==="function"&&sinkIntoCrater(g.tape?6:g.item.id,g.el))return;
   if(typeof carry==="function"&&carry(e,g))return;
   window.racks?.clear();
   const objectId=g.tape?6:g.item.id;
   if(!g.drop&&!g.tape&&!window.tableContact)turnDuck(g.item);
-  window.racks?.put(objectId,g.drop?null:g.slot??null);
+  window.racks?.put(objectId,g.drop?null:g.slot??null,g.rackPlan);
   if(g.drop){if(g.tape)storeDeck();else returnToChest(g.idx);return}
   if(g.slot!=null){
     if(typeof announceToy==="function")announceToy(objectId);
@@ -728,6 +855,7 @@ document.addEventListener("pointerup",e=>{
   saveRooms();renderDecor();
 });
 function clearItemDrag(){
+  closeBasket(dragging);
   dropPointer=dragging.p;dragging=null;
   window.racks?.clear();document.getElementById("carryDoor")?.remove();
 }
@@ -738,9 +866,11 @@ function cancelItemDrag(e){
 }
 document.addEventListener("pointercancel",cancelItemDrag);
 window.addEventListener("blur",cancelItemDrag);
-document.addEventListener("keydown",e=>{if(e.target.matches(".placed,.tape")&&["Delete","Backspace"].includes(e.key)){e.preventDefault();if(e.target.matches(".tape"))storeDeck();else returnToChest(+e.target.dataset.object)}});
+document.addEventListener("keydown",e=>{if(e.target.matches(".placed,.tape")&&["Delete","Backspace"].includes(e.key)){e.preventDefault();if(e.target.matches(".printPhoto"))window.viewPrint(+e.target.dataset.prop);else if(e.target.matches(".tape"))storeDeck();else returnToChest(+e.target.dataset.object)}});
 function cleanup(){
+  if(document.querySelector(".jackpotChain"))fitHelmet();
   if(!furniture.some(d=>d&&d.day!==dayKey()))return;
+  document.querySelector(".printViewer")?.close();
   furniture.forEach(d=>{if(d)ensure(d)});saveRooms();renderDecor();
 }
 setInterval(cleanup,60000);window.addEventListener("focus",cleanup);
@@ -844,12 +974,35 @@ function snapshot(){
   return {version:1,library,title:officeTitle,rooms:rooms.map((name,i)=>({name,symbol:symbols[i]||"",...layout(i)}))};
 }
 window.saveHouseSigns=()=>saveRooms();
+// The standalone preview owns the entire library. Shared scenes must keep
+// the server's item indices aligned with ownership and print references.
+function discardUnusedPrints(){
+  if(typeof sendScene==="function"||!library.some(isPrint))return;
+  const used=new Set();
+  for(const d of furniture)for(const o of d?.objects??[])used.add(o.id);
+  const ids=new Map();
+  let next=8;
+  const kept=library.filter((item,i)=>{
+    const keep=!isPrint(item)||used.has(i+8);
+    ids.set(i+8,keep?next++:null);
+    return keep;
+  });
+  if(kept.length===library.length)return;
+  for(const d of furniture){
+    for(const o of d?.objects??[])if(ids.has(o.id))o.id=ids.get(o.id);
+    if(d?.slots)d.slots=d.slots.map(id=>ids.has(id)?ids.get(id):id);
+    if(d?.spent)d.spent=d.spent.map(id=>ids.has(id)?ids.get(id):id).filter(id=>id!=null);
+  }
+  library=kept;
+}
 function saveRooms(){
+  discardUnusedPrints();
   try{localStorage.setItem(inventoryKey,JSON.stringify(snapshot()))}catch{notice("Не удалось сохранить кабинет")}
 }
 function validateOffice(data){
   if(data?.version!==1||!Array.isArray(data.rooms)||!data.rooms.length||data.rooms.length>128||typeof data.title!=="string"||data.title.length>60)throw Error();
   const imports=data.library??[];
+  if(Array.isArray(imports)&&imports.some(t=>t.printView!==undefined&&(typeof t.printView!=="string"||!/^data:image\/(png|webp);base64,[A-Za-z0-9+/=]{1,145000}$/.test(t.printView))))throw Error();
   if(!Array.isArray(imports)||imports.length>24||imports.some(t=>typeof t.title!=="string"||t.title.length>24||typeof t.url!=="string"||!/^data:image\/png;base64,[A-Za-z0-9+/=]{1,30000}$/.test(t.url)))throw Error();
   const names=new Set();
   for(const entry of data.rooms){
@@ -867,8 +1020,10 @@ function restore(data){
   hostRoom=-1;stopTrack();
   officeTitle=data.title;library=data.library||[];
   rooms.length=symbols.length=0;furniture=[];
-  for(const {name,symbol,sky,left,right,objects,picture,tapeX,tapeY,day,deckState} of data.rooms){rooms.push(name);symbols.push(symbol);furniture.push(ensure({sky,left,right,objects,picture,tapeX,tapeY,day,deckState:["stored","idle"].includes(deckState)?deckState:undefined}))}
+  for(const {name,symbol,sky,left,right,objects,picture,tapeX,tapeY,ballSpot,day,deckState} of data.rooms){rooms.push(name);symbols.push(symbol);furniture.push(ensure({sky,left,right,objects,picture,tapeX,tapeY,ballSpot,day,deckState:["stored","idle"].includes(deckState)?deckState:undefined}))}
+  uniquePersonalItems();
   team.forEach(p=>{if(p.room>=rooms.length)p.room=0});
+  discardUnusedPrints();
   channel="room";draw();saveRooms();
 }
 function archiveMenu(){

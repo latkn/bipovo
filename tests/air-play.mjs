@@ -24,7 +24,7 @@ try{
  assert.deepEqual(poses.hits,[15]);
  (await import("node:fs")).writeFileSync(".tmp-clap-poses.png",Buffer.from(poses.image.split(",")[1],"base64"));
  await p.locator("#desks .waveComputer").first().click();
- assert.equal(await p.locator(".airMenu button").count(),15);
+ assert.equal(await p.locator(".airMenu button").count(),17);
  await p.locator('.airMenu').screenshot({path:'.tmp-gifts.png'});
  await p.click('.airMenu [data-emote="21"]');
  await p.waitForSelector('.flyingHello');
@@ -37,7 +37,7 @@ try{
    return palm>25;
  }));
  await p.locator("#desks .seat .machine").first().click({button:"right"});
- assert.equal(await p.locator(".airMenu button").count(),12);
+ assert.equal(await p.locator(".airMenu button").count(),15);
  await p.locator('.airMenu').screenshot({path:'.tmp-mine.png'});
  await p.click('.airMenu [data-emote="15"]');
  for(const id of [27,25,31]){

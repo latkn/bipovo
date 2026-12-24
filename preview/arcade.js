@@ -12,8 +12,16 @@ function reels(result) {
   const digits = [1, 2, 3, 5, 7];
   return [1, 5, 25].map((n) => digits[Math.floor(result / n) % 5]);
 }
+const reelTimes = [680, 980, 1320];
+function gameMotion() {
+  return !document.documentElement.classList.contains("visuals-off") &&
+    !matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 function paintGame(el, type, value, animated = false) {
   const svg = el.querySelector("svg");
+  el.classList.add("liveGame");
+  if(type===3)svg.setAttribute("viewBox","0 0 21 16");
+  const spin = animated && gameMotion() && type === 3;
   const face = (v) => {
     const pip = type === 0 ? (v % 6) + 1 : 0;
     let art = "";
@@ -58,23 +66,26 @@ function paintGame(el, type, value, animated = false) {
       box(1, 4, 16, 8, ink);
       box(4, 2, 11, 12, "#cf4f50");
       box(5, 2, 9, 1, "#ffca62");
-      box(17, 4, 1, 6, ink);
-      box(17, 3, 2, 2, "#f94c54");
+      art+='<g class="reelLever">';
+      box(18, 4, 1, 6, ink);
+      box(17, 2, 3, 3, ink);box(17,2,2,2,"#f94c54");art+="</g>";
+      box(16, 9, 4, 2, ink);
       box(2, 5, 14, 6, "#fff9d6");
       box(5, 12, 5, 1, ink);
       box(12, 12, 2, 1, "#ffda56");
-      reels(v).forEach((n, j) =>
-        [...faceDigits[n]].forEach((on, k) => {
-          if (on === "1")
-            box(
-              2.5 + j * 4.75 + (k % 3) * 1.25,
-              5.5 + Math.floor(k / 3),
-              1.25,
-              1,
-              n === 7 ? "#d43741" : ink,
-            );
-        }),
-      );
+      reels(v).forEach((digit, j) => {
+        const steps = spin ? 9 + j * 4 : 0;
+        art += '<svg x="'+(2+j*4.75)+'" y="5" width="4.5" height="6" overflow="hidden"><g class="reel">';
+        for (let i=0; i<=steps; i++) {
+          const n = i ? reels(Math.floor(Math.random()*125))[j] : digit;
+          let path="";
+          [...faceDigits[n]].forEach((on,k)=>{
+            if(on==="1")path+="M"+(.5+(k%3)*1.25)+" "+(i*6+.5+Math.floor(k/3))+"h1.25v1h-1.25z";
+          });
+          art+='<path d="'+path+'" fill="'+(n===7?"#d43741":ink)+'"/>';
+        }
+        art += "</g></svg>";
+      });
     }
     svg.innerHTML = art;
   };
@@ -82,12 +93,37 @@ function paintGame(el, type, value, animated = false) {
   el.dataset.result = label;
   el.ariaLabel = (type === 0 ? "Кубик" : "Автомат") + " · " + label;
   clearInterval(el.spin);
-  if (!animated || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (spin) {
+    face(value);
+    el.classList.add("spinning");
+    svg.querySelector(".reelLever").animate([
+      {transform:"translateY(0)"},{transform:"translateY(6px)",offset:.35},
+      {transform:"translateY(6px)",offset:.55},{transform:"translateY(0)"}
+    ],{duration:420,easing:"ease-in-out"});
+    const strips = [...svg.querySelectorAll(".reel")];
+    strips.forEach((strip,j)=>{
+      const motion=strip.animate([
+        {transform:"translateY(-"+(9+j*4)*6+"px)"},
+        {transform:"translateY(0.45px)",offset:.94},
+        {transform:"translateY(0)"}
+      ],{duration:reelTimes[j],easing:"cubic-bezier(.16,.42,.3,1)"});
+      motion.onfinish=()=>{
+        if(!strip.isConnected)return;
+        if(j===2){
+          el.classList.remove("spinning");
+          face(value);
+        }
+      };
+    });
+    svg.animate([{translate:"0 -3px"},{translate:"0 1px"},{translate:"0 0"}],{duration:190});
+    return;
+  }
+  if (!animated || !gameMotion()) {
     face(value);
     return;
   }
   let frame = 0;
-  const stop = type === 0 ? 6 : 14;
+  const stop = 6;
   el.spin = setInterval(() => {
     frame++;
     if (!el.isConnected || frame >= stop) {
@@ -95,13 +131,7 @@ function paintGame(el, type, value, animated = false) {
       face(value);
       return;
     }
-    const settled = frame < 6 ? 1 : frame < 10 ? 5 : 25;
-    face(
-      type === 0
-        ? frame
-        : Math.floor((Math.random() * 125) / settled) * settled +
-            (value % settled),
-    );
+    face(frame);
   }, 65);
   if (type === 0)
     svg.animate(
@@ -129,10 +159,11 @@ function labelToy(el, id, text, until) {
   }, left);
 }
 function restoreToy(el, obj) {
+  if(el.classList.contains("spinning"))return;
   const id = obj.id,
     type = dailyType(id);
   if (type === 0 || type === 3)
-    paintGame(el, type, obj.roll ?? (type === 0 ? 4 : 124));
+    paintGame(el, type, obj.roll ?? (type === 0 ? 4 : 56));
   const last = activeTags.get(id);
   if (last) labelToy(el, id, last.text, last.until);
 }

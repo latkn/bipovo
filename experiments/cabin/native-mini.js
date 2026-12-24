@@ -155,7 +155,7 @@ const host = {
         shield = now + 4400;
         snow = null;
       });
-    if (f.id === 32) crownUntil = now + 60000;
+    if (f.id === 32) crownUntil = now + 12000;
     if (f.id === 24)
       snow = { from: f.from.id, x: f.x, y: f.y, until: now + 3700, f };
   },
@@ -181,7 +181,8 @@ function bars(x, y, now) {
     rect(x + i * 3, y - Math.round(h / 2), 2, Math.round(h), "#ffbf63");
   }
 }
-function clock() {
+let clockJump = null;
+function clock(now) {
   const {
     left = 0,
     waiting,
@@ -237,6 +238,10 @@ function clock() {
     const cx = x + w / 2 + (due && !tiny ? 10 : idle ? 6 : 0);
     if (idle)
       for (const d of [5, 9]) rect(x + d, y + h / 2 - 4, 2, 8, "#83efcd");
+    const elapsed = now - clockJump;
+    if (!due || elapsed >= 630) clockJump = null;
+    const lift = clockJump === null ? 0 :
+      Math.round((small ? 3 : 5) * Math.abs(Math.sin(Math.PI * elapsed / 210)));
     const sy = small ? 1.52 : 2,
       sx = width / (text.length * 6 + 2);
     for (const [j, c] of [...text].entries()) {
@@ -247,7 +252,7 @@ function clock() {
             const xx = cx - width / 2 + (j * 6 + 1 + k) * sx;
             rect(
               Math.round(xx),
-              Math.round(y + h / 2 + (r - 3.5) * sy),
+              Math.round(y + h / 2 + (r - 3.5) * sy) - lift,
               Math.round(xx + sx) - Math.round(xx),
               Math.ceil(sy),
               overdue ? "#ff9991" : "#ffdfa0",
@@ -297,14 +302,23 @@ function paint() {
     svg(art, -62 * m.k, -49 * m.k, 124 * m.k, 98 * m.k);
     ctx.restore();
     if (crownUntil > now)
-      svg(airIcons[32].svg, m.x + 62 * m.k - 16, m.y - 6, 32, 28);
+      ctx.drawImage(goldCrownSprite(),m.x+26*m.k,m.y-36*m.k,72*m.k,48*m.k);
   }
-  const due = clock();
+  const due = clock(now);
   if (!tiny || !due) {
     const [x, y, z] = tiny ? [8, 39, 17] : small ? [29, 41, 14] : [25, 44, 18];
     svg(me.emoji ? badge(me.emoji) : icon("paint"), x, y, z, z);
   }
   if (host.layer) ctx.drawImage(host.layer, 0, 0);
+  if(host.tread && now-host.tread.at<8500){
+    ctx.save();
+    ctx.translate(m.x+62*m.k,m.y+39*m.k);
+    ctx.rotate(.33*host.tread.sign);
+    ctx.scale(m.k*host.tread.sign,m.k);
+    ctx.globalAlpha=.59*Math.min(1,(8500-now+host.tread.at)/1100);
+    slipperTread((x,y,w,h)=>rect(x,y,w,h,"#e6af77"));
+    ctx.restore();
+  }
   foreground(now, m);
   if (snow?.until > now && snow.f.life > 0) {
     snow.cx = Math.round(m.x + snow.x * m.k);
@@ -343,6 +357,7 @@ function paint() {
     !!host.next ||
     !!props.length ||
     !!bounce ||
+    clockJump !== null ||
     !!sender ||
     !!snow ||
     age < 1050 ||
@@ -371,6 +386,9 @@ function paint() {
 }
 window.miniTick = (t) => {
   clockState = t;
+  if (!t.waiting) clockJump = null;
+  else if (active && t.reminder && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+    clockJump = performance.now();
   paint();
 };
 bus.onmessage = ({ data: { op, value: v } }) => {
@@ -452,6 +470,7 @@ window.addEventListener("mini-input", ({ detail: op }) => {
       series.clear();
       shield = 0;
       bounce = null;
+      clockJump = null;
     }
     return;
   }

@@ -39,7 +39,7 @@
     animation: unfoldStatus 180ms ease-out;
   }
   @keyframes unfoldStatus {
-    from { scale: .8 .9; opacity: .7; }
+    from { scale: .8 .9; }
     75% { scale: 1.035 1.035; }
   }
 }

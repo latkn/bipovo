@@ -1,4 +1,5 @@
 import { lang } from "./locale";
+import { installVoiceLabels } from "./voiceDiagnostics";
 
 declare global {
   interface Window {
@@ -6,6 +7,12 @@ declare global {
     efirNotify?: (op: string, value: unknown) => void;
     efirRest?: (engine: unknown) => void;
     airRecording?: () => boolean;
+    showVoiceGap?: (id: string) => void;
+    micTestActive?: () => boolean;
+    micTestInput?: () => string;
+    localVoiceAvailable?: () => boolean;
+    micTestBusy?: () => boolean;
+    micTestFailure?: (reason: unknown) => void;
   }
 }
 type Mode = "office" | "widget" | "rest";
@@ -25,6 +32,8 @@ export function loadStudio(mode: Mode) {
 }
 
 async function install(mode: Mode) {
+  // Widget and break windows share the same local diagnostic journal.
+  installVoiceLabels(lang === "en");
   const base = lang === "en" ? "/studio/en/" : "/studio/";
   const response = await fetch(base + "index.html" + (mode === "office" ? "" : "?" + mode));
   if (!response.ok) throw new Error("Studio: " + response.status);

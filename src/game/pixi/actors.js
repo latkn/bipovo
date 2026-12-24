@@ -88,7 +88,7 @@ globalThis.createCabinActors = (app, studio, redraw, listen, state) => {
     for (const el of seats.keys()) if (!current.has(el)) remove(el);
     for (const el of current) {
       // Animated SVG accessories keep their original renderer.
-      if (el.querySelector(".teaSteam,.melonHelmet")) {
+      if (el.querySelector(".teaSteam,.melonHelmet,.jackpotChain,.playCrown,.solePrint")) {
         if (seats.has(el)) remove(el);
         continue;
       }
@@ -162,10 +162,15 @@ globalThis.createCabinActors = (app, studio, redraw, listen, state) => {
         angle,
       );
     },
+    crown(m,img) {
+      if (!icons.has(img)) icons.set(img,texture(img));
+      const sprite=next(icons.get(img));
+      position(sprite,m,0,-18,72,48);
+    },
     present(layer, live) {
       for (let i = used; i < effects.children.length; i++)
         effects.children[i].visible = false;
-      // Preserve clipping, drips and the wiper mask as a dynamic impact texture.
+      // Only complex splashes and clipped masks need a dynamic full-screen texture.
       if (live) {
         if (!impact) {
           impact = new PIXI.Sprite(texture(layer));
@@ -177,11 +182,11 @@ globalThis.createCabinActors = (app, studio, redraw, listen, state) => {
         impact.texture.source.update();
         impact.position.set(-origin.left * sx, -origin.top * sy);
         impact.scale.set(sx, sy);
-        layer.style.visibility = "hidden";
       } else if (impact) {
         impact.destroy({ texture: true, textureSource: true });
         impact = null;
       }
+      layer.style.visibility = "hidden";
       app.render();
     },
   };

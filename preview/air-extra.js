@@ -17,5 +17,7 @@
  ["Ведро воды","#57beff","...bbbbb.../..b.....b../.b.aa.a..b./wwwwwwwwwww/.aaawaaaaa./.aaawaaaaa./..aawaaaa../..aaaaaaa../..bbbbbbb.."],
  ["Букет","#ff84aa","....aaa..../.rr.awayyy./rwrraaaywy./.rrr.g.yyy./g..g.g.g..g/.gg.ggg.gg./...wwwww.../....rrr..../...r.g.r.../....ggg...."],
  ["Медаль","#ffcf4e",".rrr...rrr./..rrr.rrr../...rrrrr.../....aaa..../..aawwwaa../..aaawaaa../..aaawaaa../..aawwwaa../....aaa...."],
- ["Корона на минуту","#ffd556",".....a...../a...aaa...a/aa..awa..aa/aaaaaaaaaaa/.aaaraaaya./.aaaaaaaaa./.ooooooooo./.aaaaaaaaa."]
+ ["Корона","#ffd556",".....a...../a...aaa...a/aa..awa..aa/aaaaaaaaaaa/.aaaraaaya./.aaaaaaaaa./.ooooooooo./.aaaaaaaaa."],
+ ["Палец вверх","#ffc94a","....aa...../....awa..../....aaa..../...aaaa..../..aaaaaaa../wwaaaaaaaa./wwaaaaaaa../wwaaaaaaaa./wwaaaaaaa../wwaaaaaaao./...oooooo.."],
+ ["Не расслышал, повтори","#ffca75","...aaaaa.../..aa...aa../..a..a..a../....aa..a../...aa..aa../...a..aa.../...a.aa...../...aaa......"]
 ]

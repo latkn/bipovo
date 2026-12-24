@@ -121,6 +121,41 @@ try {
     window.miniTick({ left: 1400, normal: true });
     inputMini("normal");
   });
+  // Exercise the real minimized clock without waiting four minutes.
+  await p.waitForTimeout(1200);
+  const reminders = await p.evaluate(async () => {
+    const engine = data.engine;
+    const cues = [], jumps = [];
+    const play = window.playVillageCue, tick = window.miniTick;
+    window.playVillageCue = (kind, force) => {
+      if (kind === "overrun") cues.push(force);
+    };
+    window.miniTick = t => {
+      if (t.reminder) jumps.push(t.left);
+      tick(t);
+    };
+    const at = (overrun, extra={}) => efirNotify("tick",{...engine,overrun,...extra});
+    for (const n of [0,119,120,120]) at(n);
+    await new Promise(r=>setTimeout(r,105));
+    inputMini("animate");
+    const jumping = window.last[3];
+    await new Promise(r=>setTimeout(r,600));
+    inputMini("animate");
+    const settled = window.last[3];
+    for (const n of [121,239,241,241]) at(n);
+    at(360,{away:true});
+    at(480,{current:1});
+    at(600,{outside:true});
+    at(720,{pause:true});
+    at(null);
+    at(120);
+    efirNotify("tick",engine);
+    window.playVillageCue=play;
+    window.miniTick=tick;
+    return {cues,jumps,jumping,settled};
+  });
+  console.log(reminders);
+  assert.deepEqual(reminders,{cues:[true,true,true],jumps:[-120,-241,-120],jumping:1,settled:0});
   for (const size of ["normal", "small", "tiny"]) {
     await p.evaluate((size) => {
       inputMini(size);

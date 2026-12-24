@@ -525,6 +525,69 @@ function partyMarkup(g, t) {
   }
   return head + body;
 }
+function jackpotArt(){
+      const links=Array.from({length:17},(_,i)=>{
+        const x=22+5*i,y=71-Math.round(15*((i-8)/8)**2);
+        const ring=i%2===0;
+        return '<g transform="translate('+x+' '+y+')">'+
+          (ring
+            ? '<path fill="#482630" d="M-3-4h6v1h1v6H3v1h-6V3h-1v-6h1z"/><path fill="#ffb629" fill-rule="evenodd" d="M-3-3h6v6h-6zM-1-1v2h2v-2z"/><path fill="#fff5a2" d="M-3-3h5v1h-4v2h-1z"/>'
+            : '<path fill="#482630" d="M-4-2h8v5h-8z"/><path fill="#ed8a12" d="M-4-1h8v3h-8z"/><path fill="#ffe661" d="M-4-1h8v2h-8z"/>')+'</g>';
+      }).join("");
+      return (
+        '<g class="jackpotChain" stroke="none" pointer-events="none"><title>777</title>'+links+
+        '<path fill="#472333" d="M59 73h6v2h4v11H55V75h4z"/>'+
+        '<path fill="#ef8e11" d="M56 76h12v9H56z"/><path fill="#ffe45e" d="M57 76h10v7H57z"/>'+
+        '<path fill="#a14a26" d="M59 77h6v2h-2v3h-2v-3h-2z"/></g>');
+}
+function flyJackpot(id,winner,award){
+  const seat=team.filter(p=>p.room===me.room).findIndex(p=>(p.id??p.name)===winner);
+  const target=document.querySelectorAll("#desks .seat")[seat]?.querySelector(".machine");
+  const source=document.querySelector('.placed[data-prop="'+id+'"]');
+  if(!source||!target)return false;
+  const a=source.getBoundingClientRect(),b=target.getBoundingClientRect();
+  if(!b.width)return false;
+  const prize=document.createElement("div");
+  prize.className="flyingJackpot";
+  prize.setAttribute("aria-hidden","true");
+  const size=b.width/124;
+  const x=b.left+b.width/2,y=b.top+size*69;
+  Object.assign(prize.style,{position:"fixed",pointerEvents:"none",zIndex:4000,
+    left:(x-b.width/2)+"px",top:(y-size*24)+"px",width:b.width+"px",height:(48*size)+"px"});
+  prize.innerHTML='<svg viewBox="0 45 124 48" width="100%" height="100%">'+jackpotArt()+'</svg>';
+  document.body.append(prize);
+  const dx=a.left+a.width/2-x,dy=a.top+a.height/2-y;
+  const pose=(x,y,s,r)=>"translate("+x+"px,"+y+"px) scale("+s+") rotate("+r+"deg)";
+  const flight=prize.animate([
+    {transform:pose(dx,dy,.16,-32)},
+    {transform:pose(dx*.85,dy*.54-52,.96,16),offset:.26},
+    {transform:pose(dx*.34,-90,1.42,-9),offset:.54},
+    {transform:pose(0,0,1.03,0),offset:.86},
+    {transform:pose(0,-6,1,0),offset:.93},
+    {transform:"none"}
+  ],{duration:940,easing:"ease-in-out"});
+  for(let i=0;i<10;i++){
+    const star=document.createElement("i");
+    Object.assign(star.style,{position:"absolute",background:i%2?"#ffcd32":"#fff7b2",
+      left:(12+i*8)+"%",top:"50%",width:"12px",height:"12px",
+      clipPath:"polygon(33% 0,67% 0,67% 33%,100% 33%,100% 67%,67% 67%,67% 100%,33% 100%,33% 67%,0 67%,0 33%,33% 33%)"});
+    prize.append(star);
+    star.animate([{transform:"scale(0)"},{transform:"translateY("+(i%2?25:-30)+"px)"},{transform:"translateY("+(i%2?37:-45)+"px) scale(0)"}],
+      {delay:140+i*36,duration:450,fill:"both"});
+  }
+  // Finishing the prize cannot depend on a visible browser animation.
+  flight.onfinish=flight.oncancel=()=>prize.remove();
+  setTimeout(award,940);
+  return true;
+}
+function awardJackpot(winner,day) {
+  partyLock(()=>{
+    const state=games();
+    if(day!==dayKey() || state.jackpots?.includes(winner))return;
+    (state.jackpots??=[]).push(winner);
+    partySave();
+  });
+}
 function fitHelmet() {
   const name = games().crown;
   const seats = [
@@ -535,6 +598,13 @@ function fitHelmet() {
   seats.forEach((seat, i) => {
     const svg = seat.querySelector(".machine"),
       old = svg?.querySelector(".melonHelmet");
+    const member=seat.matches(".miniMe")?me:members[i];
+    const prize=svg?.querySelector(".jackpotChain");
+    if(!member || !games().jackpots?.includes(member.id??member.name))prize?.remove();
+    else if(svg&&!prize){
+      svg.insertAdjacentHTML("beforeend",jackpotArt());
+
+    }
     if (
       !name ||
       (seat.matches(".miniMe") ? me.name : members[i]?.name) !== name
@@ -562,7 +632,7 @@ function partyAudio(id, g) {
     heardRounds.delete(id);
     return;
   }
-  const signal = [g.phase, g.rev, g.type === 4 && Date.now() >= g.bite].join(
+  const signal = g.phase==="wait" ? "wait" : [g.phase, g.rev, g.type === 4 && Date.now() >= g.bite].join(
     "/",
   );
   if (heardRounds.get(id) === signal) return;
@@ -581,7 +651,7 @@ function partyAudio(id, g) {
   else if (g.phase === "fruit") toySound("melonHit");
   else if (g.phase === "play")
     toySound(g.type === 11 && g.miss >= 0 ? "patchMiss" : "play" + g.type);
-  else if (g.phase === "wait") toySound("seat");
+  else if (g.phase === "wait" && g.type!==10) toySound("play"+g.type);
 }
 function paintParty() {
   const records = games().rounds,
@@ -704,6 +774,11 @@ function paintParty() {
     ) + "px";
 }
 function gameSetup() {
+  const prizes = new MutationObserver(()=>{
+    if(games().jackpots?.length)fitHelmet();
+  });
+  for(const id of ["desks","mini"])if($(id))prizes.observe($(id),{childList:true,subtree:true});
+  fitHelmet();
   window.addEventListener("storage", (e) => {
     if (e.key !== partyKey()) return;
     partyCache = null;

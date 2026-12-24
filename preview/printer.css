@@ -1,40 +1,57 @@
+#cabin .deskTray .playmat .placed.binOpen {
+  clip-path:none;
+  overflow:visible;
+  pointer-events:none;
+  z-index:13002;
+}
+#cabin .placed.binOpen > svg:first-child {opacity:0}
+#cabin .deskTray .playmat .placed.binOpen {
+  background:center bottom / 76% 57% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 11' preserveAspectRatio='none' shape-rendering='crispEdges'%3E%3Cpath fill='%23262b41' d='M0 0h16v6h-1v3h-1v2H2V9H1V6H0z'/%3E%3Cpath fill='%232d766b' d='M1 0h14v5h-1v3h-1v2H3V8H2V5H1z'/%3E%3Cpath fill='%2379dfce' d='M3 1h2v7H3zm4 0h2v8H7zm4 0h2v7h-2z'/%3E%3C/svg%3E");
+}
+.placed.binOpen::before,.placed.binTarget::after {
+  content:"";
+  position:absolute;
+  pointer-events:none;
+  image-rendering:pixelated;
+  background:center / 100% 100% no-repeat;
+}
+.placed.binOpen::before {
+  inset:-12% -12% 35%;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 12' preserveAspectRatio='none' shape-rendering='crispEdges'%3E%3Cpath fill='%23262b41' d='M4 0h16v1h3v2h1v6h-2v2h-3v1H5v-1H2V9H0V3h1V1h3z'/%3E%3Cpath fill='%232d766b' d='M1 5h22v3h-2v2h-3v1H6v-1H3V8H1z'/%3E%3Cpath fill='%2379dfce' d='M5 1h14v1h3v2h1v2h-2v2h-3v1H6V8H3V6H1V4h1V2h3z'/%3E%3Cpath fill='%231a142a' d='M6 2h12v1h3v3h-3v1H6V6H3V3h3z'/%3E%3Cpath fill='%23fff9ec' d='M3 6h3v1H3zm3 1h9v1H6z'/%3E%3C/svg%3E");
+}
+.placed.binTarget::after {
+  inset:-58% 28% 80%;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 12' shape-rendering='crispEdges'%3E%3Cpath fill='%23262b41' d='M3 0h5v5h3v2h-1v1H9v1H8v1H7v1H6v1H5v-1H4v-1H3V9H2V8H1V7H0V5h3z'/%3E%3Cpath fill='%23ffdb58' d='M4 1h3v5h2v1H8v1H7v1H6v1H5V9H4V8H3V7H2V6h2z'/%3E%3C/svg%3E");
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.visuals-off) .placed.binOpen::before {animation:openRim 135ms steps(5)}
+  @keyframes openRim {from{scale:.72 .26}}
+}
 .photoLab {
   text-align: center;
   padding: 8px 0;
 }
 .photoLab .paperFeed {
-  height: 166px;
+  height: 138px;
   position: relative;
-  background: #27233d;
   overflow: hidden;
-  border: 3px solid #16152a;
+  background: #f7d8a4;
+  border: 3px solid #392843;
+  box-shadow: inset 0 -12px #dca578;
 }
-.paperFeed .toy {
-  width: 136px;
-  margin: 6px auto;
+.photoLab .paperFeed .toy {
+  display: block;
+  width: 160px;
+  height: 128px;
+  margin: 2px auto;
+  filter: none;
 }
-.paperFeed .outlet {
-  position: absolute;
-  top: 72px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 100px;
-  height: 85px;
-  overflow: hidden;
-  background: #27233d;
-  border-top: 4px solid #181429;
-}
-.outlet img {
+.photoLab .photoDrop img:not([hidden]) {
+  display: block;
   width: 100%;
-  image-rendering: pixelated;
-}
-.photoLab.printing .outlet {
-  animation: printShake 0.16s steps(2) infinite;
-}
-@keyframes printShake {
-  50% {
-    margin-left: 1px;
-  }
+  height: min(24vh, 180px);
+  object-fit: contain;
+  image-rendering: auto;
 }
 #popup .photoDrop {
   display: block;
@@ -48,20 +65,9 @@
   margin-top: 6px;
   opacity: 0.8;
 }
-#popup .photoDrop.over,
-#popup .destinations [aria-pressed="true"] {
+#popup .photoDrop.over {
   background: #ffcf74;
   color: #30223c;
-}
-.destinations {
-  display: flex;
-  gap: 4px;
-  margin: 10px 0;
-}
-#popup .destinations button {
-  flex: 1;
-  padding: 8px 3px;
-  font-size: 13px;
 }
 .photoLab p {
   font-size: 13px;
@@ -73,29 +79,89 @@
 #cabin .placed.pinnedPrint {
   display: none !important;
 }
-#cabin .boardProp .boardPhoto {
+#cabin .boardProp img.boardPhoto {
   position: absolute;
-  width: 58%;
-  height: auto;
-  left: 21%;
-  top: 18%;
-  transform: rotate(-5deg);
+  object-fit: contain;
   pointer-events: none;
-}
-.boardPrints {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px;
-}
-.boardPrints img {
-  width: 104px;
-  image-rendering: pixelated;
-  display: block;
-}
-.boardPrints:empty {
-  display: none;
+  transform: none;
+  image-rendering: auto;
 }
 #cabin .boardProp.printTarget {
   outline: 3px dashed #ffda84;
 }
+
+.playmat .placed.printPhoto img {
+  image-rendering: auto;
+}
+#cabin .playmat .placed.printPhoto.smallPrint img {
+  width:auto;height:auto;max-width:35px;max-height:29px;
+}
+#cabin .studio .deskTray button.printPhoto.onRack:not(.movingProp) {
+  padding: 5px 5px 9px;
+  box-sizing: border-box;
+  transform: translate(-50%,-100%) !important;
+}
+#cabin .studio .printPhoto.onRack:not(.movingProp) img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(var(--rack-w) - 10px);
+  transform: none;
+  box-shadow: 0 0 0 1px #fff0bc, 0 0 0 3px #c87b48,
+    0 -1px 0 3px #ffcf82, 0 1px 0 3px #764039, 0 0 0 5px #392236;
+}
+#cabin .printPhoto.onRack:not(.movingProp)::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 52%;
+  height: 5px;
+  background: #e4a35a;
+  border: 1px solid #392236;
+  box-sizing: border-box;
+  box-shadow: inset 0 -1px #894239, 0 1px #512c3a;
+  clip-path: polygon(0 0,100% 0,100% 100%,74% 100%,74% 35%,26% 35%,26% 100%,0 100%);
+}
+.playmat .placed.freshPrint:not(.web-rendered) img {
+  animation: paperPending 1.5s step-end;
+}
+@keyframes paperPending {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The clip and the hung frame share one pivot on the actual cable. */
+#cabin .printPeg:not([hidden]),#cabin .studio .deskTray button.printPhoto.onWire:not(.movingProp){
+  position:absolute;left:var(--peg-x)!important;top:var(--peg-y)!important;
+  width:54px;height:58px;transform:translateX(-50%)!important;
+  transform-origin:50% 0;z-index:9;padding:12px 4px 2px;box-sizing:border-box;
+  background:none;border:none;box-shadow:none;
+}
+#cabin .printPeg{pointer-events:none;visibility:visible}
+#cabin .printPeg::before,#cabin .printPhoto.onWire:not(.movingProp)::before{
+  content:"";position:absolute;left:calc(50% - 4px);top:-5px;
+  width:8px;height:19px;background:#ffbc64;box-shadow:0 0 0 2px #392236,
+    inset 2px 0 #ffe6a3,inset -2px 0 #c76b39,inset 0 -4px #db8643;z-index:2;
+}
+#cabin .printPeg::after,#cabin .printPhoto.onWire:not(.movingProp)::after{
+  content:"";position:absolute;left:calc(50% - 3px);top:2px;width:6px;height:4px;
+  background:#754137;box-shadow:inset 0 2px #ffe2a1;z-index:3;
+}
+#cabin .printPeg:not([hidden])::before{
+  scale:1.25;box-shadow:0 0 0 2px #392236,0 0 0 4px #fff3ac,inset -2px 0 #c76b39;
+}
+#cabin .studio .deskTray .printPhoto.onWire:not(.movingProp) img{
+  display:block;margin:0 auto;width:auto;height:auto;max-width:44px;max-height:37px;
+  transform:none;box-shadow:0 0 0 2px #fff1c8,0 0 0 4px #c57a46,0 0 0 6px #382037,0 4px 0 5px #341e3544;
+}
+@media(prefers-reduced-motion:no-preference){
+ html:not(.visuals-off) #cabin .onWire.wireLanding:not(.movingProp){animation:pegSwing .68s ease-out}
+}
+@keyframes pegSwing{0%{rotate:-9deg}32%{rotate:6deg}60%{rotate:-3deg}82%{rotate:1deg}100%{rotate:0deg}}
+
+#cabin .playmat .placed[data-prop="112"]:not(.onRack){width:72px;height:58px}
+
+#cabin .placed.eveningLamp[data-lamp="false"]:not(.web-rendered) .toy{filter:brightness(.58)}

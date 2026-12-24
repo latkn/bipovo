@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { voiceFault } from "./voiceDiagnostics";
 export const isHost = (base: string) => base.startsWith("efir-host://");
 export const isPeer = (base: string) =>
   base.startsWith("efir://") || isHost(base);
@@ -33,10 +34,15 @@ export class PeerSession {
     });
   }
   send(s: string) {
+    const value = JSON.parse(s);
+    const voice = value.op === "rtp";
     void invoke("office_send", {
       session: this.session,
-      value: JSON.parse(s),
-    }).catch(() => this.close());
+      value,
+    }).catch(() => {
+      if (voice && this.readyState === 1) voiceFault("voiceSend");
+      this.close();
+    });
   }
   close() {
     if (this.readyState !== 1) return;

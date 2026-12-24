@@ -116,17 +116,21 @@ try {
   assert.equal(await duck.count(),1);
   await moveTo("b");
   assert.equal(await duck.evaluate(el=>el.style.left),"20%");
+  const startX=await duck.evaluate(el=>el.getBoundingClientRect().left);
   await p.evaluate(()=>{
     const packet=eventsOut.find(e=>e.op==="toy" && e.value.data.kind==="drag").value.data;
     window.tableEvent({room:"b",from:"2",data:{...packet,rev:data.scene.rev}});
   });
-  assert.equal(await duck.evaluate(el=>el.getAnimations().some(a=>a.effect.getKeyframes().some(k=>k.translate))),false);
-  assert.ok(await duck.evaluate(el=>{
+  assert.equal(await p.evaluate(()=>window.hasTableMotion()),false);
+  assert.equal(await duck.evaluate(el=>el.getBoundingClientRect().left),startX);
+  await p.evaluate(()=>{
     const packet=eventsOut.find(e=>e.op==="toy" && e.value.data.kind==="drag").value.data;
-    window.tableEvent({room:"b",from:"2",data:{...packet,hut:"b",rev:data.scene.rev}});
-    return el.getAnimations().some(a=>a.effect.getKeyframes().some(k=>k.translate));
-  }));
+    window.tableEvent({room:"b",from:"2",data:{...packet,hut:"b",x:65,rev:data.scene.rev}});
+  });
+  await p.waitForFunction(x=>document.querySelector('.placed[data-prop="100"]').getBoundingClientRect().left>x+50,startX);
+  assert.equal(await duck.evaluate(el=>el.style.left),"20%");
   await moveTo("a");
+  assert.equal(await p.evaluate(()=>window.hasTableMotion()),false);
   await p.evaluate(()=>{
     data.rooms={b:data.rooms.b,a:data.rooms.a,c:data.rooms.c,d:data.rooms.d};
     data.scene.byRoom.a.sky=-99;

@@ -62,3 +62,12 @@
 #radioQuick .soundOutput small {
   color: #d8d1e9;
 }
+.micCheck{display:grid;gap:6px;margin:0 0 15px}
+.micCheck small{font-size:12px;line-height:1.4}
+#popup .fastVoice{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center;margin:0 0 15px;font-size:14px;cursor:pointer}
+#popup .fastVoice input{width:16px;height:16px;margin:0;accent-color:#287659}
+#popup .fastVoice small{grid-column:2;font-size:12px;line-height:1.4}
+#popup .micCheck button{background:#80dfbb;color:#30223a;border:2px solid #392136;box-shadow:inset 0 2px #c5ffcf,inset 0 -3px #419377;padding:9px;font-weight:800;border-radius:4px}
+#popup .micCheck button[aria-pressed=true]{background:#ffbf77;box-shadow:inset 0 2px #ffe4a0,inset 0 -3px #d78252}
+#cabin #desks .seat > .voiceGap{position:absolute;top:calc(49px + var(--rise,0px));left:calc(50% - 60px);width:28px;line-height:0;z-index:6;pointer-events:auto}
+.voiceGap svg{width:100%;height:auto}

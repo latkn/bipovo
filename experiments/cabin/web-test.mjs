@@ -50,6 +50,13 @@ try {
         const r = await el.boundingBox();
         return [r.x + r.width / 2, r.y + r.height / 2];
       };
+      // Leave space for the full push away from the left-hand obstruction.
+      await p.evaluate(()=>{
+        layout(me.room).objects.find(o=>o.id===1).x=35;
+        renderDecor();
+      });
+      await base.waitFor();
+      await p.waitForTimeout(300);
       const [x0, y0] = await center(base);
       const drag = async (x, y) => {
         await p.mouse.move(...(await center(duck)));

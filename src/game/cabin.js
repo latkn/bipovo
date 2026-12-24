@@ -26,21 +26,35 @@ globalThis.BipovoCabin = (() => {
     };
   }
 
-  function pack(title, ids, snapshot, pins) {
+  // Keep runtime flags and animation state out of the server's strict schema.
+  const roomFields = "name symbol sky left right picture lampReady boardStored boardTable day deckState tapeX tapeY spent transfers craterX".split(" ");
+  const itemFields = "id x y duckRight pinnedPrint wireX rackX smallPrint magic spent bites result roll".split(" ");
+  function pick(source, keys) {
+    const data = {};
+    for (const key of keys) if (source[key] !== undefined) data[key] = source[key];
+    return data;
+  }
+  function pack(title, ids, snapshot, pins, supportsBall = true) {
     return {
       title,
       library: snapshot.library,
       byRoom: Object.fromEntries(
         ids.map((id, i) => {
           const room = snapshot.rooms[i];
-          return [
-            id,
-            {
-              ...room,
-              objects: room.objects?.map(({ arrives, ...item }) => item),
-              stickies: pins(id),
-            },
-          ];
+          const wire = pick(room, roomFields);
+          wire.objects = room.objects?.map(item => pick(item, itemFields));
+          if (room.slots) {
+            const available = new Set(wire.objects?.filter(o => !o.pinnedPrint && o.wireX == null).map(o => o.id));
+            if (room.deckState !== "stored") available.add(6);
+            wire.slots = room.slots.slice(0,12).map(slot => available.delete(slot) ? slot : null);
+          }
+          const spot = room.ballSpot;
+          if (supportsBall && Number.isFinite(spot?.x) && Number.isFinite(spot?.y)) {
+            const bound = n => Math.max(0, Math.min(100, n));
+            wire.ballSpot = { x: bound(spot.x), y: bound(spot.y) };
+          }
+          wire.stickies = pins(id);
+          return [id, wire];
         }),
       ),
     };

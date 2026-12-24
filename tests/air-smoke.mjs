@@ -73,12 +73,21 @@ try {
   assert.match(await p.innerText(".airMenu small"),/обновить/);
   await p.keyboard.press("Escape");
   await p.evaluate(()=>{data.airSupported=true;efirUpdate(data)});
+  await p.evaluate(()=>{data.speaking=[];efirUpdate(data)});
+  await p.waitForTimeout(600);
+  await p.click('.airStrip [data-emote="33"]');
+  assert.deepEqual(await p.evaluate(()=>eventsOut.filter(e=>e.op==="air").at(-1).value),{op:"reaction",target:"2",index:33,room:"a"});
+  await p.waitForTimeout(350);
+  await p.click('.airStrip.afterSpeech [data-emote="3"]');
+  assert.deepEqual(await p.evaluate(()=>eventsOut.filter(e=>e.op==="air").at(-1).value),{op:"reaction",target:"2",index:3,room:"a"});
+  await p.evaluate(()=>{data.speaking=["2"];efirUpdate(data)});
+  await p.waitForTimeout(350);
   await p.click('.airStrip [data-emote="12"]');
-  assert.deepEqual(await p.evaluate(()=>eventsOut.find(e=>e.op==="air").value),{op:"reaction",target:"2",index:12,room:"a"});
+  assert.deepEqual(await p.evaluate(()=>eventsOut.filter(e=>e.op==="air").at(-1).value),{op:"reaction",target:"2",index:12,room:"a"});
   await p.evaluate(()=>efirNotify("air",{type:"reaction",room:"a",from:"1",target:"2",index:12}));
   await p.waitForSelector(".throwLayer");
   await p.click(".airMore");
-  assert.equal(await p.locator(".airMenu button").count(),15);
+  assert.equal(await p.locator(".airMenu button").count(),17);
   await p.keyboard.press("Escape");
   await p.evaluate(()=>{
     data.speaking=[];
@@ -87,6 +96,8 @@ try {
     efirUpdate(data);
     efirNotify("air",{type:"listener",room:"a",dj:"1",from:"2",playing:true});
   });
+  await p.mouse.move(2,2);
+  await p.waitForSelector(".airStrip",{state:"detached",timeout:9500});
   await p.hover(".tape .airCount");
   assert.match(await p.innerText(".tape .earList"),/Аня/);
   await p.evaluate(()=>efirNotify("air",{type:"listener",room:"a",dj:"1",from:"2",playing:false}));
