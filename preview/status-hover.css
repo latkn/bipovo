@@ -43,4 +43,4 @@
     75% { scale: 1.035 1.035; }
   }
 }
-#cabin #desks .myDevice { cursor: default; }
+#cabin #desks .myDevice { cursor: var(--cursor-default, default); }

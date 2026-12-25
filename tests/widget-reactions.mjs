@@ -71,6 +71,10 @@ try {
   });
   const own=p.locator("#desks .seat .machine").first();
   await own.click({button:"right"});
+  await p.waitForSelector("#message");
+  assert.equal(await p.locator(".modeCards").count(),0);
+  await p.keyboard.press("Escape");
+  await own.click();
   assert.equal(await p.locator(".airMenu button").count(),15);
   await p.click('.airMenu [data-emote="15"]');
   await p.waitForSelector(".throwLayer");

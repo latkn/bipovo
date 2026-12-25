@@ -3,7 +3,8 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: "msedge" });
 try {
-  const p = await browser.newPage({ viewport: { width: 904, height: 680 } });
+  const context = await browser.newContext({ viewport: { width: 904, height: 680 } });
+  const p = await context.newPage();
   const errors = [];
   p.on("pageerror", (e) => {
     errors.push(e.message);
@@ -18,7 +19,7 @@ try {
     "style-src 'self'",
     "style-src 'self' 'nonce-Ymlwb3Zv'",
   );
-  await p.route("http://localhost:14642/**", async (route) => {
+  await context.route("http://localhost:14642/**", async (route) => {
     const name = new URL(route.request().url()).pathname.slice(1);
     if (!/^[a-z0-9.-]+$/.test(name)) return route.abort();
     const file = "public/studio/" + name;
@@ -74,6 +75,31 @@ try {
     data.scene={rev:4,library:[],byRoom:{a:{sky:3,left:0,right:6,objects:[{id:100,x:27,y:42},{id:104,x:73,y:60}]}}};
     efirUpdate(data);
   });
+  await p.route("**/tabby.js",route=>route.fulfill({path:"src/game/pixi/tabby.js"}));
+  await p.addScriptTag({url:"/tabby.js"});
+  // A purr outlasts the start of the exit. Check the actual canvas, not just CSS.
+  await p.evaluate(()=>{
+    const now=Date.now();
+    data.online=true;
+    data.catVisit={room:"a",start:now-4000,rise:now+60000};
+    efirUpdate(data);
+  });
+  const kitty=p.locator("#kitty");
+  await p.click('#kitty[data-visit="nap"]');
+  const pose=async (visit,kind)=>{
+    await p.waitForSelector('#kitty[data-visit="'+visit+'"]');
+    const matches=await kitty.evaluate((el,kind)=>{
+      const actual=el.querySelector("canvas.tabby").toDataURL();
+      return Array.from({length:8},(_,i)=>window.tabbyFrame(kind,i).toDataURL()).includes(actual);
+    },kind);
+    assert.ok(matches,visit+" should display "+kind);
+  };
+  await pose("nap","pet");
+  await p.evaluate(()=>{data.catVisit.rise=Date.now();efirUpdate(data)});
+  await pose("rise","curl");
+  await pose("leave","walk");
+  await p.waitForSelector('#kitty[data-visit="gone"]',{state:"attached"});
+  await p.evaluate(()=>{data.catVisit=null;efirUpdate(data)});
   const positions=()=>p.evaluate(()=>snapshot().rooms[0].objects.map(({id,x,y})=>[id,x,y]));
   const before=await positions();
   assert.deepEqual(before.slice(0,2),[[100,27,42],[104,73,60]]);
@@ -88,9 +114,9 @@ try {
     },n);
     assert.equal(await p.locator("[data-cabin-slot]:visible").count(),Math.min(n,3));
     assert.equal(await p.locator(".door:visible").count(),Math.min(n,3));
-    assert.match(await p.locator("#who").textContent(),/В деревне · 2/);
-    assert.equal(await p.locator(".door small").first().textContent(),"· 2");
-    if(n>1)assert.equal(await p.locator(".door small").nth(1).textContent(),"· 0");
+    assert.match(await p.locator("#who").textContent(),/Онлайн 2/);
+    assert.equal(await p.locator(".door small").first().textContent(),"· 1");
+    if(n>1)assert.equal(await p.locator(".door").nth(1).locator("small").count(),0);
     await p.keyboard.press("Escape");
     assert.equal(await p.locator(".signboard").isVisible(),n>1);
     assert.equal(await p.locator(".signboard [data-hint]").count(),n>1?2:0);
@@ -153,6 +179,19 @@ try {
   assert.equal(await p.locator(".alarmGhost span").getAttribute("data-label"),"30:01");
   await p.mouse.move(2,2);await p.mouse.up();
   assert.equal(await clock.evaluate(el=>getComputedStyle(el).opacity),"1");
+  for(const table of [placedAlarm.table,null]){
+    await p.evaluate(table=>{data.engine.rhythm.alarms.a.table=table;efirUpdate(data)},table);
+    await clock.dragTo(p.locator(".chest").first());
+    const removed=await p.evaluate(()=>eventsOut.filter(e=>e.op==="alarm").at(-1).value);
+    assert.equal(removed.remove,true);
+    assert.equal(removed.room,"a");
+    await p.evaluate(()=>{data.engine.rhythm.alarms={};efirUpdate(data)});
+    await clock.waitFor({state:"hidden"});
+    await p.locator(".chest").first().click();
+    await p.locator("#alarmItem").waitFor();
+    await p.keyboard.press("Escape");
+    await p.evaluate(()=>{data.engine.rhythm.alarms.a={minutes:45,slot:4};efirUpdate(data)});
+  }
   await p.click("#shelfAlarm");
   await p.click("#alarmChoice");
   assert.equal(await p.evaluate(()=>eventsOut.find(e=>e.op==="clock-select").value),"a");
@@ -166,5 +205,28 @@ try {
   await p.locator(".roomList button").filter({hasText:"Birch"}).waitFor();
   assert.ok(await p.locator('#content > [data-act="archive"]:last-child').count());
   await p.screenshot({path:".tmp-huts-new.png"});
+  // A freshly opened break window needs a snapshot even without a new roster event.
+  const rest=await context.newPage();
+  rest.setDefaultTimeout(7500);
+  rest.on("pageerror",error=>errors.push(error.message));
+  await rest.goto("http://localhost:14642/index.html?rest");
+  await rest.evaluate(()=>window.efirRest({current:1,left:295,cfg:{duration:[0,300],mode:"paused"}}));
+  const checkLights=async active=>{
+    await rest.waitForFunction(active=>{
+      const houses=[...document.querySelectorAll(".restArt [data-cabin-slot]")];
+      return houses.length===3 && document.querySelectorAll(".restSign").length===3 &&
+        houses.every((house,i)=>{
+          const lit=getComputedStyle(house.querySelector(".windowPane")).fill!=="rgb(41, 41, 66)";
+          const smoke=getComputedStyle(house.querySelector(".puff")).display!=="none";
+          return lit===(i===active) && smoke===lit;
+        });
+    },active);
+  };
+  await checkLights(0);
+  await p.evaluate(()=>{data.peers[1].room="b";efirUpdate(data)});
+  await checkLights(1);
+  await p.evaluate(()=>{data.peers=[data.peers[0]];efirUpdate(data)});
+  await checkLights(-1);
+  await rest.close();
   assert.deepEqual(errors,[]);
 } finally { await browser.close(); }

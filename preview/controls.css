@@ -37,7 +37,7 @@
   scrollbar-color: #9187ae #29243b;
 }
 #radioQuick summary {
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   padding: 7px 0;
   color: #ddd4fc;
   font-size: 13px;
@@ -100,7 +100,7 @@
     inset 0 -3px var(--base),
     0 2px var(--edge);
   font-weight: 800;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
 }
 #popup:not(.restFull)
   #content
@@ -140,7 +140,7 @@
   height: 26px;
   margin: 0;
   padding: 0;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   background: #a66a60;
   border: 2px solid var(--edge);
   border-radius: 3px;
@@ -193,7 +193,7 @@
   padding: 10px;
 }
 #popup #villageTones summary {
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   font-weight: 800;
 }
 #popup #villageTones .gameLevel {

@@ -2,13 +2,39 @@
   window.decorateVillageRest = () => {
     const scene = document.querySelector(".restScene");
     const sky = document.querySelector("#town .sky")?.cloneNode(true);
-    const land = document.querySelector("#town .land")?.cloneNode(true);
-    if (!scene || !sky || !land) return;
+    if (!scene || !sky) return;
     sky.setAttribute("aria-hidden", "true");
-    land.setAttribute("aria-hidden", "true");
-    scene.querySelector(".restArt").replaceChildren(land);
     scene.prepend(sky);
     scene.querySelector("h2").innerHTML = heading("Бипово отдыхает");
+    const art=scene.querySelector(".restArt");
+    const title=document.createElement("div");
+    title.className="restVillageTitle";
+    art.before(title);
+    let cabins=[], start=0, signature;
+    const paint=()=>window.paintRestVillage(art,cabins,start);
+    paint();
+    transport.onmessage=window.showRestVillage=({data})=>{
+      if(data.op!=="restVillage")return;
+      const next=JSON.stringify(data.value);
+      if(next===signature)return;
+      signature=next;
+      if(title.textContent!==data.value.title)start=0;
+      title.textContent=data.value.title || "";
+      cabins=data.value.cabins;
+      if(start>=cabins.length)start=0;
+      paint();
+    };
+    transport.postMessage({op:"requestRestVillage"});
+    // Use the existing clock, including when several monitors show the break.
+    let page;
+    window.restVillageTick=left=>{
+      const next=Math.floor(left/10);
+      if(page!==undefined && page!==next && cabins.length>3){
+        start=start+3<cabins.length?start+3:0;
+        paint();
+      }
+      page=next;
+    };
   };
 
   let last;

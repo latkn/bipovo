@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 export const win = getCurrentWindow(),
   label = win.label;
 export type Config = {
+  choose_breaks?: boolean;
   every: number[];
   duration: number[];
   enabled: boolean[];

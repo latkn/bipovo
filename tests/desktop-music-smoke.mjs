@@ -213,7 +213,7 @@ try {
   );
   await host.evaluate(() => {
     close();
-    run("sound");
+    run("tones");
   });
   assert.deepEqual(await host.locator("#villageTones input").evaluateAll(inputs=>inputs.map(el=>el.dataset.cue).sort()),["arrive","room","back","wave","meow","prepare","overrun","breakStart","breakEnd","toys","level"].sort());
   assert.deepEqual(errors, []);

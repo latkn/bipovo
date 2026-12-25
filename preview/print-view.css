@@ -15,7 +15,7 @@ dialog.printViewer[open] {
   position:absolute;display:grid;place-items:center;right:-14px;
   min-width:33px;height:33px;padding:0 6px;
   border:3px solid #392637;border-radius:2px;box-shadow:0 3px #392637;
-  background:#ffce85;color:#392637;cursor:pointer;
+  background:#ffce85;color:#392637;cursor:var(--cursor-pointer, pointer);
 }
 .printViewer .viewClose {top:-14px;font:bold 22px/1 monospace}
 .printViewer .photoDelete {bottom:-7px;right:-9px;min-width:25px;height:25px;padding:0 3px;background:#eda589}
@@ -40,7 +40,7 @@ dialog.printViewer[open] {
   border: 0;
   padding: 0;
   background: none;
-  cursor: grab;
+  cursor: var(--cursor-grab, grab);
   touch-action: none;
   width: 64px;
   height: 56px;

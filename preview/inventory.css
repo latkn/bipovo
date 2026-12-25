@@ -1,9 +1,9 @@
-#cabin .seat .mood {
+#cabin .seat .mood, #bipGuide .guideBip .mood {
   --paper: #fff1cf;
   --edgeInk: #2c1f35;
   color: #301f32;
 }
-#cabin .seat .mood span {
+#cabin .seat .mood span, #bipGuide .guideBip .mood span {
   color: #301f32;
   text-shadow: none;
 }
@@ -89,7 +89,7 @@
 #cabin .studio .deskTray .boardProp {
   width: 77px;
   height: 62px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
 }
 
 #popup:not(.restFull),
@@ -442,12 +442,12 @@ body:has(#cabin) {
   bottom: 13px;
 }
 #cabin .studio .deskTray .tape {
-  cursor: grab;
+  cursor: var(--cursor-grab, grab);
   user-select: none;
   touch-action: none;
 }
 #cabin .studio .deskTray .tape:active {
-  cursor: grabbing;
+  cursor: var(--cursor-grabbing, grabbing);
 }
 #cabin .studio .deskTray .tape > * {
   pointer-events: none;
@@ -638,7 +638,7 @@ body:has(#cabin) {
   background:#fff5;
   outline:1px dashed #61364680;
   touch-action:none;
-  cursor:crosshair;
+  cursor:var(--cursor-crosshair, crosshair);
 }
 .inkTools {display:flex;gap:8px;justify-content:center;margin:10px 0;flex-wrap:wrap}
 #board .inkTools button,#board #pinPencil {
@@ -796,7 +796,7 @@ body:has(#cabin) {
   }
 }
 #board .sticky {
-  cursor: grab;
+  cursor: var(--cursor-grab, grab);
   touch-action: pan-y;
   user-select: none;
 }

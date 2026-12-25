@@ -189,12 +189,59 @@ function showLandings(){
     }else flyItem(id,entry.power,true);
   }
 }
+// The kicker alone resolves collisions and saves the final layout. Other
+// clients animate the same launch and transient pushes without editing the desk.
+window.publishRebound=(active,event)=>{
+  if(!model || model.solo || widgetOnly || rooms.length!==1)return;
+  if(event.shot){
+    active.token=crypto.randomUUID();
+    active.rev=lastVersion;
+  }
+  if(active.rev===lastVersion)emit("rebound",{rev:active.rev,token:active.token,...event});
+};
+function receiveRebound(m,sender){
+  if(rooms.length!==1 || m.room!==me.room || m.rev!==lastVersion || ball?.room!==me.room ||
+    !sender || sender===model.id || typeof m.token!=="string" || m.token.length>64 ||
+    document.hidden || !$("town").hidden || !gameMotion())return;
+  if(!flight){
+    if(!Array.isArray(m.shot)||m.shot.length!==2||!m.shot[0]||
+      !m.shot.every(v=>Number.isInteger(v)&&Math.abs(v)<=100)||
+      !Array.isArray(m.limits)||m.limits.length!==5||
+      !m.limits.every(v=>Number.isFinite(v)&&Math.abs(v)<=32768))return;
+    const [left,right,top,min,max]=m.limits;
+    if(left>=0||right<=0||top>=0||min<left||max>right||min>max)return;
+    const el=document.querySelector(".deskTray .football:not([hidden]):not(.aiming)");
+    if(!el||el.matches(":active"))return;
+    animateBall(false,m.shot,true,{sender,token:m.token,rev:m.rev,limits:m.limits});
+    return;
+  }
+  if(flight.sender!==sender||flight.token!==m.token||!Array.isArray(m.pushed))return;
+  const mat=document.querySelector(".deskTray .playmat");
+  if(!mat)return;
+  const desk=layout(me.room);
+  for(const entry of m.pushed.slice(0,128)){
+    if(!Array.isArray(entry)||entry.length!==3)continue;
+    const [id,x,y]=entry;
+    if(!Number.isInteger(id)||![x,y].every(n=>Number.isInteger(n)&&n>=0&&n<=100000))continue;
+    const i=desk.objects.findIndex(o=>o.id===id&&!o.pinnedPrint&&o.wireX==null);
+    const node=mat.querySelector('.placed[data-object="'+i+'"]:not(.onRack)');
+    if(!node||node===dragging?.el)continue;
+    const style=getComputedStyle(node);
+    const start={left:style.left,top:style.top};
+    flight.effects.get(node)?.cancel();
+    const animation=node.animate([start,{left:x/1000+"%",top:y/1000+"%"}],
+      {duration:160,easing:"cubic-bezier(.15,.7,.25,1)",fill:"forwards"});
+    flight.effects.set(node,animation);
+    node.dispatchEvent(new Event("table-motion",{bubbles:true}));
+  }
+}
 async function tableReceive(evt){
   if(!model||widgetOnly||!evt?.data)return;
   const room=keys.indexOf(evt.room);
   if(room<0)return;
   const m={...evt.data,room,from:room};
   if(m.day!==dayKey()||m.scope!==scope())return;
+  if(m.kind==="rebound")return receiveRebound(m,evt.from);
   if(m.kind==="drag")return showMotion(m);
   if(m.kind==="carry"||m.kind==="parcel"){
     if(m.destination!=null)m.to=keys.indexOf(m.destination);
@@ -256,6 +303,7 @@ window.remapPrints=(before,after)=>{
 };
 window.tableSync=data=>{
   const reset=partyOffice!==data.id;
+  if(flight?.rev!=null&&(reset||flight.rev!==lastVersion))stopBall();
   for(const [el,state] of motions){
     if(reset||!el.isConnected||state.rev!==lastVersion||state.hut!==keys[me.room])stopMotion(el);
   }

@@ -1002,6 +1002,9 @@ impl Hub {
                 }
                 let mut reply = None;
                 match op.as_str() {
+                    "alarm" if room==p.room && o.rooms.contains_key(&room) && v["remove"]==true => {
+                        o.alarms.remove(&room);
+                    }
                     "alarm" if room==p.room && o.rooms.contains_key(&room) => {
                         let minutes=match v["minutes"].as_u64() {
                             Some(n @ (25|30|45|50))=>n as u32,
@@ -1101,6 +1104,13 @@ impl Hub {
                     _ => return Err("Действие недоступно"),
                 }
                 self.save(oid, o).await?;
+                if op == "alarm" && v["remove"] == true {
+                    for peer in self.live.get_mut(oid).unwrap().values_mut() {
+                        if peer.rhythm == v["room"] {
+                            peer.rhythm.clear();
+                        }
+                    }
+                }
                 if op == "role" {
                     if let Some(p) = self.live.get_mut(oid).unwrap().get_mut(&target) {
                         p.role = self.offices[oid]
@@ -1405,6 +1415,38 @@ mod tests {
             assert!(h.live["v"].contains_key("owner"));
             assert_eq!(h.offices["v"].members.len(), 2);
         }
+    }
+
+    #[tokio::test]
+    async fn store_alarm_in_current_room_only() {
+        let shared = Hub::local(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+        let mut h = shared.lock().await;
+        h.save("v", village_fixture()).await.unwrap();
+        let mut clients = Vec::new();
+        for uid in ["owner", "member"] {
+            let (tx, rx) = mpsc::channel(16);
+            h.login(json!({"op":"login","office":"v","token":uid}), tx).await.unwrap();
+            clients.push(rx);
+        }
+        for room in ["a","b"] {
+            h.live.get_mut("v").unwrap().get_mut("owner").unwrap().room = room.into();
+            h.handle("v","owner",json!({"op":"alarm","room":room,"minutes":45,"slot":4})).await.unwrap();
+        }
+        h.live.get_mut("v").unwrap().get_mut("member").unwrap().room = "a".into();
+        h.handle("v","owner",json!({"op":"alarmMember","room":"a"})).await.unwrap();
+        assert!(h.handle("v","member",json!({"op":"alarm","room":"b","remove":true})).await.is_err());
+        for rx in &mut clients { while rx.try_recv().is_ok() {} }
+        h.handle("v","member",json!({"op":"alarm","room":"a","remove":true})).await.unwrap();
+        assert!(h.live["v"]["owner"].rhythm.is_empty());
+        for rx in &mut clients {
+            let frame = std::iter::from_fn(||rx.try_recv().ok()).find(|v|v["type"]=="snapshot").unwrap();
+            assert!(frame["alarms"]["a"].is_null());
+            assert_eq!(frame["alarms"]["b"]["minutes"],45);
+        }
+        let reopened = Hub::local(h.local.take().unwrap()).unwrap();
+        let db = reopened.lock().await;
+        assert!(!db.offices["v"].alarms.contains_key("a"));
+        assert!(db.offices["v"].alarms.contains_key("b"));
     }
 
     #[tokio::test]

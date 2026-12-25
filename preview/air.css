@@ -2,7 +2,7 @@
 .airStrip{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;white-space:nowrap}
 .airStrip[hidden]{display:none}
 .airMenu{position:fixed;z-index:2000}
-body .airChoice,.airRepeat{display:grid;place-items:center;min-height:0;width:34px;height:32px;background:#56384a;border:0;border-bottom:3px solid #24192d;box-shadow:inset 0 2px #89505a;border-radius:4px;padding:4px;cursor:pointer}
+body .airChoice,.airRepeat{display:grid;place-items:center;min-height:0;width:34px;height:32px;background:#56384a;border:0;border-bottom:3px solid #24192d;box-shadow:inset 0 2px #89505a;border-radius:4px;padding:4px;cursor:var(--cursor-pointer, pointer)}
 .airChoice svg,.airBurst svg{width:24px;height:24px;filter:drop-shadow(0 2px #231832)}
 .airChoice:hover,.airChoice:focus-visible{background:#85505a;transform:translateY(-3px)}
 .airStrip b{color:#ffd78b;padding:0 6px}
@@ -17,7 +17,7 @@ body .airChoice,.airRepeat{display:grid;place-items:center;min-height:0;width:34
 .placed[data-prop="199"] svg{width:100%;height:auto}
 .placed[data-prop="199"]:after{content:"";position:absolute;top:15%;right:12%;width:7px;height:7px;background:#ff6b52;box-shadow:0 0 0 2px #351932,0 0 10px #ff8a4c}
 .airRack{display:grid;gap:12px;padding:4px;color:#4c2b36}
-.airRack .cassette{display:flex;gap:12px;align-items:center;background:#f8dfaa;border:2px solid #b57852;box-shadow:0 3px #9f6047,inset 0 3px #fff1bd;text-align:left;min-height:78px;border-radius:5px;padding:8px 12px;color:#452634;width:100%;cursor:pointer}
+.airRack .cassette{display:flex;gap:12px;align-items:center;background:#f8dfaa;border:2px solid #b57852;box-shadow:0 3px #9f6047,inset 0 3px #fff1bd;text-align:left;min-height:78px;border-radius:5px;padding:8px 12px;color:#452634;width:100%;cursor:var(--cursor-pointer, pointer)}
 .cassette>svg{width:64px;flex-shrink:0}
 .cassette span{flex:1}
 .airRack small{display:block;color:#734543;font-size:13px;line-height:1.4;margin-top:3px}
@@ -49,7 +49,7 @@ body .airChoice,.airRepeat{display:grid;place-items:center;min-height:0;width:34
 #popup #deckPanel .lcd .airCount{margin:8px auto 0;font-family:inherit;font-size:15px}
 #cabin .tape .airCount svg,#popup #deckPanel .airCount svg{width:15px;height:15px;display:block}
 
-#cabin .deskTray .tape .airCount,#popup #deckPanel .lcd .airCount{pointer-events:auto!important;cursor:help}
+#cabin .deskTray .tape .airCount,#popup #deckPanel .lcd .airCount{pointer-events:auto!important;cursor:var(--cursor-help, help)}
 #popup #deckPanel .lcd .airCount{position:relative;width:max-content}
 .airCount .earList{position:absolute;bottom:calc(100% + 7px);left:50%;transform:translateX(-50%);z-index:8;pointer-events:none;visibility:hidden;display:grid;gap:7px;min-width:110px;width:max-content;max-width:210px;padding:10px 12px;color:#fff4d6;background:#352239;border:3px solid #211830;box-shadow:inset 0 2px #935c59,0 3px #20132477;font:600 15px/1.1 system-ui;text-align:left;border-radius:5px;letter-spacing:0}
 .airCount:hover .earList{visibility:visible}

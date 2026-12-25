@@ -76,7 +76,7 @@
   width: 66px;
   touch-action: none;
   pointer-events: auto;
-  cursor: grab;
+  cursor: var(--cursor-grab, grab);
 }
 #cabin .instantPrint:hover {
   z-index: 7;

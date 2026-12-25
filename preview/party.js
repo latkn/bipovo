@@ -79,6 +79,10 @@ function seatName(g) {
   for (let i=2; g.players.includes(label); i++) label = name+" ("+i+")";
   return label;
 }
+function melonWaiting(g) {
+  if (!g?.hits?.length) return false;
+  return g.lastId != null ? g.lastId === team[role]?.id : g.hits.at(-1) === actor();
+}
 function participate(id, action, x, expected) {
   const room = me.room, key = team[role]?.id;
   partyLock(() => {
@@ -90,28 +94,20 @@ function participate(id, action, x, expected) {
     if (!who || !whereGame(id) || g?.phase === "spent" || g?.phase === "done")
       return;
     if (id === melonId) {
-      if (g?.hits.includes(who)) return;
+      if (melonWaiting(g) || (expected != null && expected !== (g?.rev ?? 0))) return;
       g ??= all[id] = {
         type: 10,
         phase: "fruit",
         hits: [],
-        limit:
-          1 +
-          randomInt(
-            Math.max(
-              1,
-              Math.min(
-                lab ? 3 : 4,
-                team.filter((p) => !p.away && !p.offline && !stopped(p)).length,
-              ),
-            ),
-          ),
+        limit: team.some((p,i)=>i!==role && p.room===room && !p.offline) ? 2 + randomInt(3) : 1,
         rev: 0,
       };
+      g.lastId = key ?? null;
       g.hits.push(who);
       g.next = t + 1450;
       if (g.hits.length >= g.limit) {
         state.crown = who;
+        state.crownId = key ?? null;
         endParty(g, t, "Арбузный шлем!", [who]);
       }
     } else if (!g) {
@@ -178,18 +174,20 @@ function partyUpdate() {
               !p.offline &&
               !p.away &&
               !stopped(p) &&
-              !h.hits.includes(p.name),
+              p.name !== h.hits.at(-1),
           );
           if (!bot) {
             h.next = now + 4000;
             partySave();
             return;
           }
+          h.lastId = bot.id ?? null;
           h.hits.push(bot.name);
           h.rev++;
           h.next = now + 1450;
           if (h.hits.length >= h.limit) {
             games().crown = bot.name;
+            games().crownId = bot.id ?? null;
             endParty(h, now, "Арбузный шлем!", [bot.name]);
           }
           partySave();
@@ -235,7 +233,7 @@ function armGame(el, id) {
     lastRoom = me.room;
     if (
       id === melonId &&
-      !games().rounds[id]?.hits?.includes(actor()) &&
+      !melonWaiting(games().rounds[id]) &&
       actor()
     ) {
       shown = id;
@@ -434,8 +432,8 @@ function boardGame(g, can, t) {
       gameArt(10) +
       "</div>" +
       action(
-        g.hits.includes(who) ? "Удар уже был" : "Ударить!",
-        g.hits.includes(who),
+        melonWaiting(g) ? "Ход соседа" : "Ударить!",
+        melonWaiting(g),
       )
     );
 }
@@ -478,7 +476,7 @@ function partyMarkup(g, t) {
   const desc = done
     ? g.message
     : k === 10
-      ? gameList[k][1]
+      ? melonWaiting(g) ? "Передай ход" : g.hits.length ? "Твой ход" : gameList[k][1]
       : g.phase === "wait"
         ? joined ? "Место за тобой до конца дня. Игру можно свернуть." : gameList[k][1]
         : !joined
@@ -588,8 +586,78 @@ function awardJackpot(winner,day) {
     partySave();
   });
 }
-function fitHelmet() {
+// The table and the seats can both be redrawn while the rind is in the air.
+function launchRind(origin, helmet) {
+  const target = helmet.getBoundingClientRect();
+  if (!target.width || !origin.width) return;
+  const layer = document.createElement("div");
+  layer.className = "rindFlight";
+  layer.setAttribute("aria-hidden", "true");
+  document.body.append(layer);
+  const x = origin.left + origin.width / 2, y = origin.top + origin.height * .57;
+  const tx = target.left + target.width / 2, ty = target.top + target.height / 2;
+  const side = tx < x ? -1 : 1;
+  const size = origin.width;
+  function place(node, cx, cy, w, h) {
+    Object.assign(node.style, {position:"absolute",left:cx-w/2+"px",top:cy-h/2+"px",width:w+"px",height:h+"px"});
+    layer.append(node);
+    return node;
+  }
+  function burst(cx,cy,count,radius,delay) {
+    for(let i=0;i<count;i++){
+      const angle = i*2*Math.PI/count;
+      const r = radius*(.65+(i%3)*.17);
+      const bit = place(document.createElement("i"),cx,cy,i%2?5:7,i%2?7:5);
+      bit.style.background = (delay ? ["#fff4a8","#9af368","#fffadb"] : ["#ff405e","#ff9c8b","#36203d","#94e45e"])[i%(delay?3:4)];
+      const dx = Math.round(r*Math.cos(angle)), dy = Math.round(.7*r*Math.sin(angle));
+      bit.animate([
+        {opacity:0,transform:"scale(.2)"},
+        {opacity:1,offset:.12},
+        {opacity:1,transform:"translate("+dx+"px,"+(dy-18)+"px) rotate(90deg)",offset:.65},
+        {opacity:0,transform:"translate("+Math.round(dx*1.25)+"px,"+(dy+12)+"px) scale(.3)"}
+      ],{delay,duration:410+i%3*45,fill:"both"});
+    }
+  }
+  for(const sign of [-1,1]){
+    const slice=place(document.createElement("div"),x,y,size*.75,size*.75);
+    slice.innerHTML=gameArt(12);
+    slice.animate([0,.33,.72,1].map((p,i)=>({
+      offset:p,opacity:i===3?0:1,
+      transform:"translate("+sign*size*p+"px,"+[-4,-26,5,10][i]+"px) rotate("+sign*p*85+"deg) scaleX("+sign+") scale("+[.65,1,.75,.1][i]+")"
+    })),{duration:480,fill:"both"});
+  }
+  burst(x,y,16,size,0);
+  const cap=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  const box=helmet.getBBox();
+  cap.setAttribute("viewBox",[box.x,box.y,box.width,box.height].join(" "));
+  cap.setAttribute("shape-rendering","crispEdges");
+  const art=helmet.cloneNode(true);
+  art.removeAttribute("class");
+  cap.append(art);
+  place(cap,tx,ty,target.width,target.height);
+  const apex = Math.max(target.height*.65,Math.min(y,ty)-Math.min(132,innerHeight*.19));
+  const frames = Array.from({length:31},(_,i)=>{
+    const p=i/30, q=1-p;
+    const dx=(x-tx)*q+side*36*Math.sin(Math.PI*p);
+    const dy=(y-ty)*q-4*p*q*((y+ty)/2-apex);
+    const scale=1+(size/target.width*.7-1)*q*q+.14*Math.sin(Math.PI*p);
+    return {transform:"translate("+dx+"px,"+dy+"px) rotate("+side*(p-1)*360+"deg) scale("+scale+")"};
+  });
+  const flight=cap.animate(frames,{delay:65,duration:740,fill:"both"});
+  burst(tx,ty,12,target.width*.64,805);
+  flight.onfinish=()=>{
+    layer.classList.add("landed");
+    cap.remove();
+    const worn=document.querySelector("#desks .melonHelmet");
+    worn?.animate([{translate:"0 0"},{translate:"0 5px"},{translate:"0 -4px"},{translate:"0 0"}],{duration:230});
+  };
+  setTimeout(()=>layer.remove(),1400);
+}
+
+let helmetAward;
+function fitHelmet(origin) {
   const name = games().crown;
+  const award = name && JSON.stringify([scope(),games().day,games().crownId ?? name]);
   const seats = [
     ...document.querySelectorAll("#desks .seat"),
     ...document.querySelectorAll("#mini .miniMe"),
@@ -607,12 +675,14 @@ function fitHelmet() {
     }
     if (
       !name ||
-      (seat.matches(".miniMe") ? me.name : members[i]?.name) !== name
+      (games().crownId != null ? member?.id !== games().crownId : member?.name !== name)
     ) {
       old?.remove();
       return;
     }
     if (!svg || old) return;
+    const animate = origin && helmetAward !== award && !seat.matches(".miniMe");
+    if (!seat.matches(".miniMe")) helmetAward = award;
     svg.insertAdjacentHTML(
       "beforeend",
       '<g class="melonHelmet" stroke="none">' +
@@ -623,6 +693,7 @@ function fitHelmet() {
         '<path fill="#301e37" d="M30 25h3v3h-3zm16 0h3v3h-3zm15 0h3v3h-3zm15 0h3v3h-3zm15 0h3v3h-3zM28 29h69v2H28z"/>' +
         '<path fill="#d7fcb0" d="M34 10h6v3h-6zm8-5h7v3h-7z"/></g>',
     );
+    if (animate) launchRind(origin,svg.querySelector(".melonHelmet"));
   });
 }
 // Compare visible state so one move sounds only once, including in spectator tabs.
@@ -638,6 +709,15 @@ function partyAudio(id, g) {
   if (heardRounds.get(id) === signal) return;
   heardRounds.set(id, signal);
   if (document.hidden || !$("town")?.hidden || tx || me.onBreak) return;
+  if (g.phase === "fruit" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    for(const art of document.querySelectorAll(".fruitPiece .gameArt, #partyPanel .melon .gameArt")){
+      art.animate([
+        {rotate:"0deg",translate:"0 0"},{rotate:"-13deg",translate:"0 4px"},
+        {rotate:"11deg",translate:"0 -5px"},{rotate:"-7deg",translate:"0 0"},
+        {rotate:"4deg"},{rotate:"-2deg"},{rotate:"0deg",translate:"0 0"}
+      ],{duration:620,easing:"ease-out"});
+    }
+  }
   if (g.phase === "done")
     toySound(
       g.type === 10
@@ -660,19 +740,28 @@ function paintParty() {
     shown = null;
     lastRoom = me.room;
   }
+  let origin;
   let el = whereGame(shown);
   for (const item of document.querySelectorAll(".partyPiece")) {
     const id = +item.dataset.prop,
       g = records[id];
     partyAudio(id, g);
-    item.hidden = g?.phase === "spent";
-    if (
-      id === melonId &&
-      g?.phase === "done" &&
-      !item.classList.contains("splitFruit")
-    ) {
+    if (id !== melonId || g?.phase !== "done") item.hidden = g?.phase === "spent";
+    if(id===melonId){
+      const turn=g?.phase==="fruit" ? (melonWaiting(g)?"pass":"hit") : "";
+      if(item.dataset.turn!==turn){
+        item.dataset.turn=turn;
+        item.ariaLabel=turn==="pass"?"Ход соседа":turn==="hit"?"Твой ход":gameList[10][0];
+      }
+    }
+    if (id === melonId && g?.phase === "done") {
+      if (!item.classList.contains("splitFruit") && !document.hidden && $("town")?.hidden &&
+          g.until > t && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        origin = item.querySelector(".gameArt")?.getBoundingClientRect();
+      }
       item.classList.add("splitFruit");
-      item.innerHTML = gameArt(12) + gameArt(12);
+      item.hidden = true;
+      if (shown === id) shown = null;
     }
     item.classList.toggle("inGame", !!g && g.phase !== "spent");
     item.classList.toggle("myMove", g?.phase === "play" && takesTurns(g.type) && g.players[g.turn % g.players.length] === seatName(g));
@@ -680,7 +769,7 @@ function paintParty() {
   }
   el = whereGame(shown);
   if (!el) shown = null;
-  fitHelmet();
+  fitHelmet(origin);
   let panel = $("partyPanel");
   const active = records[shown],
     type = isParty(shown) ? gameType(shown) : 0;
@@ -775,7 +864,7 @@ function paintParty() {
 }
 function gameSetup() {
   const prizes = new MutationObserver(()=>{
-    if(games().jackpots?.length)fitHelmet();
+    if(games().crown || games().jackpots?.length)fitHelmet();
   });
   for(const id of ["desks","mini"])if($(id))prizes.observe($(id),{childList:true,subtree:true});
   fitHelmet();

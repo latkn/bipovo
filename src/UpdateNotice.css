@@ -1,5 +1,7 @@
 .update-card{position:fixed;z-index:100000;inset:auto 16px 16px auto;width:min(340px,calc(100vw - 32px));padding:16px;background:#ffefc9;color:#3c2942;border:3px solid #392540;border-radius:6px;box-shadow:0 4px #a66342;font:600 14px/1.45 Manrope,system-ui,sans-serif}
 .update-card p{color:inherit;font:inherit;margin:7px 0 11px}
 .update-card div{display:flex;gap:8px}
-.update-card button{background:#ffcf80;color:#382338;border:2px solid #593441;box-shadow:0 2px #864b38;border-radius:4px;padding:6px 12px;font-weight:800;cursor:pointer}
+.update-card button{background:#ffcf80;color:#382338;border:2px solid #593441;box-shadow:0 2px #864b38;border-radius:4px;padding:6px 12px;font-weight:800;cursor:var(--cursor-pointer, pointer)}
 .update-card button:last-child{background:#f4dfb4}
+
+dialog.update-card{inset:0;margin:auto;box-sizing:border-box;border-radius:0;box-shadow:0 0 0 4px #ffcd76,0 8px #633f52}dialog.update-card::backdrop{background:#17122a99}

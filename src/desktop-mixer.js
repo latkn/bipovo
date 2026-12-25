@@ -81,11 +81,6 @@ function openQuick() {
   const power = quick.querySelector(".volumeLamp");
   lamp(power, silent(me), "рацию");
   power.onclick = () => {
-    if (me.mode === "meeting") {
-      quick.hidePopover();
-      editStatus();
-      return;
-    }
     if (!nativeAction("mute")) toggleRadio();
     lamp(power, silent(me), "рацию");
   };

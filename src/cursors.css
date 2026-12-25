@@ -1,0 +1,24 @@
+@media (pointer: fine) and (forced-colors: none) {
+  :root {
+    --cursor-default: url("/bip-arrow.svg") 2 2, default;
+    --cursor-pointer: url("/bip-hand.svg") 11 2, pointer;
+    --cursor-grab: url("/bip-grab.svg") 15 14, grab;
+    --cursor-grabbing: url("/bip-grabbing.svg") 15 14, grabbing;
+    --cursor-text: url("/bip-text.svg") 10 14, text;
+    --cursor-crosshair: url("/bip-crosshair.svg") 13 13, crosshair;
+    --cursor-ew-resize: url("/bip-resize.svg") 15 10, ew-resize;
+    --cursor-help: var(--cursor-pointer);
+    --cursor-move: var(--cursor-grab);
+  }
+  html, body, dialog, dialog::backdrop, :disabled { cursor: var(--cursor-default); }
+  :where(road-cat, button:enabled, a[href], summary, [role=button], select:enabled,
+    label[for], input:is([type=checkbox],[type=radio],[type=range],[type=color],[type=file])) {
+    cursor: var(--cursor-pointer);
+  }
+  :where(input:not([type]),input:is([type=text],[type=number],[type=search],[type=email],
+    [type=url],[type=password],[type=tel]),textarea,[contenteditable=true]) {
+    cursor: var(--cursor-text);
+  }
+  :where([draggable=true]) { cursor: var(--cursor-grab); }
+  :where([draggable=true]:active) { cursor: var(--cursor-grabbing); }
+}

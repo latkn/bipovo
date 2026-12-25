@@ -143,6 +143,7 @@ try {
   await p.keyboard.press("Escape");
   await p.evaluate(() => run("settings"));
   assert.equal(await p.locator('#popup [data-act="furnish"]').count(), 0);
+  await p.click('[data-act="appPrefs"]');
   await p.click('[data-act="diagnostics"]');
   await p.click("#wipeFaults");
   await p.keyboard.press("Escape");

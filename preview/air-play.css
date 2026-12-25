@@ -1,10 +1,10 @@
 
 #desks .waveComputer .pixel{display:none!important}
-#desks .seat .machine{cursor:pointer}
+#desks .seat .machine{cursor:var(--cursor-pointer, pointer)}
 .airMenu:not(.ownPlay) .airChoice:nth-child(-n+5){background:#355054;box-shadow:inset 0 2px #62857c}
 body .airMenu button.airChoice:hover,body .airMenu button.airChoice:focus-visible{background:#a15744;transform:translateY(-2px)}
 .playDock{position:fixed;bottom:14px;left:14px;z-index:1900}
-.playDock button,.playDock label{display:flex;align-items:center;gap:10px;font-family:inherit;font-weight:700;line-height:1.2;font-size:14px;color:#ffe4a0;background:#392639;border:2px solid #21192d;box-shadow:inset 0 2px #85515b,0 3px #21192d;border-radius:4px;padding:8px 12px;cursor:pointer}
+.playDock button,.playDock label{display:flex;align-items:center;gap:10px;font-family:inherit;font-weight:700;line-height:1.2;font-size:14px;color:#ffe4a0;background:#392639;border:2px solid #21192d;box-shadow:inset 0 2px #85515b,0 3px #21192d;border-radius:4px;padding:8px 12px;cursor:var(--cursor-pointer, pointer)}
 .playDock div{position:absolute;bottom:calc(100% + 10px);width:216px;background:#302134;padding:5px;border:2px solid #f6be77;box-shadow:0 0 0 3px #21192d}
 .playDock div button,.playDock label{width:100%;border:0;box-shadow:none;background:transparent}
 .playDock button:hover:hover{background:#75404b}
@@ -29,7 +29,7 @@ body .airMenu{grid-template-columns:repeat(5,46px)}
 body .airMenu .airChoice{width:46px;height:46px}
 body .airMenu .airChoice svg{width:36px;height:36px}
 #desks .visitorWave .palm svg{width:28px;height:28px}
-body button.caughtSnow{aspect-ratio:1;pointer-events:auto;cursor:pointer;padding:0;min-width:0;min-height:0;height:auto;translate:-50% -50%;background:none;box-shadow:none;border:0;animation:snowMelt 3.7s linear both}
+body button.caughtSnow{aspect-ratio:1;pointer-events:auto;cursor:var(--cursor-pointer, pointer);padding:0;min-width:0;min-height:0;height:auto;translate:-50% -50%;background:none;box-shadow:none;border:0;animation:snowMelt 3.7s linear both}
 .caughtSnow svg{width:100%;height:100%;display:block;filter:drop-shadow(0 2px 0 #68cef1)}
 .caughtSnow:hover svg{scale:1.14;filter:drop-shadow(0 0 4px #fff)}
 .caughtSnow:after{content:"";position:absolute;background:#abedff;width:4px;height:6px;bottom:1px;left:45%;animation:snowDrip 1s infinite}

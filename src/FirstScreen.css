@@ -1,4 +1,4 @@
-#prologue .change-language{position:absolute;top:14px;left:14px;z-index:12;padding:6px 10px;color:#ffe9b7;background:#30284b;border:2px solid #705673;border-radius:4px;font-size:13px;cursor:pointer}
+#prologue .change-language{position:absolute;top:14px;left:14px;z-index:12;padding:6px 10px;color:#ffe9b7;background:#30284b;border:2px solid #705673;border-radius:4px;font-size:13px;cursor:var(--cursor-pointer, pointer)}
 #prologue {--card:#fff8df;--line:#b96c45;--muted:#533b4e;--ink:#392039;--green:#513a52; color-scheme:light}
 #prologue .gameStage h1 span{display:flex}
 #prologue .gameStage h1 img{height:auto}
@@ -90,9 +90,21 @@
 #prologue .signalCard strong {font-size:21px}
 #prologue .signalCard p {color:#ebdff7;font-size:15px;line-height:1.45;margin:0 0 4px;overflow-wrap:anywhere}
 #prologue .signalCard .mainKey {width:100%;font-size:16px;min-height:44px}
-#prologue .signalCard .signalBack {background:transparent;color:#ffe4a8;border:0;padding:8px 18px;font-size:15px;cursor:pointer}
+#prologue .signalCard .signalBack {background:transparent;color:#ffe4a8;border:0;padding:8px 18px;font-size:15px;cursor:var(--cursor-pointer, pointer)}
 #prologue .signalCard .signalBack:hover {color:#91f5dd}
 @media (prefers-reduced-motion:no-preference) {
   #prologue .signalCard .spark {animation:signalPulse 1.6s steps(3) infinite alternate}
 }
 @keyframes signalPulse {to {opacity:.42}}
+
+#prologue .polarSky{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:-1}
+#prologue .polarSky i{position:absolute;left:0;top:-7%;height:52%;width:200%;background-repeat:repeat-x;background-size:50% 100%;image-rendering:pixelated;opacity:.38}
+#prologue .polarSky i:nth-child(2){top:-3%;opacity:.48}
+#prologue .polarSky i:last-child{top:auto;bottom:0;height:41%;opacity:1}
+#prologue[data-stage=welcome] .polarSky i:last-child{opacity:.55}
+#prologue .stillSky .polarSky i:not(:last-child){display:none}
+@media(prefers-reduced-motion:no-preference){
+  #prologue .menuSky .polarSky i:first-child{animation:auroraDrift 94s linear infinite reverse}
+  #prologue .menuSky .polarSky i:nth-child(2){animation:auroraDrift 76s linear infinite}
+  @keyframes auroraDrift{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+}

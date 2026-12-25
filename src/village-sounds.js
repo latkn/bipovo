@@ -65,6 +65,12 @@
         .catch(() => {});
     } else synth(kind);
   }
+  window.cabinKnock = beat => {
+    if(!settings.level || settings.toys===false || document.hidden || me.mode!=="open")return;
+    ctx ??= window.villageAudio?.() ?? new AudioContext();
+    if(ctx.state==="suspended")ctx.resume().catch(()=>{});
+    synth(beat);
+  };
   function synth(kind) {
     const t = ctx.currentTime + 0.01;
     function tone(hz, at, length, level, voice = "triangle", contour) {
@@ -78,12 +84,25 @@
       amp.gain.setValueAtTime(0, start);
       amp.gain.linearRampToValueAtTime(
         level * settings.level * 0.001,
-        start + 0.025,
+        start + (typeof kind==="number"?0.003:0.025),
       );
       amp.gain.exponentialRampToValueAtTime(0.0001, start + length);
       o.connect(amp).connect(ctx.destination);
       o.start(start);
       o.stop(start + length);
+    }
+    if(typeof kind==="number"){
+      if(kind===7){
+        tone(186,0,.24,.92,"triangle",[[.095,62]]);
+        tone(460,0,.065,.42,"triangle",[[.033,160]]);
+        tone(658,.11,.21,.32,"sine");
+        tone(988,.20,.32,.23,"sine");
+      }else{
+        const f=[196,220,247,261,294,330,392][kind];
+        tone(f*1.35,0,.115,.56,"sine",[[.028,f]]);
+        tone(f*3,0,.046,.16,"triangle",[[.018,f*2]]);
+      }
+      return;
     }
     if (kind === "wave") {
       tone(368, 0, 0.19, 0.46, "sine", [[0.048, 440], [0.15, 421]]);
@@ -123,10 +142,11 @@
     bridge("meow");
   });
   function addSettings() {
-    const anchor = $("receiveAway")?.closest("label");
+    const anchor = $("toneAnchor");
     if (!anchor || $("villageTones")) return;
     const block = document.createElement("details");
     block.id = "villageTones";
+    block.open = true;
     block.className = "promptBox";
     block.innerHTML =
       '<summary>Звуки деревни</summary><label class="field">Громкость звуков<input type="range" min="0" max="100" data-cue="level" value="' +

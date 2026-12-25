@@ -36,6 +36,7 @@ import {
 import VillageAtlas from "./VillageAtlas";
 import { menuMusic } from "./village.js";
 import FirstScreen from "./FirstScreen";
+import { Welcome, BreakChoice, firstTrip, Crossroads } from "./Welcome";
 import { home as homeArt, letter } from "./village.js";
 import RadioPanel from "./RadioPanel";
 import moods from "./moods.json";
@@ -211,9 +212,27 @@ watch(
     if (clocksSupported && !solo.value) send("alarmMember", { room: room || "" });
   },
 );
+const newRhythm=signal<"work"|"chat"|undefined>();
+const workMinutes=signal("45"), restMinutes=signal("5");
+function minuteDial(label:string,minutes:typeof workMinutes,max:number,step:number){
+  const shift=(by:number)=>minutes.value=String(Math.max(1,Math.min(max,Math.round(Number(minutes.value)||0)+by)));
+  return <div class="minuteDial">
+    <label>{label}<input type="number" min="1" max={max} step="1" required={true}
+      value={minutes.value} oninput={(event:Event)=>minutes.value=(event.currentTarget as HTMLInputElement).value}/></label>
+    <button type="button" aria-label={label+" −"+step} onclick={()=>shift(-step)}>−</button>
+    <button type="button" aria-label={label+" +"+step} onclick={()=>shift(step)}>+</button>
+  </div>;
+}
+function initialRhythm(){
+  return newRhythm.value || localStorage.getItem("bipovo.defaultRhythm") || (s.value?.cfg.enabled.some(Boolean)?"work":"chat");
+}
+let createdVillage = false;
+const buildingVillage = signal(false);
 const disconnected = signal(false);
 let reconnect: (() => void) | undefined;
 function leave() {
+  buildingVillage.value=false;
+  createdVillage = false;
   disconnected.value = false;
   reconnect = undefined;
   clearNudge();
@@ -304,6 +323,7 @@ function start() {
 }
 const retryProfile = signal("");
 async function login(a: Account) {
+  buildingVillage.value=false;
   retryProfile.value = "";
   error.value = "";
   status.value = t("Возвращаемся в деревню…", "Returning to village…");
@@ -349,6 +369,9 @@ async function forget(a: Account) {
   try {
     await invoke("credential", { account: identity(a), secret: "" });
   } catch {}
+  localStorage.removeItem("bipovo.rhythm."+identity(a));
+  localStorage.removeItem("bipovo.rhythm."+identity(a)+".off");
+  localStorage.removeItem("bipovo.rhythm."+identity(a)+".intervals");
   profiles.value = profiles.value.filter((x) => identity(x) !== identity(a));
   localStorage.setItem("profiles", JSON.stringify(profiles.value));
   if (auto.value === identity(a)) {
@@ -385,6 +408,7 @@ function villageSound(kind: "arrive" | "room" | "back" | "meow") {
   frame?.playVillageCue?.(kind);
 }
 function connect(auth: object) {
+  buildingVillage.value="op" in auth && auth.op==="create";
   clearTimeout(retry);
   reconnect = undefined;
   disconnected.value = false;
@@ -413,7 +437,7 @@ function connect(auth: object) {
     if (cue) villageSound(cue);
   }
   void call("session", true);
-  status.value = t("Подключение…", "Connecting…");
+  status.value = buildingVillage.value ? t("Ставим первую избу…", "Building the first cabin…") : t("Подключение…", "Connecting…");
   const ws = isPeer(base) ? new PeerSession(base, auth) : new WebSocket(base.replace(/^http/, "ws") + "/ws");
   socket = ws;
   const transfer = new PhotoLink(raw => ws.send(raw));
@@ -431,6 +455,7 @@ function connect(auth: object) {
   ws.onclose = () => {
     if (ws !== socket) return;
     // The first table snapshot can be interrupted while the scene is inert.
+    document.querySelector<HTMLDialogElement>("#bipGuide")?.close();
     if (document.documentElement.dataset.loadingTable) {
       delete document.documentElement.dataset.loadingTable;
       document.body.inert = false;
@@ -490,6 +515,7 @@ function connect(auth: object) {
         if (voice.value && m.msg.includes("LiveKit")) closeRadio();
         break;
       case "welcome": {
+        createdVillage = "op" in auth && auth.op === "create" && isPeer(base);
         airSupported = m.air === true;
         toyEditing = m.toyEditing === true;
         supportsBallSpot = m.ballSpot === true;
@@ -508,6 +534,14 @@ function connect(auth: object) {
           name: old?.name || name.value,
         };
         if (old && a.title !== old.title) renameVillage(old, a.title);
+        if ("op" in auth && auth.op==="create") {
+          const localKey="bipovo.rhythm."+identity(a);
+          localStorage.setItem(localKey,initialRhythm());
+          if(initialRhythm()==="work")saveIntervals(localKey,+workMinutes.value,+restMinutes.value);
+          workMinutes.value="45";
+          restMinutes.value="5";
+          newRhythm.value=undefined;
+        }
         account.value = a;
         if (embedded.value) {
           scene.value = undefined;
@@ -1072,7 +1106,9 @@ function paintStudio() {
         voice: voice.value,
         title: scene.value?.title || account.value.title,
         admin: admin.value,
-        canCreate: admin.value || open.value,
+        createdVillage,
+        villageMode:villageMode(),
+        canCreate: solo.value || admin.value || open.value,
         online: online.value,
         speaking: speaking.value,
         transmitting: transmitting.value,
@@ -1099,16 +1135,63 @@ watch(
 watch(error, (v) => {
   if (v) notifyPanel("error", v);
 });
-function rhythm(v: Record<string, any>) {
+// Store only the personal preference. Never put it in a scene or send it to peers.
+const rhythmKey = () => "bipovo.rhythm." + identity(account.value!);
+const localDay = () => new Date().toDateString();
+function villageMode() {
+  const key = rhythmKey();
+  const mode = localStorage.getItem(key) || localStorage.getItem("bipovo.defaultRhythm");
+  if (mode === "work" && localStorage.getItem(key+".off") === localDay()) return "today";
+  return mode;
+}
+function saveIntervals(key:string,minutes:number,rest:number){
+  localStorage.setItem(key+".intervals",minutes+","+rest);
+}
+function applyVillageMode() {
+  if (!account.value || !s.value) return;
+  const cfg = s.value.cfg;
+  if (!localStorage.getItem("bipovo.defaultRhythm"))
+    localStorage.setItem("bipovo.defaultRhythm",cfg.enabled.some(Boolean)?"work":"chat");
+  const mode = villageMode();
+  const key=rhythmKey();
+  const defaults="bipovo.default";
+  if(!localStorage.getItem(defaults+".intervals"))saveIntervals(defaults,cfg.every[1]/60,cfg.duration[1]/60);
+  const pair=localStorage.getItem(key+".intervals") || localStorage.getItem(defaults+".intervals")!;
+  const [minutes,rest]=pair.split(",").map(Number);
+  const changed=minutes*60!==cfg.every[1] || rest*60!==cfg.duration[1];
+  if (mode === "work" && (!cfg.enabled.some(Boolean)||changed))
+    return rhythm({mode:"normal",minutes,rest,restore:true});
+  if (mode !== "work" && (cfg.enabled.some(Boolean)||cfg.mode!=="quiet")) return rhythm({mode:"quiet",restore:true});
+}
+watch(()=>s.value && localDay(),()=>{if(me.value && panel()?.efirUpdate)void applyVillageMode()});
+async function rhythm(v: Record<string, any>) {
   const cfg = JSON.parse(JSON.stringify(s.value!.cfg));
-  cfg.enabled = [false, true, false];
+  if (v.mode === "quiet") cfg.enabled = [false, false, false];
+  else if (v.mode === "normal" || cfg.enabled.some(Boolean)) cfg.enabled = [false, true, false];
   cfg.warn = 10;
   if (v.mode) cfg.mode = v.mode === "normal" ? "studio" : v.mode;
   if (v.minutes) cfg.every[1] = 60 * v.minutes;
   if (v.rest) cfg.duration[1] = 60 * v.rest;
   if (v.idle) cfg.idle = v.idle;
   if (v.idle_reset != null) cfg.idle_reset = v.idle_reset;
-  return act("config", cfg);
+  const key=account.value && rhythmKey();
+  if(key && v.mode==="normal" && !v.restore){
+    const pair=localStorage.getItem(key+".intervals")||localStorage.getItem("bipovo.default.intervals");
+    if(pair){
+      const [minutes,rest]=pair.split(",").map(Number);
+      cfg.every[1]=minutes*60;
+      cfg.duration[1]=rest*60;
+    }
+  }
+  const saved=await act("config", cfg);
+  if(saved && key && (v.minutes || v.rest))saveIntervals(key,cfg.every[1]/60,cfg.duration[1]/60);
+  if(saved && key && !v.restore && (v.mode==="quiet" || v.mode==="normal")){
+    localStorage.setItem(key,v.untilTomorrow || v.mode==="normal"?"work":"chat");
+    if(v.untilTomorrow)localStorage.setItem(key+".off",localDay());
+    else localStorage.removeItem(key+".off");
+    paintStudio();
+  }
+  return saved;
 }
 window.addEventListener("efir-studio", async (event) => {
   if (!panel() || (!embedded.value && !solo.value) || !me.value) return;
@@ -1136,12 +1219,15 @@ window.addEventListener("efir-studio", async (event) => {
         table: v.table,
         draft: v.draft,
         relocate: v.relocate,
+        remove: v.remove,
       });
     else await act("clock-select", v);
     return;
   }
-  if (op === "profile" && !!s.value?.meeting !== (v.mode === "meeting"))
-    void act("meeting", v.mode === "meeting");
+  if (op === "meeting") {
+    await act("meeting", !!v);
+    return;
+  }
 
   if (op === "resumeTimer") {
     const e = s.value;
@@ -1203,6 +1289,7 @@ window.addEventListener("efir-studio", async (event) => {
   }
   switch (op) {
     case "ready":
+      await applyVillageMode();
       paintStudio();
       if (
         !["studio", "quiet", "paused"].includes(s.value!.cfg.mode) &&
@@ -1318,6 +1405,8 @@ void restoreSession();
 export default function Office() {
   const self = me.value,
     invitation = incoming.value;
+  const askBreaks = !!s.value?.cfg.choose_breaks;
+  const welcome = choosingVillage.value && (askBreaks || (firstTrip.value && !profiles.value.length));
   return (
     <>
       <div class="office">
@@ -1326,6 +1415,9 @@ export default function Office() {
         ) : null}
         {status.value || !account.value || !self ? (
           <FirstScreen
+            welcome={welcome}
+            crossroads={welcome && !askBreaks}
+            villageCount={profiles.value.length}
             atlas={!!profiles.value.length && choosing.value && !account.value && !status.value}
             menu={choosingVillage.value}
           >
@@ -1341,7 +1433,7 @@ export default function Office() {
                   <path fill="#ffb469" d="M22 10h5v2h-5zm15 0h5v2h-5z"/>
                   <path class="spark" fill="#ffe783" d="M32 3h4l-4 6h4l-7 10 2-8h-3z"/>
                 </svg>`} />
-                <strong>{disconnected.value ? t("Деревня не отвечает", "Village offline") : t("Ищем деревню…", "Finding the village…")}</strong>
+                <strong>{disconnected.value ? t("Деревня не отвечает", "Village offline") : buildingVillage.value ? t("Строим деревню…", "Building your village…") : t("Ищем деревню…", "Finding the village…")}</strong>
                 <p>{status.value || t("Расставляем компьютеры…", "Setting up computers…")}</p>
                 {disconnected.value && reconnect ? <button class="mainKey" onclick={() => reconnect?.()}>{t("Повторить сейчас", "Retry now")}</button> : null}
                 <button class="signalBack" onclick={() => leave()}>
@@ -1352,6 +1444,13 @@ export default function Office() {
               <>
                 {choosing.value ? (
                   <>
+                    {askBreaks ? <><Welcome askBreaks={true}/><BreakChoice /></> : welcome ?
+                      <Crossroads go={path=>{
+                        if(path==="solo"){enterSolo();return}
+                        create.value=path==="host";
+                        external.value=false;
+                        choosing.value=false;
+                      }}/> : <>
                     {profiles.value.length ? (
                       <VillageAtlas
                         onreorder={reorderVillage}
@@ -1362,7 +1461,7 @@ export default function Office() {
                         onrename={renameVillage}
                       />
                     ) : null}
-                    <div class="startButtons">
+                    <div class="startButtons villageKeys">
                       <button
                         class="mainKey"
                         aria-label={t("Создать деревню", "Create village")}
@@ -1383,7 +1482,7 @@ export default function Office() {
                         }}
                       >
                         <span art={letter} />
-                        {t("У меня приглашение", "Join by invite")}
+                        {t("Меня пригласили", "Join by invite")}
                       </button>
                     </div>
                     <button
@@ -1394,6 +1493,7 @@ export default function Office() {
                     >
                       {t("Побыть одному", "Use on my own")}
                     </button>
+                    </>}
                   </>
                 ) : (
                   <form
@@ -1436,7 +1536,7 @@ export default function Office() {
                       {create.value ? (
                         <>
                           <label>
-                            {t("Название деревни", "Office name")}
+                            {t("Название деревни", "Village name")}
                             <input
                               required={true}
                               maxlength="64"
@@ -1446,6 +1546,15 @@ export default function Office() {
                               }}
                             />
                           </label>
+                          <fieldset class="personalChoice">
+                            <legend>{t("Мой ритм в этой деревне","My rhythm in this village")}</legend>
+                            <button type="button" aria-pressed={String(initialRhythm()==="chat")} onclick={()=>newRhythm.value="chat"}>{t("Общаюсь","Just chatting")}</button>
+                            <button type="button" aria-pressed={String(initialRhythm()==="work")} onclick={()=>newRhythm.value="work"}>{t("Работаю","Working")}</button>
+                          </fieldset>
+                          {initialRhythm()==="work"?<div class="minutePair">
+                            {minuteDial(t("Работа, мин","Work, min"),workMinutes,180,5)}
+                            {minuteDial(t("Отдых, мин","Rest, min"),restMinutes,120,1)}
+                          </div>:null}
                           <label>
                             {t("Размещение", "Location")}
                             <select
@@ -1483,14 +1592,7 @@ export default function Office() {
                                 />
                               </label>
                             </>
-                          ) : (
-                            <p>
-                              {t(
-                                "Коллеги смогут зайти, пока компьютер включён и деревня открыта. При закрытии окна Бипово останется в трее.",
-                                "Keep your computer awake and the office running. Closing the window keeps the office in the tray. Push-to-talk is built in.",
-                              )}
-                            </p>
-                          )}
+                          ) : null}
                         </>
                       ) : (
                         <label>
@@ -1508,29 +1610,19 @@ export default function Office() {
                       )}
                       {host.value && !create.value ? <small>{host.value}</small> : null}
                       {(create.value && !external.value) || (!create.value && parseInvite(link.value)) ? (
-                        <small>
-                          {t(
-                            "Бипово использует ретрансляторы Iroh и пробует установить прямую связь. Участники прямого соединения могут видеть IP друг друга. Передавай приглашение только знакомым людям.",
-                            "Bipovo uses Iroh relays and attempts a direct connection. Direct peers may see each other’s IP addresses. Share invites only with people you trust.",
-                          )}
-                        </small>
-                      ) : null}
-                      {(create.value && !external.value) || (!create.value && parseInvite(link.value)) ? (
-                        <small>
-                          {t(
-                            "При входе рация включится на приём. Голос проходит через компьютер владельца. Микрофон работает при удержании кнопки или горячих клавиш.",
-                            "Audio joins on entry. Voice passes through the host. Hold a button or shortcut to talk.",
-                          )}
-                        </small>
-                      ) : null}
-                      {!create.value ? (
-                        <small>
-                          {t(
-                            "Участники увидят имя, избу, присутствие и статус.",
-                            "Members see your name, room, presence and status.",
-                          )}
-                        </small>
-                      ) : null}
+                        <div class="villageRules">
+                          <small>{create.value?t("Гости могут зайти, пока Бипово работает на твоём компьютере.","Guests can join while your computer is awake and your village is open."):t("Доверяй только знакомым. При прямой связи участники могут видеть твой IP.","Only join people you trust. Direct connections may reveal your IP.")}</small>
+                          <small class="radioPromise">{t("При входе микрофон выключен. Для разговора зажми «В эфир». Отпустишь — микрофон выключится.","Your mic is off when you join. Hold Talk to speak. Release to switch the mic off.")}</small>
+                          <details>
+                            <summary>{t("Как работает Бипово?","How does Bipovo work?")}</summary>
+                            {create.value?<p><b>{t("Кто держит деревню открытой","Hosting")}</b>{t("Закроешь окно — деревня останется в трее. Если компьютер уснёт, гости потеряют связь.","Closing the window keeps the village in the tray. Sleep disconnects guests.")}</p>:null}
+                            <p><b>{t("Деревня и избы","Villages and cabins")}</b>{t("Деревня объединяет твою компанию. В каждой избе свой разговор. Можно зайти в гости или выйти в эфир на всю деревню.","A village brings your group together. Each cabin has its own conversation. Drop in or broadcast to the village.")}</p>
+                            <p><b>{t("Рация","Radio")}</b>{t("Ты слышишь тех, кто вышел в эфир. Рация включает микрофон только пока ты держишь кнопку или горячие клавиши. Голос проходит через компьютер владельца деревни.","You hear people who press Talk. The radio only uses your mic while you hold Talk or a shortcut. Voice passes through the village host.")}</p>
+                            <p><b>{t("Связь","Connection")}</b>{t("Бипово использует ретрансляторы Iroh и пробует соединиться напрямую. Тогда участники могут видеть IP друг друга. Делись ссылкой только со знакомыми.","Bipovo uses Iroh relays and tries a direct connection. Direct peers may see each other’s IP addresses. Only invite people you trust.")}</p>
+                            <p><b>{t("Что видно другим","What others see")}</b>{t("Имя, избу, присутствие и статус. Ритм работы выбираешь только для себя.","Your name, cabin, presence and status. Your break settings are private.")}</p>
+                          </details>
+                        </div>
+                      ) : !create.value ? <small>{t("Участники увидят имя, избу, присутствие и статус.","Members see your name, room, presence and status.")}</small>:null}
                       <button class="primary mainKey">
                         {create.value
                           ? t("Создать и войти", "Create and enter")

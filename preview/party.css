@@ -30,7 +30,7 @@
   color: #3c2334;
   padding: 6px 9px;
   box-shadow: inset 0 -3px #cf8457;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   font: inherit;
 }
 #partyPanel button:enabled:hover,
@@ -38,7 +38,7 @@
   background: #ffefbd;
 }
 #partyPanel button:disabled {
-  cursor: default;
+  cursor: var(--cursor-default, default);
 }
 #partyPanel .gameHead {
   display: flex;
@@ -203,7 +203,7 @@
   max-width: 42vw;
 }
 #partyLab label {
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   white-space: nowrap;
 }
 #partyLab input {
@@ -211,11 +211,11 @@
   vertical-align: middle;
 }
 #cabin .partyPiece.inGame {
-  cursor: grab;
+  cursor: var(--cursor-grab, grab);
   filter: drop-shadow(0 0 5px #ffdb74);
 }
 #cabin .fruitPiece .gameArt {
-  scale: 1.45;
+  scale: .88;
   transform-origin: 50% 90%;
 }
 #cabin #desks .seat:has(.jackpotCrown) > .mood {
@@ -241,48 +241,10 @@
   padding: 8px 10px;
   pointer-events: none;
 }
-#cabin .partyPiece.splitFruit .gameArt {
-  position: absolute;
-  width: 52px;
-  height: 52px;
-  top: -6px;
-  left: 4px;
-  scale: 1.15;
-  transform: translateX(19px) rotate(19deg);
-}
-#cabin .partyPiece.splitFruit .gameArt:first-child {
-  scale: -1.15 1.15;
-}
-#cabin .partyPiece.splitFruit {
-  pointer-events: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-  #cabin .partyPiece.splitFruit .gameArt {
-    animation: melonPop 0.48s ease-out;
-  }
-  .melonHelmet {
-    animation: helmetDrop 0.55s ease-out;
-  }
-}
-@keyframes melonPop {
-  from {
-    transform: translateX(-4px);
-  }
-  50% {
-    transform: translate(11px, -23px) rotate(10deg);
-  }
-}
-@keyframes helmetDrop {
-  from {
-    transform: translateY(-42px);
-  }
-  65% {
-    transform: translateY(0);
-  }
-  85% {
-    transform: translateY(-6px);
-  }
-}
+#cabin .partyPiece.fruitPiece[hidden] {display:none!important}
+.rindFlight {position:fixed;inset:0;pointer-events:none;z-index:7910;overflow:hidden}
+.rindFlight .gameArt {display:block;width:100%;height:100%}
+body:has(.rindFlight:not(.landed)) #desks .melonHelmet {opacity:0}
 #partyPanel .frogLane {
   display: grid;
   grid-template-columns: 52px 1fr;
@@ -386,3 +348,13 @@
 
 #cabin #desks .seat {pointer-events:none}
 #cabin #desks .seat :is(button,.machine,.mood,.waveComputer,.myDevice) {pointer-events:auto}
+
+#cabin .fruitPiece.inGame {cursor:var(--cursor-pointer, pointer)}
+#cabin .fruitPiece:is([data-turn=pass],[data-turn=hit])::before {
+  position:absolute;left:50%;bottom:125%;translate:-50% 0;pointer-events:none;
+  font:bold 20px/24px monospace;background:#2c2342;border:2px solid currentColor;
+  box-shadow:0 3px #20182e;width:30px;text-align:center;content:"↓";color:#86ffbe;
+}
+#cabin .fruitPiece[data-turn=pass]::before {content:"➜";color:#ffcb78}
+#partyPanel[data-game="10"] .gameKey:disabled {background:#524562;color:#ffdfac;box-shadow:none}
+#partyPanel[data-game="10"] .gameKey:disabled::after {content:" ➜"}

@@ -1,6 +1,7 @@
 import { initializeLanguage } from "./locale";
 import "@fontsource-variable/manrope";
 import "./style.css";
+import "./cursors.css";
 import "./no-tooltips.js";
 
 import { mount } from "./dom";

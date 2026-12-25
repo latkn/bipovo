@@ -80,7 +80,7 @@ try {
       const sample = async (value) =>
         p.evaluate(
           ({ id, value }) => {
-            for (let i = 0; i < 7; i++) efirNotify("level", { id, value });
+            efirNotify("level", { id, value });
             const el = document.querySelector(
               '#desks [data-voice-id="' + id + '"] .bar',
             );
@@ -90,6 +90,7 @@ try {
               document
                 .querySelector('#desks [data-voice-id="c"] .bar')
                 ?.getAttribute("d"),
+              Array.from(el.parentElement.querySelectorAll(".bar"),bar=>bar.getAttribute("d")),
             ];
           },
           { id, value },
@@ -99,10 +100,11 @@ try {
       console.log(size, id, low, high);
       assert.notEqual(low[0], high[0]);
       assert.equal(high[1], "none");
-      if (!local) assert.equal(high[2], "M41 39.5v1");
+      assert.deepEqual(high[3], [4,7,9,10,9,7,4].map((h,i)=>`M${50.5+i*4} ${49-h/2}v${h}`));
+      if (!local) assert.equal(high[2], "M50.5 48v2");
       await w.waitForFunction(
         (sel) => document.querySelector(sel)?.style.height === "14px",
-        mini + selector + " i",
+        mini + selector + " i:nth-child(4)",
       );
       await sample(0);
       await w.waitForFunction(

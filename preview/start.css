@@ -146,7 +146,7 @@
 #townExtras .bareKey:hover,
 #prologue .bareKey:hover {
   color: white;
-  text-decoration: underline;
+  text-decoration: none;
 }
 #townLabel {
   margin-top: 20px;
@@ -347,7 +347,7 @@
 #prologue #passCode {
   background: #f6db9d;
   margin: 12px auto;
-  cursor: text;
+  cursor: var(--cursor-text, text);
 }
 @media (max-width: 600px) {
   .gameStage .townArt {

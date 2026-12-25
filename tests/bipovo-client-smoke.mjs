@@ -124,6 +124,7 @@ try {
 
   await p.evaluate(() => window.addEventListener("bipovo-check", () => window.checkedUpdate = true));
   await p.locator('[data-act="settings"]:visible').first().click();
+  await p.click('#popup [data-act="appPrefs"]');
   const check = p.locator('#popup [data-act="checkUpdates"]');
   assert((await check.innerText()).includes(JSON.parse(fs.readFileSync("package.json")).version));
   await check.click();

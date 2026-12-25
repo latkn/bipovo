@@ -112,7 +112,7 @@
   background: transparent;
   border: none;
   box-shadow: none;
-  cursor: ew-resize;
+  cursor: var(--cursor-ew-resize, ew-resize);
 }
 .gameRail input::-webkit-slider-thumb {
   appearance: none;
@@ -147,7 +147,7 @@
     inset 0 3px #adf1bc,
     inset 0 -4px #398379,
     0 2px #211a2d;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
 }
 #radioQuick .volumeLamp[data-off="true"],
 #popup .deckLamp[data-off="true"],

@@ -12,6 +12,11 @@ impl Store {
         db.execute_batch("PRAGMA secure_delete=ON; CREATE TABLE IF NOT EXISTS local(id INTEGER PRIMARY KEY, config TEXT, used TEXT, date TEXT);
  CREATE TABLE IF NOT EXISTS days(date TEXT PRIMARY KEY, data TEXT);")?;
         let mut e = Engine::default();
+        // A fresh device can sit on the welcome screen indefinitely.
+        // Existing configs deserialize with choose_breaks=false, including pre-tour versions.
+        e.cfg.choose_breaks = true;
+        e.cfg.mode = "quiet".into();
+        e.cfg.enabled = [false; 3];
         if let Ok((cfg, used, last)) =
             db.query_row("SELECT config,used,date FROM local WHERE id=1", [], |row| {
                 Ok((
@@ -24,7 +29,7 @@ impl Store {
             e.cfg = serde_json::from_str::<Config>(&cfg)
                 .ok()
                 .filter(Config::valid)
-                .unwrap_or_default();
+                .unwrap_or(e.cfg);
             if date == last {
                 e.used = serde_json::from_str::<[u32; 3]>(&used)
                     .unwrap_or_default()
@@ -109,4 +114,27 @@ fn persistence() {
     assert_eq!(s.e.day.active, 20);
     s.clear().unwrap();
     assert_eq!(Store::read(&s.db, "today").active, 0)
+}
+#[test]
+fn first_visit_counts_time_until_the_user_accepts_breaks() {
+    let mut store = Store::open(Connection::open_in_memory().unwrap(), "today".into()).unwrap();
+    assert!(store.e.cfg.choose_breaks);
+    for _ in 0..3600 { store.e.step(1, Some(0), 720, false); }
+    store.e.step(1, Some(11), 720, false);
+    assert_eq!(store.e.day.active, 3601);
+    assert!(store.e.current.is_none() && store.e.overrun.is_none());
+    assert!(!store.e.warning());
+    store.e.cfg.choose_breaks=false;
+    store.save();
+    let store = Store::open(store.db, "today".into()).unwrap();
+    assert!(!store.e.cfg.choose_breaks);
+    assert!(store.e.next().is_none());
+    let mut old=json!(Config::default());
+    old.as_object_mut().unwrap().remove("choose_breaks");
+    old["mode"]=json!("studio");
+    store.db.execute("UPDATE local SET config=? WHERE id=1",[old.to_string()]).unwrap();
+    let upgraded = Store::open(store.db, "today".into()).unwrap();
+    assert_eq!(upgraded.e.cfg.mode,"studio");
+    assert_eq!(upgraded.e.cfg.enabled,[true;3]);
+    assert!(!upgraded.e.cfg.choose_breaks);
 }

@@ -95,7 +95,7 @@ dialog {
   min-width: 0;
 }
 button {
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -114,7 +114,7 @@ button:active {
 }
 button:disabled {
   opacity: 0.55;
-  cursor: default;
+  cursor: var(--cursor-default, default);
 }
 button:focus-visible,
 input:focus-visible,
@@ -402,12 +402,12 @@ dialog select,
   height: 100dvh;
   padding: 8px 12px;
   justify-content: space-between;
-  cursor: move;
+  cursor: var(--cursor-move, move);
   gap: 7px;
   background: var(--bg);
   color: var(--ink);
 }
-.widget-info { min-width: 0; flex: 1; cursor: move; line-height: 1.15; }
+.widget-info { min-width: 0; flex: 1; cursor: var(--cursor-move, move); line-height: 1.15; }
 .widget-info b { display:block; font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .widget-info strong {
   display:block;

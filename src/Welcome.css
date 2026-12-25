@@ -1,0 +1,147 @@
+#prologue[data-stage=welcome] {background:#211e48}
+#prologue road-cat{position:absolute;display:block;left:0;bottom:1%;width:clamp(48px,8vw,84px);pointer-events:auto;z-index:3;touch-action:manipulation;cursor:var(--cursor-pointer, pointer)}
+#prologue .firstRoad road-cat{bottom:20%;width:9%}
+#prologue[data-stage] .gameStage:has(>road-cat){padding-bottom:clamp(44px,6vw,65px)}
+#prologue road-cat:focus-visible{outline:2px dashed #ffe49a}
+#prologue road-cat[data-pet]::after{content:"";position:absolute;left:40%;bottom:88%;width:21%;aspect-ratio:1;background:#ff6683;clip-path:polygon(0 16%,14% 16%,14% 0,42% 0,42% 16%,58% 16%,58% 0,86% 0,86% 16%,100% 16%,100% 55%,50% 100%,0 55%)}
+@media(prefers-reduced-motion:no-preference){
+ #prologue:has(.menuSky) road-cat[data-pet]::after{animation:catLove 1.65s steps(12) both}
+}
+@keyframes catLove{0%{transform:scale(.3)}25%{transform:translateY(-30%) scale(1.2)}85%{opacity:1}100%{transform:translateY(-100%);opacity:0}}
+#prologue road-cat canvas{display:block;width:100%;image-rendering:pixelated}
+#prologue[data-stage=welcome] .gameStage {padding:56px 18px 22px;justify-content:center;gap:15px;isolation:isolate}
+#prologue[data-stage=welcome] .gameStage h1 {margin:0 auto clamp(85px,21vh,215px)}
+#prologue[data-stage=welcome] h1 img {display:none}
+#prologue[data-stage=welcome] .gameStage h1 svg.bitmap {width:min(54vw,330px)}
+#prologue .welcomeTown {position:absolute;bottom:34%;left:50%;transform:translateX(-50%);width:max(100%,760px);z-index:-2}
+#prologue .welcomeTown svg.land {display:block;width:100%;height:auto}
+#prologue .gameStage:has(.helloScene)::before {content:"";position:absolute;inset:66% 0 0;background:#241d3f;border-top:5px solid #55406a;z-index:-1}
+#prologue .helloScene {width:min(620px,100%);display:flex;align-items:center;justify-content:center;gap:26px;margin-bottom:8px}
+#prologue .helloFriend {padding:0;background:transparent;border:0;box-shadow:none;color:#ffe8b6;cursor:var(--cursor-pointer, pointer);flex:none}
+#prologue .helloFriend svg {width:clamp(100px,17vw,160px);height:auto;display:block;filter:drop-shadow(0 5px #1a152d)}
+#prologue .helloFriend small {font-size:13px;display:inline-block;margin-top:8px;color:#ffe6ae}
+#prologue .helloFriend:hover small {color:#9df6d6}
+#prologue .helloLine {background:#fff0c8;color:#35213e;border:4px solid #271931;box-shadow:inset 0 -5px #edbd89,0 5px #251831;position:relative;text-align:left;padding:18px 22px 22px;max-width:385px}
+#prologue .helloLine:before {content:"";position:absolute;top:50%;left:-15px;width:18px;height:18px;transform:rotate(45deg);background:#fff0c8;border:solid #271931;border-width:0 0 4px 4px}
+#prologue .helloLine strong {font-size:clamp(18px,3vw,23px)}
+#prologue .helloLine p {font-size:16px;line-height:1.38;margin:5px 0 0;color:inherit}
+#prologue[data-stage=welcome] .startButtons {max-width:620px;gap:18px}
+#prologue[data-stage=welcome] .startButtons button {position:relative;display:grid;gap:3px;min-height:70px;padding:10px 12px;cursor:var(--cursor-pointer, pointer)}
+#prologue[data-stage=welcome] .startButtons button:has(span) {grid-template-columns:38px 1fr}
+#prologue[data-stage=welcome] .startButtons span {grid-row:1/3}
+#prologue[data-stage=welcome] .startButtons small {font-weight:500;font-size:13px;color:#37213c}
+#prologue .helloHint {max-width:540px;font-size:14px;line-height:1.45;color:#e3daf5;margin:10px 0 0}
+#prologue[data-stage=welcome] .bareKey {margin:8px 0 0}
+@media (prefers-reduced-motion:no-preference) {
+  #prologue .helloEyes {animation:bipBlink 4s steps(1) infinite;transform-origin:32px 21px}
+  #prologue .helloFriend:hover svg {animation:bipHop .46s steps(6)}
+  @keyframes bipBlink {94%,98%{transform:scaleY(1)}96%{transform:scaleY(.2)}}
+  @keyframes bipHop {40%{transform:translateY(-9px) rotate(4deg)}75%{transform:translateY(0) scaleY(.96)}}
+}
+@media(max-width:600px),(max-height:560px){
+  #prologue[data-stage=welcome] .gameStage {padding:52px 14px 20px;gap:10px}
+  #prologue[data-stage=welcome] .gameStage h1 {margin:0 auto 62px}
+  #prologue[data-stage=welcome] .gameStage h1 svg.bitmap {width:180px}
+  #prologue .helloLine {padding:12px 12px 15px}
+  #prologue .helloLine p {font-size:14px}
+  #prologue .helloFriend svg {width:84px}
+  #prologue .helloFriend small {font-size:10px}
+  #prologue .helloScene {gap:16px}
+  #prologue[data-stage=welcome] .startButtons button {min-height:52px;padding:6px 10px}
+  #prologue .helloHint {font-size:12px}
+}
+#prologue .helloFriend {display:grid;justify-items:center;gap:2px}
+#prologue .helloFriend small {padding:2px 6px;background:#241d3f}
+#prologue[data-stage=welcome] .gameStage:has(.firstRoad) {gap:0;justify-content:center}
+#prologue[data-stage=welcome] .gameStage:has(.firstRoad) h1 {margin:0 auto -4%;z-index:1;pointer-events:none}
+#prologue .firstRoad {position:relative;width:min(99%,1060px,149vh);aspect-ratio:400/150;margin-bottom:clamp(35px,6vh,60px)}
+#prologue .firstRoad svg.land {display:block;width:100%;height:auto}
+#prologue .firstDoor {
+  position:absolute;top:24%;height:72%;width:32%;border:none;cursor:var(--cursor-pointer, pointer);align-items:end;justify-content:center;
+  background:transparent;box-shadow:none;padding:0;display:grid;outline-offset:3px;
+  --sign:#ffce85;--rim:#a9503b;
+}
+#prologue [data-door=host]{left:0}
+#prologue [data-door=guest]{left:34%;--sign:#9ce7cb;--rim:#35767b}
+#prologue [data-door=solo]{left:68%;--sign:#e4b7f9;--rim:#855799}
+#prologue .firstDoor span {position:relative;background:var(--sign);color:#281c38;font-size:clamp(13px,1.62vw,16px);line-height:1.13;font-weight:800;display:grid;place-content:center;min-height:34px;padding:5px 11px;border:2px solid #20172d;border-radius:6px;box-shadow:0 3px var(--rim),0 5px #20172d,inset 0 2px #ffffff66}
+#prologue .firstDoor:is(:hover,:focus-visible) span {filter:brightness(1.12);transform:translateY(-3px)}
+
+#prologue .firstRoad+.helloScene {min-height:176px;margin-bottom:0}
+@media(max-width:600px){
+  #prologue .firstDoor span {padding:4px 2px;font-size:12px;min-height:38px}
+  #prologue .firstDoor {height:91%}
+  #prologue .firstRoad {margin-bottom:54px;width:100%}
+  #prologue .firstRoad+.helloScene {min-height:190px}
+  #prologue .helloFriend small {padding:1px 2px}
+}
+#prologue .villageKeys button,#prologue .gameStage > .bareKey {position:relative;overflow:visible}
+#prologue .gameStage .bareKey:is(:hover,:focus-visible){text-decoration:none;color:#ffe5a0}
+#prologue :is(.firstDoor,.villageKeys button,.gameStage > .bareKey):is(:hover,:focus-visible)::after {
+  content:"";position:absolute;pointer-events:none;width:36px;height:27px;
+  background:url("./menu-glove.svg") center/contain no-repeat;image-rendering:pixelated;
+  top:50%;right:calc(100% + 6px);transform:translateY(-50%);filter:drop-shadow(0 2px #190f29);
+  --step-x:5px;--step-y:0;
+}
+#prologue .villageKeys button:last-child:is(:hover,:focus-visible)::after{
+  right:auto;left:calc(100% + 6px);transform:translateY(-50%) scaleX(-1);--step-x:-5px;
+}
+#prologue .firstDoor:is(:hover,:focus-visible)::after{
+  top:0;left:50%;right:auto;transform:translate(-50%,-100%) rotate(90deg);--step-x:0;--step-y:5px;
+}
+@media(max-width:520px){
+  #prologue .gameStage .villageKeys button:is(:hover,:focus-visible)::after{
+    top:-6px;left:50%;right:auto;transform:translate(-50%,-100%) rotate(90deg);--step-x:0;--step-y:4px;
+  }
+}
+@media(prefers-reduced-motion:no-preference){
+  #prologue :is(.firstDoor,.villageKeys button,.gameStage > .bareKey):is(:hover,:focus-visible)::after{animation:pointAtChoice .45s steps(3) infinite alternate}
+  @keyframes pointAtChoice{to{translate:var(--step-x) var(--step-y)}}
+}
+
+#prologue[data-stage=welcome] .startButtons button:has(span){grid-template-columns:clamp(38px,6vw,67px) 1fr}
+#prologue[data-stage=welcome] .startButtons span svg{width:100%;height:auto;display:block}
+@media(prefers-reduced-motion:no-preference){
+  #prologue .steam{animation:bipSteam 1.8s steps(5) infinite}
+  #prologue .typing{animation:bipTap .6s steps(2) infinite alternate}
+  @keyframes bipSteam{to{opacity:0;transform:translateY(-8px)}}
+  @keyframes bipTap{to{transform:translateY(-2px)}}
+}
+
+#prologue .personalChoice{display:flex;gap:8px;min-width:0;margin:0;padding:0;border:0}
+#prologue .personalChoice legend{padding:0 0 6px;font-size:14px;font-weight:700}
+#prologue .quest .questBody .personalChoice button{flex:1;background:#edd9b7!important;border:2px solid #694552;box-shadow:0 3px #24162e;color:#493047!important;padding:7px 5px}
+#prologue .quest .questBody .personalChoice button[aria-pressed=true]{color:#241b36;background:#96e2bf!important;box-shadow:inset 0 -3px #57ac97,0 3px #24162e}
+#prologue .quest .questBody .personalChoice button[aria-pressed=true]:last-child{background:#ffcb78!important;box-shadow:inset 0 -3px #d98a50,0 3px #24162e}
+#prologue .quest .questBody .personalChoice button[aria-pressed=true]:before{content:"✓ "}
+
+#prologue .join .questBody > :is(.minutePair,.personalChoice,.villageRules){grid-column:1/-1}
+#prologue .minutePair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#prologue .minuteDial{display:grid;grid-template-columns:32px 1fr 32px;align-items:end;gap:3px}
+#prologue .minuteDial label{display:grid;grid-template-rows:auto 36px;grid-area:1/1/2/4;text-align:center;gap:4px;font-size:14px}
+#prologue .questBody .minuteDial input{box-sizing:border-box;width:calc(100% - 70px);margin:auto;height:36px;text-align:center;font-size:18px;font-weight:800;padding:2px;appearance:textfield;font-variant-numeric:tabular-nums}
+#prologue .minuteDial input::-webkit-inner-spin-button{appearance:none}
+#prologue .quest .minuteDial button{grid-area:1/1;z-index:1;min-width:0;min-height:0;width:32px;height:34px;padding:0 0 2px;background:#ffca76;border:2px solid #553143;box-shadow:0 2px #8b5349;color:#37223e;font-size:21px}
+#prologue .quest .minuteDial:last-child button{background:#96e2bf}
+#prologue .quest .minuteDial button:last-child{grid-column:3}
+#prologue .quest .minuteDial button:active{translate:0 2px;box-shadow:none}
+#prologue .villageRules{display:grid;gap:4px;line-height:1.35}
+#prologue .villageRules summary{cursor:var(--cursor-pointer, pointer);color:#593566;font-size:14px;font-weight:800;padding:4px 0}
+#prologue .villageRules p{font-size:13px;margin:6px 0;line-height:1.4}
+#prologue .villageRules b{display:block;color:#734034}
+@media(max-width:425px){#prologue .minuteDial label{font-size:12px}#prologue .questBody .minuteDial input{font-size:15px}}
+
+#prologue .join .questBody .villageRules > :is(small,details){display:block;margin:0;padding:0;line-height:1.35}
+#prologue .join .questBody .villageRules summary{padding:4px 0}
+#prologue .join .questBody .villageRules details[open]{border-top:2px solid #deb780;padding-top:4px}
+
+#prologue .gameStage .villageKeys{gap:12px;width:auto;max-width:100%}
+#prologue .gameStage .villageKeys button{flex:0 1 auto;min-height:40px;padding:5px 12px;font-size:15px;gap:7px;border-width:2px;box-shadow:inset 0 2px #ffffff66,0 3px #ab6148,0 5px #231935}
+#prologue .gameStage .villageKeys .aquaKey{box-shadow:inset 0 2px #ffffff66,0 3px #347975,0 5px #231935}
+#prologue .gameStage .villageKeys span svg{width:26px;height:24px}
+#prologue .join .villageRules .radioPromise{color:#264c46;font-weight:700}
+@media(max-width:440px){
+  #prologue .gameStage .villageKeys{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  #prologue .gameStage .villageKeys button{font-size:13px;padding:5px;line-height:1.15}
+  #prologue .gameStage .villageKeys span svg{width:21px;height:20px}
+}

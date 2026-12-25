@@ -85,7 +85,7 @@ function bridge(op, value) {
     new CustomEvent("efir-studio", { detail: { op, value } }),
   );
 }
-function sendProfile() {
+function sendProfile({keepMuted=false}={}) {
   if (!model || widgetOnly) return;
   const profile = {
     mode: me.mode,
@@ -98,7 +98,7 @@ function sendProfile() {
   localStorage.setItem("efir.profile." + model.id, JSON.stringify(profile));
   const raw = JSON.stringify(profile);
   if (raw !== lastProfile) {
-    const unmute = !!lastProfile && !stopped(me);
+    const unmute = !keepMuted && !!lastProfile && !stopped(me);
     lastProfile = raw;
     bridge("profile", { ...profile, unmute });
     const sheet = imports.get(me.pack);
@@ -232,9 +232,20 @@ function paintNudge(nudge) {
   button.onclick = () => bridge("dismissNudge",nudge.id);
   document.body.append(button);
 }
+let lastVillageView;
+function publishVillageView(data) {
+  const occupied=new Set(data.peers.filter(p=>p.id!==data.id && !p.offline).map(p=>p.room));
+  const value={title:data.title,cabins:Object.keys(data.rooms).map(id=>({
+    name:data.rooms[id],icon:data.icons[id],occupied:occupied.has(id)
+  }))};
+  const signature=JSON.stringify(value);
+  if(signature!==lastVillageView)transport.postMessage({op:"restVillage",value});
+  lastVillageView=signature;
+}
 function updatePanel(data) {
   // The roster can arrive before studioGet. Never expose the sample table.
   if (!widgetOnly && !restOnly) {
+    publishVillageView(data);
     if(data.scenePending){
       document.body.style.visibility="hidden";
       document.body.inert=true;
@@ -265,6 +276,7 @@ function updatePanel(data) {
   keys = ids;
   rooms.splice(0, rooms.length, ...keys.map((k) => data.rooms[k]));
   symbols.splice(0, symbols.length, ...keys.map((k) => data.icons[k] || ""));
+  if(!widgetOnly && !restOnly) window.refreshCabinMap?.(changed);
   if(refreshList){
     manage();
     if(added){
@@ -277,6 +289,7 @@ function updatePanel(data) {
     try {
       const p = JSON.parse(localStorage.getItem("efir.profile." + model.id));
       if (p) Object.assign(me, p);
+      if (me.mode !== "dnd") me.mode = "open";
     } catch {}
     light="dark";tone="pine";retroUI=true;theme();
     volume = Math.max(1, Math.min(200,Number(localStorage.getItem("studio.volume")) || 75));
@@ -390,13 +403,44 @@ function updatePanel(data) {
   if (data.invite && $("inviteLink")) $("inviteLink").value = data.invite;
   tickPanel(data.engine);
   document.body.style.visibility = "visible";
+  if(first && !widgetOnly && !restOnly) cabinGuide();
+  $("bipGuide")?.updateInvite?.();
 }
 // The desktop engine starts a fullscreen rest, unlike the preview alarm.
-const previewPicker = modePicker;
-modePicker = () => previewPicker().replace(
-  "За 10 секунд таймер пульсирует. После нуля напоминает каждые 2 минуты.",
-  "Когда время выйдет, таймер уйдёт в минус. Перерыв начнётся после 10 секунд без клавиатуры и мыши. Если отдохнуть меньше 5 минут, напомним через 2 минуты работы.",
-);
+window.renderRadioBell=()=>{
+  const active=me.mode==="dnd";
+  const label=active?word("Включить рацию","Turn radio on"):word("Не беспокоить","Do not disturb");
+  const bell='<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="currentColor" shape-rendering="crispEdges"><path d="M7 1h2v2h2v1h1v2h1v4h1v2H2v-2h1V6h1V4h1V3h2zM6 13h4v2H6z"/>'+
+    (active?'<path stroke="#49283d" stroke-width="4" d="M2 2l12 12"/><path stroke="#ffac94" stroke-width="2" d="M2 2l12 12"/>':"")+'</svg>';
+  $("tuning").insertAdjacentHTML("beforeend",btn("dnd",bell,"radioBell",'aria-label="'+label+'" title="'+label+'" aria-pressed="'+active+'"'));
+};
+function rhythmArt(kind){
+  const paths={
+    work:['M2 3h16v12h-6v2h3v2H5v-2h3v-2H2z','M4 5h12v8H4z','M6 7h2v2H6zm6 0h2v2h-2zm-4 3h4v1H8z'],
+    chat:['M1 3h14v9H8l-4 4v-4H1z','M10 10h9v7h-2v3l-4-3h-3z','M4 7h2v2H4zm3 0h2v2H7zm3 0h2v2h-2z'],
+    meet:['M2 4h16v14H2z','M2 4h16v4H2zM5 2h2v4H5zm8 0h2v4h-2z','M5 10h3v2H5zm4 0h3v2H9zm4 0h2v2h-2zm-8 4h3v2H5z'],
+    moon:['M8 1h3v2H9v6h2v2h2v2h5v-2h1v4h-2v2h-3v2H7v-2H4v-2H2v-3H1V7h2V4h2V2h3z','M15 1h1v2h2v1h-2v2h-1V4h-2V3h2zM11 7h2v2h-2z',''],
+    tea:['M2 8h13v1h4v6h-5v2H4v-2H2zm12 3v2h3v-2zM1 18h16v1H1z','M5 2h2v4H5zm5-1h2v5h-2z','M4 10h2v4H4z']
+  };
+  return '<svg aria-hidden="true" viewBox="0 0 20 20" shape-rendering="crispEdges">'+paths[kind].map((d,i)=>d?'<path fill-rule="evenodd" fill="'+["var(--glow)",kind==="work"?"#293048":"#fff0bd",kind==="work"?"#94ffd7":"#453251"][i]+'" d="'+d+'"/>':"").join("")+'</svg>';
+}
+const restMinutes=()=>Math.max(1,Math.round(model.engine.cfg.duration[1]/60));
+modePicker=()=>{
+  const meeting=model.engine.meeting,work=restMode!=="quiet",tomorrow=model.villageMode==="today";
+  const tile=(key,kind,name,hint,selected)=>btn(key,rhythmArt(kind)+'<span><b>'+name+'</b><small>'+hint+'</small></span>',"rhythmTile "+kind,selected==null?"":'aria-pressed="'+selected+'"');
+  const resume=tile(meeting?"meeting":"resumeNow","work",meeting?word("Завершить встречу","End meeting"):word("Продолжить","Resume"),word("Вернуться к таймеру","Resume timer"));
+  const modes=tile("policy:normal","work",word("Работаю","Working"),word("С перерывами","With breaks"),work&&!tomorrow)+
+    tile("policy:quiet","chat",word("Общаюсь","Chatting"),word("Без перерывов","No breaks"),!work&&!tomorrow);
+  const min=word(" мин"," min");
+  const cycle=btn("rhythm",rhythmArt("work")+'<span>'+word("Работа","Work")+'<b>'+sessionMinutes+min+'</b></span><i>→</i>'+rhythmArt("tea")+'<span>'+word("Отдых","Rest")+'<b>'+restMinutes()+min+'</b></span>'+icon("gear"),"rhythmCycle");
+  const extras=tile("meeting","meet",word("На встрече","In a meeting"),model.engine.rhythm?.joined
+    ?word("Пауза до возврата","Pause until clicked")
+    :word("После — новый цикл","Fresh start after"))+
+    tile("policy:today","moon",word("До завтра","Until tomorrow"),word("Без перерывов","Skip breaks"));
+  return '<section class="rhythmBoard"><div class="rhythmPlace">'+esc(model.title)+' · '+word("Мой ритм","My rhythm")+'</div>'+
+    (meeting||restMode==="paused"?resume:modes+(work&&!tomorrow?cycle+extras:
+    '<small>'+ (tomorrow?word("Утром перерывы вернутся.","Breaks resume tomorrow."):word("Считаем время без блокировки экрана.","Track time without locking the screen."))+'</small>'))+'</section>';
+};
 // Draw directly on the glass. Repaint after roster changes as well as engine ticks.
 window.paintBreakScreens = (engine = model?.engine) => {
   const local = team.filter(p => p.room === me.room);
@@ -424,6 +468,133 @@ window.paintBreakScreens = (engine = model?.engine) => {
       '<path fill="#ff6565" d="'+path+'"/><rect x="37" y="52" height="2" width="'+5*n+'" fill="#ff6565"/></g>');
   });
 };
+function sessionTrail(count){
+  const lit=count?1+(count-1)%4:0;
+  const star='<path fill="#f59043" d="M5 0h3v3h2v1h3v3h-2v2h-1v4H7v-2H6v2H3V9H2V7H0V4h3V3h2z"/><path fill="#ffdf61" d="M6 1h1v3h3v1h2v1h-2v2H9v3H8v-1H5v1H4V8H3V6H1V5h2V4h3z"/><path fill="#fffbc5" d="M5 5h2v2H5z"/>';
+  const tree='<path d="M4 0h1v3h1v2h1v2H6v1h2v2H7v1h2v3H0v-3h2v-1H1V8h2V7H2V5h1V3h1z"/>';
+  const lanterns=[30,54,78,102].map((x,i)=>`<g transform="translate(${x} 15)">
+    <path fill="#20192f" d="M-1 0h3v2h3v2H4v7h1v2H2v7h-3v-7h-3v-2h1V4h-1V2h3z"/>
+    <path fill="#aa6657" d="M0 13h1v6H0zM-3 3h7v1h-7z"/>
+    <path fill="${i<lit?"#ff8b38":"#57577b"}" d="M-2 4h5v7h-5z"/>
+    ${i<lit?'<path fill="#fff5a8" d="M-1 5h3v5h-3zM-6 7h1v1h-1zm12 0h1v1H6zM0-3h1v2H0z"/>':'<path fill="#8985ac" d="M-2 4h1v4h-1z"/>'}
+  </g>`).join("");
+  const scene=`<svg class="sessionTrail" viewBox="0 0 140 42" aria-hidden="true" shape-rendering="crispEdges">
+    <path fill="#35345f" d="M0 0h140v42H0z"/><path fill="#565287" d="M0 12h140v23H0z"/>
+    <path fill="#ffdc98" d="M0 20h140v11H0z"/>
+    <path fill="#ffe8aa" d="M9 3h5v1h-2v4h2v1h2V8h1v2h-2v1H9v-1H8V9H7V5h2z"/>
+    <path fill="#fff0bd" d="M22 8h1v1h-1zm14-5h1v1h-1zm8 7h1v1h-1zm13-6h1v1h-1zm10 3h1v1h-1zm17 3h1v1h-1zm12-7h1v1h-1zm19 4h1v1h-1zm17-4h1v1h-1z"/>
+    <path fill="#966b88" d="M0 15h9v3h5v3h6v3h14v-3h5v-2h5v-3h7v-3h9v3h6v2h6v3h6v3h15v-4h9v-3h7v-3h9v4h8v3h14v13H0z"/>
+    <path fill="#49436c" d="M0 25h13v-3h9v-3h6v4h7v3h16v-2h9v-3h8v2h8v4h28v-4h8v-3h11v-4h17v18H0z"/>
+    <g fill="#292942">${[0,8,18,37,44,61,68,85,91,109,115,130,135].map((x,i)=>'<g transform="translate('+x+' '+(18+i%3*3)+')">'+tree+'</g>').join("")}</g>
+    <path fill="#211c35" d="M0 32h140v10H0z"/>
+    <path fill="#585372" d="M0 34h140v2H0z"/>
+    <path stroke="#938ca7" stroke-dasharray="2 3" d="M13 38.5h116"/>
+    <path fill="#bc714a" d="M0 34h${lit===4?140:14+lit*24}v8H0z"/>
+    <path fill="#ffcc75" d="M0 34h${lit===4?140:14+lit*24}v2H0z"/>
+    <path stroke="#854938" stroke-dasharray="8 2" d="M0 38.5h${lit===4?140:14+lit*24}"/>
+    ${lanterns}
+    ${[30,54,78,102].map((x,i)=>'<g transform="translate('+x+' 7)">'+(i<lit?
+      '<path fill="#243044" d="M-5-4H5V5H-5z"/><path fill="#89ffd2" d="M-3 0h2v1h1v-1h1v-1h1v-1h2v2H3v1H2v1H1v1h-3V2h-1z"/>':
+      '<path fill="#252444" d="M-4-3h8v8h-8z"/><path fill="#aaa0c8" d="M-3-2h6v6h-6zM-2-1v4h4v-4z" fill-rule="evenodd"/>')+'</g>').join("")}
+    <path fill="#fff6ac" transform="translate(${13+lit*24} 15)" d="M-3 0h7v2H2v2H1v1H0V4h-1V2h-2z"/>
+    <g transform="translate(${7+lit*24} 21)">
+    <path fill="#20192e" d="M0 0h13v10H9v1h3v2H1v-2h3v-1H0z"/>
+    <path fill="#f7cf91" d="M1 1h11v8H1zM2 11h9v1H2z"/>
+    <path fill="#24354a" d="M2 2h9v6H2z"/><path fill="#96fee2" d="M4 4h1v2H4zm4 0h1v2H8zM6 6h1v1H6z"/></g>
+    <g transform="translate(122 20)"><path fill="#472332" d="M0 3h2V1h11v2h2v11H0z"/>
+    <path fill="#c45e35" d="M1 4h13v8H1z"/><path fill="#ffbf52" d="M2 2h11v2H2zM1 7h13v1H1zm2-3h1v8H3zm8 0h1v8h-1zM6 6h3v4H6z"/></g>
+  </svg>`;
+  return '<div class="trailMap">'+scene+(lit===4?'<button type="button" class="takeStar" aria-label="'+word("Забрать звезду","Collect star")+'"><svg viewBox="0 0 13 13" aria-hidden="true" shape-rendering="crispEdges">'+star+'</svg></button>':"")+'</div>';
+}
+function offerStar(){
+  const stats=$("todayStats"), button=stats?.querySelector(".takeStar");
+  if(!button)return;
+  const total=Math.floor(day.count/4);
+  const key="bipovo.starSeen"+(location.hash==="#radio"?"."+location.search:"");
+  const stamp=day.date+"/"+total;
+  const counter=stats.querySelector(".starCount");
+  const label=stats.querySelector(".trailCaption");
+  if(localStorage.getItem(key)===stamp){button.remove();return}
+  // The actual balance always comes from completed sessions, even if this view closes.
+  counter.textContent="★ × "+(total-1);
+  const done=label.textContent;
+  label.textContent=word("Забери звезду!","Collect your star!");
+  const timer=setTimeout(collect,3500);
+  function collect(){
+    clearTimeout(timer);
+    if(!button.isConnected||button.disabled||!$("popup").open)return;
+    button.disabled=true;
+    localStorage.setItem(key,stamp);
+    const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const finish=()=>{
+      button.remove();
+      counter.textContent="★ × "+total;
+      label.textContent=done;
+      if(reduced||!counter.isConnected)return;
+      counter.animate([{transform:"scale(1)"},{transform:"scale(1.38)",color:"#fff"},{transform:"scale(1)"}],{duration:420,easing:"ease-out"});
+      for(let i=0;i<8;i++){
+        const spark=document.createElement("i");
+        spark.className="starSpark";
+        counter.append(spark);
+        const angle=i*Math.PI/4;
+        spark.animate([{opacity:1,transform:"translate(0,0)"},{opacity:0,transform:"translate("+Math.round(30*Math.cos(angle))+"px,"+Math.round(23*Math.sin(angle))+"px)"}],{duration:480,easing:"steps(8)"}).onfinish=()=>spark.remove();
+      }
+    };
+    if(reduced){finish();return}
+    const from=button.getBoundingClientRect(),to=counter.getBoundingClientRect();
+    const x=to.left+to.width/2-from.left-from.width/2,y=to.top+to.height/2-from.top-from.height/2;
+    button.animate([{transform:"translate(0,0)"},{transform:"translate(-46px,-12px) scale(1.24) rotate(-18deg)",offset:.35},{transform:"translate("+x+"px,"+y+"px) scale(.38) rotate(12deg)"}],{duration:530,easing:"ease-in"}).onfinish=finish;
+  }
+  button.onclick=collect;
+}
+function sessionTime(minutes){
+  const hours=Math.floor(minutes/60), rest=minutes%60;
+  return [hours && hours+word(" ч"," h"), (!hours||rest) && rest+word(" мин"," min")].filter(Boolean).join(" ");
+}
+function sessionStats(){
+  const {count,minutes}=day, stars=Math.floor(count/4);
+  const total=sessionTime(minutes);
+
+  const chat=document.body.classList.contains("chatTime");
+  const caption=stars&&count%4===0?word("Звезда твоя! Пора размяться","Star earned! Stretch a little"):
+    word("За 4 сессии — звезда","A star every 4 sessions");
+  return '<div class="trailScore">'+(chat?"":'<b>'+word("Сессии","Sessions")+' <span id="dailyCount">'+count+'</span></b>')+
+    '<span>'+word("За компьютером","Active time")+' <b>'+total+'</b></span></div>'+
+    (chat?"":sessionTrail(count)+'<div class="trailReward"><span class="trailCaption">'+caption+'</span><b class="starCount" aria-live="polite">★ × '+stars+'</b></div>');
+}
+today=()=>{
+  show(word("Сегодня","Today"),modePicker()+'<section id="todayStats">'+sessionStats()+'</section>');
+  offerStar();
+};
+function clockLesson(button){
+  const hide=()=>{button.removeAttribute("aria-describedby");$("bipTimeHint")?.remove()};
+  const reveal=()=>{
+    if(!button.dataset.tip || document.querySelector("dialog[open]") || $("bipTimeHint"))return;
+    const hint=document.createElement("div");
+    hint.id="bipTimeHint";
+    hint.setAttribute("role","tooltip");
+    hint.textContent=button.dataset.tip;
+    document.body.append(hint);
+    button.setAttribute("aria-describedby","bipTimeHint");
+    const r=button.getBoundingClientRect();
+    hint.style.left=Math.max(8,Math.min(innerWidth-hint.offsetWidth-8,r.left+(r.width-hint.offsetWidth)/2))+"px";
+    hint.style.top=Math.max(8,r.top-hint.offsetHeight-10)+"px";
+  };
+  button.addEventListener("mouseenter",reveal);
+  button.addEventListener("focus",()=>{if(button.matches(":focus-visible"))reveal()});
+  for(const name of ["mouseleave","blur","pointerdown","click"])button.addEventListener(name,hide);
+}
+const restingClock=`<svg class="restingClock" aria-hidden="true" viewBox="0 0 42 18" shape-rendering="crispEdges">
+  <path fill="#211935" d="M1 14h2V8h2V6h9V2h3v2h2v1h4V4h2V2h3v13h-2v2H1z"/>
+  <path fill="#f3a05d" d="M4 14V9h2V7h9V4h1v1h2v1h6V5h2V4h1v9h-2v2H4z"/>
+  <path fill="#b35944" d="M7 7h2v3H7zm4 0h2v2h-2zm8-1h1v2h-1zm3 0h1v2h-1zM4 13h9v2H4z"/>
+  <path fill="#ffe2ad" d="M2 14h6v2H2zm10 0h5v2h-5zm6-2h6v3h-6z"/>
+  <path class="catLids" fill="#38203d" d="M16 10h3v1h-3zm7 0h3v1h-3z"/>
+  <path fill="#573144" d="M20 12h2v1h-2z"/>
+  <g class="littleAlarm"><path fill="#83d7ed" d="M30 4h3V3h5v1h2v2h1v7h-2v3h-2v-1h-5v1h-2v-3h-1V6h1z"/>
+  <path fill="#fff1cd" d="M32 6h6v1h1v5h-1v1h-6v-1h-1V7h1z"/>
+  <path fill="#432944" d="M34 7h1v2h2v1h-3z"/>
+  <path fill="#ffb965" d="M28 3h1V2h4v2h-2v1h-3zm9-1h4v1h1v2h-3V4h-2z"/></g></svg>`;
 function tickPanel(e) {
   if (!e) return;
   const cfg = e.cfg;
@@ -434,6 +605,7 @@ function tickPanel(e) {
   restMode = e.meeting || cfg.mode === "paused" || e.pause
     ? "paused" : cfg.mode === "quiet" ? "quiet" : "normal";
   document.body.dataset.rest = restMode;
+  const previousDay=day;
   day = {
     date: new Date().toDateString(),
     count: e.day.done,
@@ -442,11 +614,20 @@ function tickPanel(e) {
   window.paintShelfClock?.(e);
   window.paintBreakScreens(e);
   const shared=e.rhythm?.joined && e.rhythm.phases?.[e.rhythm.joined];
-  const waiting = e.overrun != null && e.current === null && restMode === "normal" && !e.outside;
+  const counting=i<0 && e.current===null;
+  if(counting)restMode="quiet";
+  document.body.dataset.rest=restMode;
+  const changed=previousDay.count!==day.count || document.body.classList.contains("chatTime")!==counting;
+  document.body.classList.toggle("chatTime",counting);
+  if($("todayStats") && (changed || previousDay.minutes!==day.minutes)){
+    if(changed){$("todayStats").innerHTML=sessionStats();offerStar()}
+    else $("todayStats").querySelector(".trailScore span b").textContent=sessionTime(day.minutes);
+  }
+  const waiting = !counting && e.overrun != null && e.current === null && restMode === "normal" && !e.outside;
   const left =
-    waiting ? -e.overrun : e.current !== null ? e.left : shared ? shared[1] : i < 0 ? 0 : cfg.every[i] - e.used[i];
+    counting ? e.day.active : waiting ? -e.overrun : e.current !== null ? e.left : shared ? shared[1] : cfg.every[i] - e.used[i];
   const overdue = left <= 0 && e.current === null && i >= 0,
-    normal = restMode === "normal" && !e.outside;
+    normal = !counting && restMode === "normal" && !e.outside;
   document.body.classList.toggle("warning", normal && e.current === null && !overdue && left <= 10);
   document.body.classList.toggle("overdue", overdue);
   // Use elapsed seconds from Rust. Roster updates may repeat a tick, and a
@@ -498,11 +679,12 @@ function tickPanel(e) {
       .map((v) => String(v).padStart(2, "0"))
       .join(":");
   const display = (left < 0 || waiting ? "−" : "") + digits;
-  const face = heading(display);
-  for (const el of document.querySelectorAll("#timer strong,.miniClock strong"))
-    el.innerHTML = face;
+  const face = counting ? restingClock : heading(display);
+  for (const el of document.querySelectorAll("#timer strong,.miniClock strong")) {
+    if (!counting || !el.querySelector(".restingClock")) el.innerHTML = face;
+  }
   $("timer").querySelector("span").textContent =
-    e.current !== null
+    e.meeting ? word("На встрече","In a meeting") : counting ? word("Общаюсь","Chatting") : e.current !== null
       ? "Перерыв"
       : e.outside
         ? "Вне расписания"
@@ -513,18 +695,31 @@ function tickPanel(e) {
           : overdue
             ? "Пора отдохнуть"
             : "До перерыва";
+  const clockHint=counting
+    ?word("Таймер спит. Нажми, чтобы вернуть перерывы.","Timer asleep. Click to bring back breaks.")
+    :"";
+  const clock=$("timer");
+  if(e.meeting)clock.dataset.meeting=clock.querySelector("span").textContent;
+  clock.classList.toggle("inMeeting",!!e.meeting);
+  if(!widgetOnly && clock.dataset.tip===undefined)clockLesson(clock);
+  if(clock.dataset.tip!==clockHint){
+    clock.removeAttribute("title");
+    clock.dataset.tip=clockHint;
+    if(!clockHint){$("bipTimeHint")?.remove();clock.removeAttribute("aria-describedby")}
+  }
   const paused = restMode === "paused";
   const waitLabel = "Перерыв после 10 секунд бездействия" + " · " + display;
-  $("timer").setAttribute("aria-label", paused ? "Продолжить таймер" : waiting ? waitLabel : "Сегодня · " + display);
+  $("timer").setAttribute("aria-label", counting ? clockHint : e.meeting ? word("Завершить встречу","End meeting") : paused ? "Продолжить таймер" : waiting ? waitLabel : "Сегодня · " + display);
   const miniClock = widgetOnly && $("mini").querySelector(".miniClock");
   if (miniClock) {
-    const idle = !shared && !paused && e.away && e.current === null && !e.outside;
+    const idle = !counting && !shared && !paused && e.away && e.current === null && !e.outside;
     const progress = idle ? e.idle_progress : null;
     miniClock.classList.toggle("idlePause", !!idle);
     miniClock.classList.toggle("idleReset", progress === 100);
     miniClock.style.setProperty("--idle-fill", (progress ?? 0) + "%");
     const label = progress === 100 ? "Новый цикл" : "Пауза";
-    miniClock.setAttribute("aria-label", paused ? "Продолжить таймер" : idle
+    miniClock.dataset.act=counting?"openRhythm":"office";
+    miniClock.setAttribute("aria-label", counting ? clockHint : paused ? "Продолжить таймер" : idle
       ? label + " · " + digits + (progress == null ? "" : " · " + progress + "%")
       : waiting ? waitLabel : "Открыть деревню");
   }
@@ -538,6 +733,12 @@ function tickPanel(e) {
     );
 }
 function nativeAction(op, n) {
+  if(op==="openRhythm"&&widgetOnly){bridge("openRhythm");return true}
+  if(gameSetting(op))return true;
+  if(op==="dnd"){toggleRadio();return true}
+  if(op==="meeting"){bridge("meeting",!model.engine.meeting);close();return true}
+  if(op==="resumeNow"){bridge("resumeTimer","normal");close();return true}
+  if(op==="guide"){close();cabinGuide(true);return true}
   if (op === "rest") {
     if (restOnly) return true;
     bridge("rest");
@@ -567,9 +768,11 @@ function nativeAction(op, n) {
     const current = model?.engine?.cfg?.mode;
     if (n === "paused" && current !== "paused")
       localStorage.setItem("efir.resumeMode", current === "quiet" ? "quiet" : "normal");
-    restMode = n;
+    const tomorrow=n==="today";
+    restMode = tomorrow?"quiet":n;
+    if(n!=="paused")model.villageMode=tomorrow?"today":n==="normal"?"work":"chat";
     document.body.dataset.rest = n;
-    bridge("rhythm", { mode: n });
+    bridge("rhythm", { mode: restMode, untilTomorrow:tomorrow });
     today();
     return true;
   }
@@ -632,8 +835,14 @@ function nativeAction(op, n) {
 }
 rhythm = function () {
   show(
-    "Ритм работы",
-    durationPanel() +
+    word("Работа и отдых","Work and rest"),
+    '<div class="cycleEdit">'+
+    '<label class="work">'+rhythmArt("work")+word("Работа","Work")+'<input type="number" id="duration" min="1" max="180" required value="'+sessionMinutes+'">'+word("мин","min")+'</label>'+
+    '<label class="tea">'+rhythmArt("tea")+word("Отдых","Rest")+'<input id="restLength" type="number" min="1" max="120" required value="'+restMinutes()+'">'+word("мин","min")+'</label></div>'+
+    '<div class="options duration">'+[15,25,30,45,50,60].map(n=>choice("duration:"+n,n+word(" мин"," min"),n===sessionMinutes)).join("")+'</div>'+
+    '<small>'+word("Смена интервала запускает таймер заново.","Changing the interval restarts the timer.")+'</small>'+
+    '<details class="idleOptions"><summary>'+word("Когда я отхожу","When I step away")+'</summary>'+
+
       '<label class="field">Бездействие через<select id="pause">' +
       [15, 30, 45, 60, 90]
         .map(
@@ -661,11 +870,8 @@ rhythm = function () {
             "</option>",
         )
         .join("") +
-      "</select></label>" +
-      '<label class="field">Отдых, мин<input id="restLength" type="number" min="1" max="120" value="' +
-      Math.max(1, Math.round(model.engine.cfg.duration[1] / 60)) +
-      '"></label>',
-    "settings",
+      "</select></label></details>",
+    "today",
   );
   for (const [id, k] of [
     ["duration", "minutes"],
@@ -752,6 +958,7 @@ if (!restOnly) window.addEventListener("click", event => {
   if (restMode !== "paused" || !event.target.closest("#timer,#mini .miniClock")) return;
   event.preventDefault();
   event.stopImmediatePropagation();
+  if(model.engine.meeting){bridge("meeting",false);return}
   bridge("resumeTimer", localStorage.getItem("efir.resumeMode") === "quiet" ? "quiet" : "normal");
 }, true);
 if (widgetOnly) {
@@ -772,6 +979,7 @@ if (widgetOnly) {
       if (e.cfg.mode !== "paused")
         localStorage.setItem("efir.resumeMode", e.cfg.mode === "quiet" ? "quiet" : "normal");
       restScene("active", e.cfg.duration[e.current] || 60, e.cfg.tips !== false);
+      clearInterval(restTick);
       window.decorateVillageRest?.();
     }
     $("restTime").innerHTML = heading(
@@ -782,6 +990,7 @@ if (widgetOnly) {
     $("restBar").max = e.cfg.duration[e.current] || 60;
     $("restBar").value = e.left;
     restProgress($("restBar").max, e.left);
+    window.restVillageTick?.(e.left);
     document.body.style.visibility = "visible";
   };
   $("popup").addEventListener("cancel", () => bridge("resume"));
@@ -796,8 +1005,12 @@ if (widgetOnly) {
 } else {
   transport.onmessage = (e) => {
     const { op, value } = e.data;
-    if (op === "refresh" && model) updatePanel(model);
-    else if (op === "edit") {
+    if (op === "requestRestVillage" && lastVillageView) transport.postMessage({op:"restVillage",value:JSON.parse(lastVillageView)});
+    else if (op === "refresh" && model) updatePanel(model);
+    else if (op === "openRhythm" && model) {
+      bridge("office");
+      today();
+    } else if (op === "edit") {
       bridge("office");
       editStatus();
     } else if (op === "mute") window.efirNotify("mute");

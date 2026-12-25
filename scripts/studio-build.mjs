@@ -96,7 +96,7 @@ function buildStudio() {
       )
       .replace(
         /      '<div class="block hint">Это интерактивный макет.*?,\n/,
-        '      action("desktop","gear","Приложение","Автозапуск, расписание и язык")+action("diagnostics","downloadGrid","Диагностика","Журнал ошибок на этом устройстве"),\n',
+        '      action("guide","room","Знакомство с Бипово","Изба, рация и деревня")+action("desktop","gear","Приложение","Автозапуск, расписание и язык")+action("diagnostics","downloadGrid","Диагностика","Журнал ошибок на этом устройстве"),\n',
       )
       .replace(
         '"<small>Оформление сохраняется на этом устройстве.</small>"',
@@ -108,7 +108,7 @@ function buildStudio() {
       )
       .replace(
         "    rooms[i] = name;",
-        '    manage();bridge("roomSave",{index:roomIndex,name,emoji});return;\n    rooms[i] = name;',
+        '    if(roomIndex<0 && window.buildOnMap?.(name)){close()}else manage();bridge("roomSave",{index:roomIndex,name,emoji});return;\n    rooms[i] = name;',
       )
       .replace("В этих сессиях", "Активное время")
       .replace(
@@ -245,8 +245,18 @@ function buildStudio() {
   fs.writeFileSync(out+"village.js",[map,read("preview/cabin.js"),read("preview/inventory.js"),shelf].join("\n;\n"));
 
   fs.writeFileSync(out+"extras.js", [read("src/diagnostics.js").replaceAll("__VERSION__",JSON.parse(fs.readFileSync("package.json","utf8")).version),read("src/house-icons.js")].join("\n;\n"));
+  const pane=out+"panel2.js";
+  const gameSettings=read("src/game-settings.js").replace("__VERSION__",JSON.parse(read("package.json")).version);
+  const source=read(pane);
+  const keys=source.match(/\+ '(<div class="keySettings">.*?)',/)[1];
+  const bind=source.slice(source.indexOf('  const capture = $("keyCapture")'),source.indexOf('  $("receiveAway").onchange'));
+  if(!bind.includes("capture.onkeydown") || bind.includes("function close"))throw Error("Shortcut binding missing");
+  fs.writeFileSync(pane,source.replace("+ '"+keys+"'","").replace(bind,"")
+    .replace('function sound() {',()=> 'function bindShortcut(){ $("content").insertAdjacentHTML("beforeend",'+JSON.stringify(keys)+');\n'+bind+'}\nfunction sound() {')
+    .replace(/function prefs\(\)\{[\s\S]*?window.dispatchEvent\(new Event\("bipovo-settings"\)\);\s*\}/,()=>gameSettings)
+    .replace(/prefs\(\); \$\("caseColor"\).*?;\s*\n/, "prefs();\n"));
   fs.writeFileSync(out+"sounds.js",read("src/village-sounds.js").replace("!settings.meow || ",""));
-  fs.writeFileSync(out+"runtime.js",["src/studio-runtime.js","src/shelf-alarm.js","src/desktop-alarm.js"].map(f=>read(f)).join("\n;\n"));
+  fs.writeFileSync(out+"runtime.js",["src/studio-runtime.js","src/studio-guide.js","src/shelf-alarm.js","src/desktop-alarm.js"].map(f=>read(f)).join("\n;\n"));
   const additions=["src/no-tooltips.js","preview/output.js","src/desktop-mixer.js","preview/controls.js","src/desktop-greeting.js","src/desktop-rest.js","src/desktop-visits.js"];
   fs.writeFileSync(out+"features.js",additions.map(read).join("\n;\n").replace("bipovo.preview.output","bipovo.output")+';window.notifyOutput=id=>bridge("output",id);');
   fs.copyFileSync("src/desktop-cat.js",out+"cat.js");
@@ -290,7 +300,7 @@ fs.writeFileSync(out + "cabin-pixi.js", [
   ...["silhouette", "contact", "evening", "actors", "tabby", "village", "web"].map(name => scene + name + ".js"),
 ].map(read).join("\n;\n"));
 fs.copyFileSync(pixi + "LICENSE", out + "pixi-license.txt");
-const sceneStyles = ["web","evening"].map(name => read(scene+name+".css")).join("\n");
+const sceneStyles = ["web","evening"].map(name => read(scene+name+".css")).join("\n") + read("src/cursors.css");
 
 // Each Tauri document has its own style nonce. Share a same-origin file
 // between the standalone scene and the desktop shell instead of moving a style tag.

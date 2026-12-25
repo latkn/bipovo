@@ -166,6 +166,91 @@ globalThis.createVillage = (app, studio, state, listen, restore) => {
     );
     return { node, home, group, smoke, windows, porch, bulbs, i };
   });
+  let building;
+  function finishBuild() {
+    if (!building) return;
+    const {row, parts, slices} = building;
+    building = null;
+    row.home.alpha = 1;
+    row.group.children.forEach(child => child.renderable = true);
+    parts?.destroy({children:true});
+    slices.forEach(t => t.destroy(false));
+    delete town.dataset.building;
+    town.dispatchEvent(new Event("cabin-finished"));
+  }
+  listen(town, "cabin-built", ({detail:index}) => {
+    finishBuild();
+    if (mode!=="map" || reduce.matches || !state.effects || document.hidden) return;
+    const row=rows[index%3];
+    refresh(row);
+    building={row,index,slices:[],beat:-1};
+    town.dataset.building="logs";
+    invalidate();
+  });
+  function assemble(now) {
+    if (!building) return;
+    const b=building, {row,index}=b;
+    if (reduce.matches || !state.effects || !row.group.visible ||
+        +doors[row.i].dataset.house!==index) return finishBuild();
+    if (!b.parts) {
+      row.home.alpha=0;
+      row.group.children.forEach(child=>child.renderable=false);
+      if (row.loaded!==row.key) return;
+      b.start=now;
+      const parts=b.parts=new PIXI.Container();
+      row.group.addChild(parts);
+      // The baked house spans y=34..112 at three texels per world pixel.
+      function slice(y,h) {
+        const tex=new PIXI.Texture({source:row.home.texture.source,
+          frame:new PIXI.Rectangle(0,(y-34)*3,270,h*3)});
+        b.slices.push(tex);
+        const part=sprite(parts,tex);
+        part.position.set(-45,y);
+        part.scale.set(1/3);
+        return part;
+      }
+      slice(105,7);
+      b.logs=Array.from({length:7},(_,i)=>{
+        const log=new PIXI.Container();
+        parts.addChild(log);
+        const w=i%2?36:37;
+        pixel(log,-w,0,w*2,4,0x432d43);
+        pixel(log,-w+1,0,w*2-2,3,0x985665);
+        pixel(log,-w+2,0,w*2-4,1,0xc17b6b);
+        for(const x of [-w+1,w-4])pixel(log,x,0,3,3,0xe39c6d);
+        return log;
+      });
+      b.wall=slice(77,28);
+      b.roof=slice(34,43);
+      b.chips=Array.from({length:16},(_,i)=>pixel(parts,0,0,i%3?2:3,2,i%2?0xffcb76:0xfff0cc));
+    }
+    const age=now-b.start;
+    if (age>=1980) return finishBuild();
+    b.logs.forEach((log,i)=>{
+      const p=Math.min(1,Math.max(0,(age-i*137)/195));
+      log.visible=p>0 && age<1160;
+      log.y=101-4*i-Math.round(31*(1-p*p));
+      log.x=Math.round((i%2?1:-1)*10*(1-p));
+    });
+    b.wall.visible=age>=1030;
+    b.wall.alpha=Math.min(1,Math.max(0,(age-1030)/130));
+    const drop=Math.min(1,Math.max(0,(age-1160)/360)), hit=age-1520;
+    b.roof.visible=drop>0;
+    b.roof.y=34-Math.round(40*(1-drop*drop)+(hit>0&&hit<180?4*Math.sin(hit*Math.PI/180):0));
+    const beat=hit>=0?7:Math.min(6,Math.floor((age-195)/137));
+    if(beat>b.beat){
+      b.beat=beat;
+      window.cabinKnock?.(beat);
+      if(beat===7)town.dataset.building="roof";
+    }
+    b.chips.forEach((chip,i)=>{
+      const p=(hit>=0?hit/430:(age-195-beat*137)/145);
+      chip.visible=beat>=0 && p>=0 && p<1 && (hit>=0 || i<4);
+      chip.x=(i%2?1:-1)*Math.round(32+p*(7+i));
+      chip.y=Math.round((hit>=0?77:101-4*beat)-4*p*(1-p)*(5+i%7)+p*p*(hit>=0?14:3));
+      chip.alpha=1-p;
+    });
+  }
   function refresh(row) {
     const { node, group, home, i } = row;
     group.visible = !doors[i].hidden && node.style.display !== "none";
@@ -194,6 +279,8 @@ globalThis.createVillage = (app, studio, state, listen, restore) => {
           release(t);
           return;
         }
+        if(building?.row === row && building.parts) finishBuild();
+        row.loaded=key;
         const old = home.texture;
         home.texture = t;
         home.width = 90;
@@ -222,6 +309,54 @@ globalThis.createVillage = (app, studio, state, listen, restore) => {
   cat.anchor.set(.5,1);
   const path = glow(front, 0, 115, 23, 4, 0xffd488);
 
+  const petFrames=Array.from({length:6},(_,i)=>texture(window.tabbyFrame("pet",i)));
+  const catKey=document.createElement("button");
+  catKey.className="mapCat";
+  catKey.type="button";
+  catKey.setAttribute("aria-label",document.documentElement.lang==="en"?"Pet the cat":"Погладить кота");
+  town.append(catKey);
+  let catX=104, direction=1, stride=0, previous=0, waitUntil=0, petUntil=0, catTimer, cursor;
+  listen(town,"pointermove",e=>{
+    if(e.pointerType!=="touch")cursor={x:e.clientX,y:e.clientY};
+  });
+  listen(town,"pointerleave",()=>{cursor=null});
+  listen(catKey,"click",e=>{
+    e.stopPropagation();
+    const now=performance.now();
+    if(now<petUntil)return;
+    petUntil=now+1650;
+    cursor=null;
+    catKey.dispatchEvent(new CustomEvent("bip-purr",{bubbles:true}));
+    clearTimeout(catTimer);
+    catTimer=setTimeout(invalidate,1660);
+    invalidate();
+  });
+  function walkCat(now){
+    const still=reduce.matches||!state.effects, pet=now<petUntil;
+    const dt=Math.min(.09,(now-previous)/1000);
+    previous=now;
+    if(!still&&!pet&&now>=waitUntil){
+      const ahead=cursor?((cursor.x-ox)/scale-catX)*direction:Infinity;
+      const blocked=cursor && Math.abs((cursor.y+town.scrollTop-oy)/scale-109)<11 &&
+        ahead>1 && ahead<19 && (direction>0?catX>64:catX<336);
+      if(blocked || (direction<0?catX<=44:catX>=356)){
+        direction*=-1;
+        waitUntil=now+270;
+      }else{
+        catX+=direction*dt*21;
+        stride+=dt*10;
+      }
+    }
+    const jump=still||pet?0:Math.max(0,1-((catX-200)/10)**2);
+    cat.texture=pet?petFrames[still?5:Math.min(5,Math.floor((now-petUntil+1650)/100))]:
+      still?crouch:jump>0?steps[2]:steps[Math.floor(stride)%8];
+    cat.x=Math.round(catX);
+    cat.y=116-Math.round(7*jump);
+    cat.scale.set(-.7*direction,.7);
+    footprint.x=cat.x-8;
+    footprint.alpha=.32-.18*jump;
+    catKey.style.transform="translate("+Math.round(ox+cat.x*scale)+"px,"+Math.round(oy+cat.y*scale)+"px) translate(-50%,-100%)";
+  }
   function geometry() {
     const b = land.getBoundingClientRect();
     if (!b.width) return;
@@ -232,6 +367,8 @@ globalThis.createVillage = (app, studio, state, listen, restore) => {
     oy = b.top + town.scrollTop;
     if (!scale) return;
     app.renderer.resize(width, height);
+    catKey.style.width=28*scale+"px";
+    catKey.style.height=18*scale+"px";
     island.scale.set(scale);
     island.position.set(ox, oy);
     const k = Math.max(1.5, Math.min(3, width / 430));
@@ -291,24 +428,16 @@ globalThis.createVillage = (app, studio, state, listen, restore) => {
         s.alpha = 0.65 * (1 - v);
       });
     });
-    front.visible = state.effects;
+    front.visible = true;
+    path.visible=state.effects;
     flakes.forEach((s, i) => {
+      s.visible=state.effects;
       const v = (i * 0.382 + t * (0.035 + (i % 6) * 0.009)) % 1;
       s.x = Math.round(((i * 73.817) % 400) + Math.sin(t + i) * 2 + v * 7);
       s.y = Math.round(winter ? -45 + v * 165 : 75 + v * 41);
       s.alpha = (0.55 + 0.33 * Math.sin(t + i)) * Math.sin(v * Math.PI);
     });
-    const phase = t * 0.17;
-    const distance = 107 * Math.cos(phase);
-    const jump = Math.max(0, 1 - (distance / 9) ** 2);
-    const facing = Math.sin(phase)<0 ? 1 : -1;
-    cat.texture = jump>0 ? steps[2] : Math.abs(distance)<11 ? crouch :
-      steps[Math.floor((107-distance)*.62)&7];
-    cat.x = Math.round(200-distance);
-    cat.y = 116-Math.round(7*jump);
-    cat.scale.set(.65*facing,.65);
-    footprint.x=cat.x-8;
-    footprint.alpha=.32-.18*jump;
+    walkCat(performance.now());
     path.x = rows[selected]?.group.x ?? 200;
     path.alpha = 0.55 + 0.19 * Math.sin(t * 3);
   }
@@ -330,6 +459,7 @@ globalThis.createVillage = (app, studio, state, listen, restore) => {
     }
   }
   function restoreRoom() {
+    finishBuild();
     stop();
     mode = "room";
     state.inTown = false;
@@ -350,6 +480,7 @@ globalThis.createVillage = (app, studio, state, listen, restore) => {
     if (state.paused || document.hidden || disposed) return;
     if (mode !== "map" || !scale) return;
     animate(reduce.matches || !state.effects ? 0 : now / 1000);
+    assemble(now);
     app.renderer.render({ container: map });
     if (!(reduce.matches || !state.effects))
       timer = setTimeout(
@@ -412,7 +543,7 @@ globalThis.createVillage = (app, studio, state, listen, restore) => {
       pointer = e.clientX / innerWidth - 0.5;
   });
   listen(document, "visibilitychange", () => {
-    if (document.hidden) stop();
+    if (document.hidden) {finishBuild();stop();}
     else toggle();
   });
   listen(reduce, "change", toggle);
@@ -443,6 +574,7 @@ globalThis.createVillage = (app, studio, state, listen, restore) => {
     pause: stop,
     resume: toggle,
     dispose() {
+      finishBuild();
       studio.classList.remove("pixi-away");
       disposed = true;
       stop();
@@ -451,6 +583,7 @@ globalThis.createVillage = (app, studio, state, listen, restore) => {
       size.disconnect();
       state.inTown = false;
       town.classList.remove("pixi-town");
+      clearTimeout(catTimer);catKey.remove();
       map.destroy({ children: true });
 
       for (const t of textures) t.destroy(true);

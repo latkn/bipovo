@@ -1,7 +1,7 @@
 #kitty {
   touch-action: none;
   user-select: none;
-  cursor: grab;
+  cursor: var(--cursor-grab, grab);
   position: relative;
 }
 #kitty[data-visit="gone"] {
@@ -38,7 +38,7 @@
   scale: -1 1;
 }
 #kitty.carried {
-  cursor: grabbing;
+  cursor: var(--cursor-grabbing, grabbing);
   z-index: 100;
   animation: none;
 }

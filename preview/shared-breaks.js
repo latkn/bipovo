@@ -13,7 +13,12 @@
     plans,phase,current,getJoined:()=>joined,getPending:()=>pending,available:()=>true,
     save(room,slot,minutes,edit,placement={}){
       const existing=plans.get(room);
-      if(existing && placement.relocate){
+      if(placement.remove){
+        if(!existing)return;
+        if(joined===existing){joined=null;lastTick=Date.now()}
+        if(pending===existing){pending=null;personalBreak=false}
+        plans.delete(room);
+      }else if(existing && placement.relocate){
         Object.assign(existing,{slot,table:placement.table});
       }else if(existing?.draft){
         Object.assign(existing,{minutes,start:Date.now(),draft:false});

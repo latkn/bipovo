@@ -80,6 +80,7 @@
    });
    if(!el||$("popup").open)return;
    e.preventDefault();e.stopImmediatePropagation();
+   if(el.querySelector(".myDevice")){run("person:0");return}
    const peer=occupants()[seats.indexOf(el)];
    if(peer&&!peer.offline)chooser(peer.id,e.clientX,e.clientY);
  },true);

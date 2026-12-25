@@ -598,8 +598,11 @@ fn run(a: AppHandle) {
         } else {
             hidden = 0
         }
+        let counting = e.cfg.mode == "quiet" && !e.cfg.enabled.iter().any(|v| *v);
         let left = if e.current.is_some() {
             e.left
+        } else if counting {
+            e.day.active
         } else if let Some(seconds) = e.overrun {
             seconds
         } else if e.pause > 0 {
@@ -611,6 +614,8 @@ fn run(a: AppHandle) {
         };
         let phase = if e.current.is_some() {
             tr("Перерыв", "Break")
+        } else if counting {
+            tr("Активное время сегодня", "Active today")
         } else if e.meeting || e.pause > 0 || e.outside || e.cfg.mode == "paused" {
             tr("Пауза", "Paused")
         } else if e.away {

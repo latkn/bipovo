@@ -1,5 +1,5 @@
 #cabin .alarmWall{position:absolute;inset:0;height:calc(var(--desk-start) + var(--head) + var(--rise, 0px));pointer-events:none;z-index:6}
-#cabin #shelfAlarm,#chestBox #alarmItem{padding:0;box-shadow:none;border:0;background:transparent;cursor:pointer}
+#cabin #shelfAlarm,#chestBox #alarmItem{padding:0;box-shadow:none;border:0;background:transparent;cursor:var(--cursor-pointer, pointer)}
 #cabin #shelfAlarm{position:absolute;width:11.25%;height:auto;min-width:0;aspect-ratio:42/27;translate:0 -100%;pointer-events:auto;color:#ffdf91;display:block}
 #cabin #shelfAlarm[hidden]{display:none}
 #cabin #shelfAlarm>svg,#chestBox #alarmItem>svg{display:block;width:100%;height:auto}
@@ -9,7 +9,7 @@
 #cabin #shelfAlarm[data-state=joined]{color:#87ffd7}
 #cabin #shelfAlarm[data-state=rest]{color:#ffaaa0}
 #chestBox #alarmItem{position:relative;background:#ffdea6;padding:3px;display:grid;justify-items:center;align-content:center}
-#cabin #shelfAlarm{touch-action:none;cursor:grab}
+#cabin #shelfAlarm{touch-action:none;cursor:var(--cursor-grab, grab)}
 #cabin #shelfAlarm span{font-size:14px;letter-spacing:2px;line-height:1;text-align:center}
 #cabin .deskTray #shelfAlarm{width:clamp(62px,9vw,88px);translate:none;z-index:5}
 #cabin #shelfAlarm svg,#cabin #shelfAlarm span{pointer-events:none}

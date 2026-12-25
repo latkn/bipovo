@@ -421,7 +421,7 @@ function installThrows(icons,seat,mini=false) {
    if(speaking){
      const bars=voiceTrails.get(to===me?"__microphone":to.speaking?to.id:"demoSpeaker")?.values||[];
      for(let i=0;i<7;i++){
-       const h=2+Math.round((bars[i]||0)*8);
+       const h=voiceBarHeight(bars[i]);
        rect(cx-13+i*4,49-h/2,3,h,mint);
      }
    }else if(mouth==="smirk"){

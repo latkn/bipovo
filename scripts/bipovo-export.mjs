@@ -140,6 +140,8 @@ const page = simplifySettings(villagePage(workshop(html)).replaceAll("\r\n","\n"
       ";" +
       fs
         .readFileSync("src/village-sounds.js", "utf8")
+        .replace('$("toneAnchor")', '$("receiveAway")?.closest("label")')
+        .replace('block.open = true;', 'block.open = false;')
         .replace("widgetOnly || restOnly || ", "")
         .replace('bridge("meow")', "window.petVillageCat()")
         .replace("!settings.meow || performance.now()", "performance.now()") +

@@ -384,10 +384,12 @@ function clock() {
     String(s % 60).padStart(2, "0")
   );
 }
-const reception = `<g class="reception" stroke-linecap="square" stroke-width="3">
-<path stroke="#283549" stroke-width="6" d="M14 34h-3v14h3M6 28H3v26h3M110 34h3v14h-3M118 28h3v26h-3"/>
-<path stroke="#97ffe2" d="M14 34h-3v14h3M110 34h3v14h-3"/>
-<path class="soundArcs" stroke="#ffe8a6" d="M6 28H3v26h3M118 28h3v26h-3"/></g>`;
+const reception = `<g class="reception" stroke="none" fill="#211c39">
+<path d="M86 14V7h3V4h3V1h2v-3h2v-3h2v-3h2v-8h8v8h-4v4h-2v3h-2v3h-2v3h-2v2h4v7Z"/>
+<path fill="#bde3f8" d="M92 6V3h2V0h2v-3h2v-3h2v-3h2v4h-2v3h-2v3h-2v3h-2v2Z"/>
+<path fill="#ffb663" d="M88 9h10v3H88zM90 6h6v3h-6z"/>
+<path fill="#ff725b" d="M100-15h8v6h-8z"/><path fill="#fff5a2" d="M102-15h4v4h-4z"/>
+<g class="soundArcs" fill="none" stroke-width="3"><path stroke="#94ffde" d="M97-17h-3v10h3M111-17h3v10h-3"/><path stroke="#ffdf87" d="M91-20h-3v16h3M117-20h3v16h-3"/></g></g>`;
 const accessories = {
   open: "",
   focus:
@@ -398,6 +400,21 @@ const accessories = {
 };
 // Only instantaneous levels and a short display trail, never audio samples.
 const voiceTrails = new Map();
+// A single voice level opens both halves of the mouth at once.
+const mouthShape = [.25, .6, .85, 1, .85, .6, .25];
+function voiceBarHeight(amplitude = 0) {
+  return 2 + Math.round(8 * amplitude);
+}
+function voiceBarPath(i, amplitude) {
+  const h = voiceBarHeight(amplitude);
+  return "M" + (50.5 + i * 4) + " " + (49 - h / 2) + "v" + h;
+}
+function talkingFace(id) {
+  const levels = voiceTrails.get(id)?.values;
+  return '<path d="M49 34v6M75 34v6"/><path stroke="#ffb38f" stroke-width="2.5" d="M43 44h5M76 44h5"/>' +
+    '<g stroke-width="3" stroke-linecap="butt" data-voice-id="' + esc(id) + '">' +
+    Array.from({length:7},(_,i)=>'<path class="bar" d="' + voiceBarPath(i,levels?.[i]) + '"/>').join("") + '</g>';
+}
 function paintVoice(id, level) {
   const local = id === "__microphone";
   const v = Math.min(1, Math.sqrt(Math.max(0, level - .012) * 1.65));
@@ -407,8 +424,7 @@ function paintVoice(id, level) {
     trail.values.fill(0);
     voiceTrails.delete(id);
   } else {
-    trail.values.shift();
-    trail.values.push(v);
+    for(let i=0;i<mouthShape.length;i++)trail.values[i]=v*mouthShape[i];
     trail.expiry = setTimeout(()=>paintVoice(id,0), 240);
     voiceTrails.set(id,trail);
   }
@@ -419,8 +435,8 @@ function paintVoice(id, level) {
       const amplitude=trail.values[i];
       if(bar.localName==="i")bar.style.height=(2+Math.round(12*amplitude))+"px";
       else {
-        const h=1+Math.round(23*amplitude);
-        bar.setAttribute("d","M"+(41+i*7)+" "+(40-h/2)+"v"+h);
+        const path=voiceBarPath(i,amplitude);
+        if(bar.getAttribute("d")!==path)bar.setAttribute("d",path);
       }
     });
   }
@@ -438,8 +454,7 @@ const breakFace = '<g class="breakFace" stroke="#ffdfa1" stroke-width="3">'+
 function computer(p) {
   const live = p === me && tx;
   let face = live
-    ? '<g data-voice-id="'+(p===me?"__microphone":esc(p.id||""))+'">'+
-      Array.from({length:7},(_,i)=>'<path class="bar" d="M'+(41+i*7)+' 39.5v1"/>').join("")+'</g>'
+    ? talkingFace(p===me?"__microphone":p.id||"")
     : p.onBreak ? breakFace
     : p.away ? idleFace
       : p.mode === "focus"
@@ -454,10 +469,11 @@ function computer(p) {
       '<g class="disconnected" fill="#ffb483" stroke="none"><path d="M43 30h4v4h4v-4h4v4h-4v4h4v4h-4v-4h-4v4h-4v-4h4v-4h-4zM69 30h4v4h4v-4h4v4h-4v4h4v4h-4v-4h-4v4h-4v-4h4v-4h-4zM54 49h4v-3h8v3h4v4h-4v-3h-8v3h-4z"/></g>';
   const hears =
     (tx && listening(p)) ||
+    (p === me && !tx && !silent(p) && team.some(other=>other.speaking && other.room===me.room)) ||
     (p === me && miniEvent?.kind === "voice" && awayReceiver(p));
   if (!live && hears && !p.away && p.mode === "open")
     face =
-      '<path d="M43 39q5-8 10 0M71 39q5-8 10 0M56 46q6 8 12 0"/><path stroke="#ffa4c3" d="M43 46h4M77 46h4"/>';
+      '<g class="listenFace" stroke="none" fill="#acffda"><path d="M47 32h6v10h-6zM71 32h6v10h-6zM57 45h3v2h4v-2h3v3h-2v2h-6v-2h-2z"/><path fill="#fffbed" d="M47 32h3v3h-3zM71 32h3v3h-3z"/><path fill="#ffac94" d="M43 44h7v3h-7zM74 44h7v3h-7z"/></g>';
   return (
     '<svg class="machine" aria-hidden="true" viewBox="0 0 124 98" fill="none" shape-rendering="crispEdges" stroke="#20343d" stroke-width="3" stroke-linecap="square" stroke-linejoin="miter"><path d="M37 69h50v12H37z" fill="#8a8171"/><path d="M28 12h68v4h6v56h-6v4H28v-4h-6V16h6z" fill="' +
     p.color +
@@ -750,6 +766,7 @@ function draw() {
     (me.mode === "open"
       ? choice("channel:hall", icon("radio") + "Весь офис", hall)
       : "");
+  window.renderRadioBell?.();
   $("tuning").parentElement.classList.toggle("broadcast", hall);
   $("audience").textContent = me.away
     ? "Ты отошёл"
@@ -1430,7 +1447,7 @@ function edit() {
       btn("makePack", "+ Свой пак") +
       '</div><div id="picks">' +
       picks() +
-      '</div><div class="group">Как со мной связаться</div><div class="availability modeCards">' +
+      '</div>' + (!("mode" in draft) ? "" : '<div class="group">Как со мной связаться</div><div class="availability modeCards">' +
       Object.entries(modes)
         .map(([k, v]) =>
           choice("mode:" + k, modeArt(k) + v[0], draft.mode === k),
@@ -1438,7 +1455,7 @@ function edit() {
         .join("") +
       '</div><small class="explain" aria-live="polite">' +
       esc(modeHint(draft.mode)) +
-      "</small>",
+      "</small>"),
   );
   $("packSelect").onchange = (e) => {
     switchPack(e.target.value);
@@ -1457,7 +1474,8 @@ function edit() {
   };
 }
 function editStatus() {
-  draft = { pack: me.pack, emoji: me.emoji, text: me.text, mode: me.mode };
+  draft = { pack: me.pack, emoji: me.emoji, text: me.text };
+  if(typeof nativeAction==="undefined")draft.mode=me.mode;
 
   tab = 0;
   edit();
@@ -1607,7 +1625,7 @@ function rhythm() {
             "</option>",
         )
         .join("") +
-      '</select></label><small>Оба интервала считаются от последней активности. Длинная пауза сбрасывает таймер без зачёта сессии. Коллегам виден только статус.</small><details><summary class="group" style="cursor:pointer">Проверить на примере</summary><div class="block" id="progress"></div><input aria-label="Секунды без активности" id="scrub" type="range" min="0" max="' +
+      '</select></label><small>Оба интервала считаются от последней активности. Длинная пауза сбрасывает таймер без зачёта сессии. Коллегам виден только статус.</small><details><summary class="group" style="cursor:var(--cursor-pointer,pointer)">Проверить на примере</summary><div class="block" id="progress"></div><input aria-label="Секунды без активности" id="scrub" type="range" min="0" max="' +
       Math.max(reset + 30, 180) +
       '" value="' +
       demo +
@@ -1859,7 +1877,7 @@ function close() {
   keepCaption();
   delete draft.edited;
   if (!stopped(me)) resumeMode = me.mode;
-  if (!stopped(draft) && !volume) volume = 75;
+  if ("mode" in draft && !stopped(draft) && !volume) volume = 75;
   if (draft.emoji && draft.emoji !== me.emoji) countChoice(draft.emoji);
   Object.assign(me, draft);
   if (me.mode !== "open") channel = "room";

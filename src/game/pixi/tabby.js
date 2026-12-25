@@ -168,7 +168,7 @@
       return;
     const pose = kitty.classList.contains("carried")
       ? "held"
-      : kitty.classList.contains("purr")
+      : visit === "nap" && kitty.classList.contains("purr")
         ? "pet"
         : visit === "nap"
           ? "nap"

@@ -4,7 +4,7 @@ import { t } from "./locale";
 import { signal, watch } from "./signals";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { landSVG } from "./village.js";
+import { islandArt } from "./islandArt";
 import { isHost } from "./peer";
 type Profile = { server: string; office: string; name: string; title: string; id: string };
 type Presence = { rooms: string[][]; title: string };
@@ -119,36 +119,29 @@ function neighbors(a: Profile) {
   if (!v) return t("Нет данных о соседях", "No presence data");
   return rosterLabel(v.rooms.flat()) || t("Никого онлайн", "Nobody online");
 }
-const scenes = new Map<number, string>();
-function illustration(mask: number) {
-  const cached = scenes.get(mask);
-  if (cached) return cached;
-  // Only the bundled artwork is parsed. Remote names are rendered as text.
-  const svg = new DOMParser().parseFromString(landSVG, "text/html");
-  const groups = [...svg.querySelectorAll("g")].filter((g) => g.querySelector('rect[y="81"][width="18"]'));
-  groups.forEach((g, i) => {
-    const on = mask & (1 << i);
-    for (const pane of g.querySelectorAll('rect[y="83"][width="14"],rect[y="84"][width="14"]')) {
-      pane.setAttribute("fill", on ? (pane.getAttribute("y") === "84" ? "#fffac2" : "#ffba53") : "#303152");
-      if (on) pane.classList.add("warmPane");
-    }
-  });
-  const url =
-    "data:image/svg+xml;charset=utf-8," +
-    encodeURIComponent(new XMLSerializer().serializeToString(svg.querySelector("svg")!));
-  scenes.set(mask, url);
-  return url;
+function colors(profiles:Profile[]) {
+  const used=new Set<number>();
+  const tones=new Map<string,number>();
+  for(const a of [...profiles].sort((a,b)=>key(a).localeCompare(key(b)))){
+    if(tones.size%4===0)used.clear();
+    let seed=0;
+    for(const char of a.server+a.office) seed=(31*seed+char.charCodeAt(0))>>>0;
+    seed=(seed^(seed>>>16))>>>0;
+    while(used.has(seed%4))seed++;
+    used.add(seed%4);
+    tones.set(key(a),seed);
+  }
+  return tones;
 }
-function scene(a: Profile) {
-  return illustration(
-    presence.value[key(a)]?.rooms.reduce((m, g, i) => (g.length ? m | (1 << (i % 3)) : m), 0) ?? 0,
-  );
+function scene(a: Profile,seed:number) {
+  const mask=presence.value[key(a)]?.rooms.reduce((m,g,i)=>g.length?m|(1<<(i%3)):m,0)??0;
+  return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(islandArt(seed,mask));
 }
 const list = signal<HTMLElement>(),
   moving = signal(-1),
   over = signal(-1);
 let frame = 0,
-  pointerY = 0;
+  pointerX = 0, pointerY = 0;
 function reorder(from: number, to: number) {
   if (from < 0 || to < 0 || from === to || to >= props.profiles.length) return;
   props.onreorder(from, to);
@@ -161,8 +154,12 @@ function track() {
   const speed = pointerY < r.top + 20 ? -7 : pointerY > r.bottom - 20 ? 7 : 0;
   if (speed) root.scrollTop += speed;
   const rows = Array.from(root.children);
-  over.value = rows.findIndex((row) => pointerY < row.getBoundingClientRect().bottom + 4);
-  if (over.value < 0) over.value = rows.length - 1;
+  let best=Infinity;
+  rows.forEach((row,i)=>{
+    const b=row.getBoundingClientRect();
+    const d=Math.hypot(Math.max(b.left-pointerX,0,pointerX-b.right),Math.max(b.top-pointerY,0,pointerY-b.bottom));
+    if(d<best){best=d;over.value=i}
+  });
   frame = speed ? requestAnimationFrame(track) : 0;
 }
 function startDrag(e: PointerEvent, index: number) {
@@ -172,12 +169,12 @@ function startDrag(e: PointerEvent, index: number) {
 }
 function moveDrag(e: PointerEvent) {
   if (moving.value < 0 || !e.isPrimary) return;
-  pointerY = e.clientY;
+  pointerX = e.clientX; pointerY = e.clientY;
   if (!frame) frame = requestAnimationFrame(track);
 }
 function stopDrag(e?: PointerEvent) {
   if (e && moving.value >= 0) {
-    pointerY = e.clientY;
+    pointerX = e.clientX; pointerY = e.clientY;
     cancelAnimationFrame(frame);
     track();
     reorder(moving.value, over.value);
@@ -240,9 +237,10 @@ async function save() {
 export default function VillageAtlas(input: AtlasProps) {
   props = input;
   const { profiles, retryProfile } = props;
+  const tones=colors(profiles);
   return (
     <>
-      <div class="islands villageRows" ref={list}>
+      <div class="islands villageRows" ref={list} data-total={profiles.length}>
         {profiles.map((a, i) => (
           <div
             class={classes("island", {
@@ -269,9 +267,9 @@ export default function VillageAtlas(input: AtlasProps) {
                   stopDrag();
                 }}
                 onkeydown={(event) => {
-                  if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+                  if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)) {
                     event.preventDefault();
-                    reorder(i, i + (event.key === "ArrowUp" ? -1 : 1));
+                    reorder(i, i + (["ArrowUp","ArrowLeft"].includes(event.key) ? -1 : 1));
                   }
                 }}
               >
@@ -286,18 +284,18 @@ export default function VillageAtlas(input: AtlasProps) {
                 props.onenter(a);
               }}
             >
-              <small>
+              <small data-running={local(a)?.running ? "yes":"no"}>
                 {isHost(a.server)
                   ? local(a)?.running
-                    ? t("● Сервер работает", "● Server running")
+                    ? t("Сервер работает", "Server running")
                     : t("Своя деревня", "Your village")
                   : t("В гостях", "Visiting")}
                 {" · "}
                 {a.name}
               </small>
-              <img class="hamlet" src={scene(a)} alt="" draggable="false" />
+              <img class="hamlet" src={scene(a,tones.get(key(a))!)} alt="" draggable="false" />
               <b>{presence.value[key(a)]?.title || a.title}</b>
-              <span class="neighbors">
+              <span class="neighbors" data-active={local(a)?.guests || presence.value[key(a)]?.rooms.some(g=>g.length) ? "yes":"no"}>
                 {presence.value[key(a)]?.rooms.some((g) => g.length) ? <i /> : null}
                 {neighbors(a)}
               </span>
@@ -378,6 +376,7 @@ export default function VillageAtlas(input: AtlasProps) {
                       >
                         {t("Переименовать", "Rename")}
                       </button>
+                      {!local(editing.value)?.running ? <small>{t("Соседи смогут зайти, а ты останешься в меню.", "Neighbors can join while you stay in the menu.")}</small> : null}
                       {local(editing.value)?.running ? (
                         <button
                           type="button"
@@ -398,7 +397,7 @@ export default function VillageAtlas(input: AtlasProps) {
                             toggleServer(editing.value!);
                           }}
                         >
-                          {t("Запустить без входа", "Start without joining")}
+                          {t("Запустить сервер", "Start server")}
                         </button>
                       )}
                     </>

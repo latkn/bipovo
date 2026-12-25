@@ -345,7 +345,50 @@ const ink = "#171831",
     );
   }
   
-export const starsSVG=svg(stars,"sky","450 280",'preserveAspectRatio="xMidYMid slice"'),landSVG=svg(land,"land","400 150");
+// Paint small seamless strips once. Only their positions change while the menu is visible.
+function polarSky() {
+  const tile=(h,paint)=>{
+    const sheet=document.createElement("canvas");
+    sheet.width=480;sheet.height=h;
+    const c=sheet.getContext("2d");
+    if(!c)return "";
+    paint(c);
+    return sheet.toDataURL();
+  };
+  const ribbon=(phase,color)=>tile(110,c=>{
+    for(let x=0;x<480;x++){
+      const a=x*Math.PI/240;
+      const bottom=Math.round(68+16*Math.sin(a*2+phase)+7*Math.cos(a*3+phase)+4*Math.sin(a*5));
+      const height=Math.round(44+11*Math.cos(3*a)+6*Math.cos(51*a+phase));
+      const brightness=.65+.22*Math.sin(7*a+phase)+.12*Math.cos(97*a);
+      c.fillStyle=color;
+      for(let y=0;y<height;y++){
+        c.globalAlpha=brightness*Math.round(12*(1-y/height)**1.65)/12;
+        c.fillRect(x,bottom-y,1,1);
+      }
+      c.globalAlpha=brightness*.45;
+      c.fillRect(x,bottom+1,1,2);
+    }
+  });
+  const forest=tile(100,c=>{
+    for(let i=0;i<3;i++){
+      c.fillStyle=["#49416c","#302d55","#171933"][i];
+      for(let x=0;x<480;x++){
+        const a=x*Math.PI/240;
+        const y=Math.round(41+i*22+13*Math.cos(a*2+i)+5*Math.sin(5*a+i)+3*Math.cos(9*a));
+        c.fillRect(x,y,1,100-y);
+        if(i===0 || x%(i===1?6:12)!==0)continue;
+        const h=10+Math.round((1+Math.cos(73*a+i))* (i===1?5:12));
+        for(let k=0;k<h;k+=2){
+          const w=Math.floor(k*.18)+(k%8>3?1:0);
+          c.fillRect(x-w,y-h+k,1+2*w,3);
+        }
+      }
+    }
+  });
+  return '<div class="polarSky" aria-hidden="true">'+[ribbon(.85,"#977bff"),ribbon(0,"#43ddb5"),forest].map(src=>'<i style="background-image:url('+src+')"></i>').join("")+'</div>';
+}
+export const starsSVG=svg(stars,"sky","450 280",'preserveAspectRatio="xMidYMid slice"')+polarSky(),landSVG=svg(land,"land","400 150");
 export const atlasTitle=heading(t("Мои деревни","My villages")),brand=heading(t("Бипово","Bipovo")),subtitle=heading(t("Деревня удалёнщиков","Remote village"));
 const art = {
     home: [
@@ -441,23 +484,30 @@ export function menuMusic(panel) {
       key.title = enabled ? t("Выключить музыку","Mute music") : t("Включить музыку","Play music");
       key.setAttribute("aria-label", key.title);
     }
-    function stop() {
+    function stop(musicOnly=false) {
       clearTimeout(timer);
       outputGain?.disconnect();
       outputGain=null;
+      if(musicOnly)return;
       if(ctx && ctx.state!=="closed")void ctx.close().catch(()=>{});
       ctx = null;
     }
-    function play() {
-      if (disposed || !panel.isConnected || !enabled || document.hidden || !window.AudioContext) return;
-      if (ctx) {
-        if (ctx.state === "suspended") ctx.resume().catch(()=>{});
-        return;
+    function audio(){
+      if(disposed || document.hidden || !panel.isConnected || !window.AudioContext)return;
+      if(!ctx){
+        ctx=new AudioContext();
+        const output=localStorage.getItem("bipovo.output");
+        if(output && ctx.setSinkId)void ctx.setSinkId(output).catch(()=>{});
       }
-      const ac = (ctx = new AudioContext()),
-        master = outputGain = ac.createGain();
-      master.gain.value = 0.032;
-      const output=localStorage.getItem("bipovo.output");if(output&&ac.setSinkId)void ac.setSinkId(output).catch(()=>{});
+      if(ctx.state==="suspended" && navigator.userActivation?.hasBeenActive)void ctx.resume().catch(()=>{});
+      return ctx;
+    }
+    function play() {
+      if(!enabled)return;
+      const ac=audio();
+      if(!ac || outputGain)return;
+      const master=outputGain=ac.createGain();
+      master.gain.value=.032;
       master.connect(ac.destination);
       function note(n, t, d, v, type = "triangle") {
         if (!n) return;
@@ -528,10 +578,62 @@ export function menuMusic(panel) {
       } catch {}
       paint();
       if (enabled) play();
-      else stop();
+      else stop(true);
     };
+    let lastPing=-Infinity;
+    function effectLevel(cat=false){
+      let prefs;
+      try{prefs=JSON.parse(localStorage.getItem("bipovo.sounds.v1"))}catch{}
+      if(cat && prefs?.meow===false)return 0;
+      return Math.max(0,Math.min(100,prefs?.level??35))/100;
+    }
+    function purr(){
+      const level=effectLevel(true);
+      if(!level)return;
+      const ac=audio();
+      if(!ac)return;
+      // Two breaths of low voiced harmonics with a softly pulsing, airy edge.
+      const rate=ac.sampleRate, buffer=ac.createBuffer(1,Math.floor(rate*1.55),rate);
+      const samples=buffer.getChannelData(0);
+      let phase=0,air=0;
+      for(let i=0;i<samples.length;i++){
+        const t=i/rate, breath=Math.sin(Math.PI*t/1.55);
+        phase+=2*Math.PI*(24+1.6*Math.sin(t*5))/rate;
+        const pulse=(.6+.4*Math.cos(phase))**3;
+        air+=.09*(Math.random()*2-1-air);
+        const tone=Math.sin(phase*5)+.46*Math.sin(phase*8)+.22*Math.sin(phase*11);
+        samples[i]=level*.21*breath*(.6+.4*Math.cos(8*t+Math.PI))*(.25+.75*pulse)*(tone+air*2);
+      }
+      const source=ac.createBufferSource();
+      source.buffer=buffer;
+      source.connect(ac.destination);
+      source.start();
+    }
+    function ping(event){
+      const button=event.target.closest?.("#prologue button:not(:disabled),#town .townActions button");
+      if(!button || button.contains(event.relatedTarget) || document.hidden ||
+         event.pointerType==="touch" || (event.type==="focusin" && !button.matches(":focus-visible")))return;
+      const level=effectLevel();
+      if(!level || performance.now()-lastPing<105)return;
+      const ac=audio();
+      if(!ac || (ac.state!=="running" && !navigator.userActivation?.hasBeenActive && event.type!=="pointerdown"))return;
+      lastPing=performance.now();
+      const rank=[...button.parentElement.querySelectorAll("button")].indexOf(button);
+      const hz=[523.25,659.25,784,880][Math.max(0,rank)%4],t=ctx.currentTime;
+      const bell=ctx.createOscillator(),gain=ctx.createGain();
+      bell.type="sine";
+      bell.frequency.setValueAtTime(hz*.9,t);
+      bell.frequency.exponentialRampToValueAtTime(hz,t+.018);
+      gain.gain.setValueAtTime(0,t);
+      gain.gain.linearRampToValueAtTime(level*.135,t+.009);
+      gain.gain.exponentialRampToValueAtTime(.0001,t+.14);
+      bell.connect(gain).connect(ac.destination);
+      bell.start(t);bell.stop(t+.15);
+    }
     const wake = (e) => {
-      if (!key.contains(e.target)) play();
+      if (key.contains(e.target)) audio();
+      else play();
+      if(e.type==="pointerdown")ping(e);
     };
     function visibility() {
       if (document.hidden) stop();
@@ -540,11 +642,17 @@ export function menuMusic(panel) {
     function dispose() {
       disposed=true;
       stop();
+      document.removeEventListener("bip-purr",purr);
+      document.removeEventListener("pointerover",ping);
+      document.removeEventListener("focusin",ping);
       document.removeEventListener("pointerdown", wake, true);
       document.removeEventListener("keydown", wake, true);
       key.remove();
       document.removeEventListener("visibilitychange", visibility);
 }
+    document.addEventListener("bip-purr",purr);
+    document.addEventListener("pointerover",ping);
+    document.addEventListener("focusin",ping);
     document.addEventListener("pointerdown", wake, true);
     document.addEventListener("keydown", wake, true);
     document.addEventListener("visibilitychange", visibility);

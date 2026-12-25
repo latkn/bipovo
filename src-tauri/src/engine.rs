@@ -5,6 +5,7 @@ const BREAK_IDLE_SECONDS: u32 = 10;
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(default)]
 pub struct Config {
+    pub choose_breaks: bool,
     pub every: [u32; 3],
     pub duration: [u32; 3],
     pub enabled: [bool; 3],
@@ -24,6 +25,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            choose_breaks: false,
             every: [600, 2700, 10800],
             duration: [30, 300, 1200],
             enabled: [true; 3],
@@ -147,6 +149,12 @@ impl Engine {
     pub fn set_meeting(&mut self, on: bool) {
         if on && !self.meeting && self.current.is_some() {
             self.finish("resume");
+        }
+        if self.meeting && !on {
+            // Restart personal intervals only. The cabin clock follows host time.
+            self.used = [0; 3];
+            self.overrun = None;
+            self.retry_after = 0;
         }
         self.meeting = on;
     }
@@ -407,7 +415,7 @@ mod tests {
         }
     }
     #[test]
-    fn meeting_freezes_and_preserves_manual_pause() {
+    fn leaving_meeting_restarts_intervals_and_preserves_manual_pause() {
         let mut e = Engine::default();
         e.cfg.mode = "studio".into();
         e.cfg.enabled = [false, true, false];
@@ -421,12 +429,24 @@ mod tests {
         e.cfg.mode = "paused".into();
         e.set_meeting(false);
         e.tick(1, Some(0), 100);
-        assert_eq!(e.remaining(1), 1);
+        assert_eq!(e.remaining(1), e.cfg.every[1]);
         e.cfg.mode = "studio".into();
+        e.tick(1, Some(BREAK_IDLE_SECONDS), 100);
+        assert_eq!(e.current, None);
+        assert_eq!(e.used[1], 1);
+        e.set_meeting(false);
+        assert_eq!(e.used[1], 1);
+        e.used[1] = e.cfg.every[1] - 1;
         e.tick(1, Some(BREAK_IDLE_SECONDS), 100);
         assert_eq!(e.current, Some(1));
         e.set_meeting(true);
         assert_eq!(e.current, None);
+        assert_eq!(e.day.done, 0);
+        let active = e.day.active;
+        e.set_meeting(false);
+        assert_eq!(e.used, [0; 3]);
+        assert_eq!(e.retry_after, 0);
+        assert_eq!(e.day.active, active);
         assert_eq!(e.day.done, 0);
     }
     #[test]

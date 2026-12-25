@@ -61,7 +61,7 @@
   margin: 12px 0;
 }
 .office summary {
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   padding: 9px 0;
   font-weight: 750;
 }

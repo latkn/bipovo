@@ -127,12 +127,8 @@
       weather.disabled = !state.effects;
     }
     syncControls();
-    listen(window, "bipovo-settings", () => {
-      const content = document.querySelector("#popup #content");
-      const anchor = content?.querySelector(".caseEditor,h3:last-of-type");
-      if (anchor?.matches(".caseEditor")) anchor.after(panel);
-      else if (anchor) anchor.before(panel);
-      else content?.append(panel);
+    listen(window, "bipovo-atmosphere", () => {
+      document.querySelector("#atmosphere")?.append(panel);
     });
 
     const evening = globalThis.createEvening?.(

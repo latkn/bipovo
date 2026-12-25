@@ -343,7 +343,7 @@ select {
 button {
   background: none;
   border: none;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -363,7 +363,7 @@ select:focus-visible {
 }
 button:disabled {
   opacity: 0.55;
-  cursor: default;
+  cursor: var(--cursor-default, default);
 }
 button svg {
   width: 20px;
@@ -880,7 +880,7 @@ button.selected,
 }
 .mini > svg {
   width: 16px;
-  cursor: grab;
+  cursor: var(--cursor-grab, grab);
 }
 #content .machine {
   width: 90px;
@@ -1157,7 +1157,7 @@ h3 {
 }
 @media (prefers-reduced-motion: no-preference) {
   .soundArcs {
-    transform-origin: 62px 47px;
+    transform-origin: 104px -12px;
     animation: listenPulse 0.52s ease-in-out infinite alternate;
   }
   @keyframes listenPulse {
@@ -1527,10 +1527,10 @@ header h1 svg {
   border: 0;
   box-shadow: 0 4px 16px #11242426;
   user-select: none;
-  cursor: grab;
+  cursor: var(--cursor-grab, grab);
 }
 #mini:active {
-  cursor: grabbing;
+  cursor: var(--cursor-grabbing, grabbing);
 }
 #mini .miniMe {
   width: 90px;
@@ -1902,7 +1902,7 @@ header h1 svg {
   flex-direction: column-reverse;
   width: 24px;
   gap: 6px;
-  cursor: grab;
+  cursor: var(--cursor-grab, grab);
 }
 #mini .miniKeys button {
   border-radius: 50%;
@@ -1955,11 +1955,11 @@ header h1 svg {
   background: #c2cecc;
   box-shadow: inset 0 -3px #97aaa6;
   color: #415152;
-  cursor: grab;
+  cursor: var(--cursor-grab, grab);
 }
 #mini.dragging,
 #mini.dragging * {
-  cursor: grabbing;
+  cursor: var(--cursor-grabbing, grabbing);
 }
 #mini .miniClock {
   width: 82px;
@@ -2090,7 +2090,7 @@ header h1 svg {
 }
 .caseEditor label {
   flex: 1;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
 }
 #caseHex {
   display: block;
@@ -2098,7 +2098,7 @@ header h1 svg {
 #caseColor {
   width: 38px;
   height: 38px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   padding: 2px;
   border-radius: 50%;
   border: 1px solid var(--dim);
@@ -2175,7 +2175,7 @@ header .grow {
   margin: 10px 0;
   font-weight: 750;
   font-size: 14px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
 }
 .awayOption small {
   display: block;
@@ -2190,7 +2190,7 @@ header .grow {
   border-radius: 20px;
   padding: 3px;
   background: #819099;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
 }
 #receiveAway:checked {
   background: var(--accent);
@@ -2265,7 +2265,7 @@ header .grow {
   min-width: 0;
   width: 100%;
   text-align: center;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   background: var(--pale);
   color: var(--ink);
   font-weight: 750;
@@ -2301,7 +2301,7 @@ header .grow {
 #restBar::-webkit-progress-value{background:#98ffce}
 #popup.restNotice{position:fixed;z-index:10000;box-shadow:0 12px 40px #081e3260}
 #mini .pin{z-index:3;left:0;padding:0;border:none;background:transparent;box-shadow:none}
-#mini .miniClock{padding:0;border:none;cursor:pointer;color:#a6fadb}
+#mini .miniClock{padding:0;border:none;cursor:var(--cursor-pointer, pointer);color:#a6fadb}
 #mini[data-size=small]{transform:scale(.76);transform-origin:center}
 #mini[data-size=tiny]{display:flex;width:100px;height:28px;gap:0;background:#183c42;border-radius:7px;box-shadow:0 2px 6px #10283440}
 #mini[data-size=tiny][hidden],#mini[data-size=tiny] :is(.miniKeys,.miniMe,.miniTalk,.speakerTag,.miniWave){display:none}
@@ -2414,3 +2414,5 @@ body:is(.warning,.remind) .timeGroup #breakNow{background:var(--key);color:#3226
 #rooms button strong{align-self:center}
 #rooms .earmark{position:absolute;bottom:4px;left:5px;background:var(--sheet);border-radius:50%;padding:2px;display:grid;place-items:center}
 #rooms .earmark .pixel{margin:0}
+
+.machine:has(.reception){overflow:visible}

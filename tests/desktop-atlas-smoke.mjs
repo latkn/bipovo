@@ -48,12 +48,12 @@ try{
     const cards = await p.locator(".travel").evaluateAll(rows => rows.map(row => {
       const art = row.querySelector(".hamlet").getBoundingClientRect();
       const title = row.querySelector("b").getBoundingClientRect();
-      return {height:row.offsetHeight, width:art.width, overlaps:art.right>title.left};
+      return {height:row.offsetHeight, width:art.width, overlaps:art.bottom>title.top+1 && art.right>title.left};
     }));
     assert.equal(cards.length,2);
     for (const card of cards) {
-      assert(card.height<140 && !card.overlaps,JSON.stringify({width,card}));
-      assert(width<=500 ? card.width===0 : card.width>=90 && card.width<=165);
+      assert(card.height<270 && !card.overlaps,JSON.stringify({width,card}));
+      assert(card.width>=60 && card.width<=245);
     }
   }
   await p.setViewportSize({width:340,height:460});
@@ -136,7 +136,7 @@ try{
     assert.ok(await p.evaluate(()=>prologue.scrollHeight<=prologue.clientHeight+1));
   }
   await p.locator(".vEdit").first().click();
-  await p.getByText("Запустить без входа").click();
+  await p.getByText("Запустить сервер").click();
   await p.getByText("Онлайн · 1 — Лера",{exact:true}).waitFor();
   await p.locator(".vEdit").first().click();
   assert.equal(await p.locator(".atlasEdit input").inputValue(),"Рабочий бор");

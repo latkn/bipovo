@@ -3,10 +3,20 @@ import { dom, group } from "./dom";
 import "./UpdateNotice.css";
 
 import { t } from "./locale";
-import { signal } from "./signals";
+import { signal, watch } from "./signals";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
+let checkId=0;
+const card=signal<HTMLDialogElement>();
+watch(card, node=>{ if(node?.isConnected && !node.open) node.showModal() });
+function dismiss(){
+  if(busy.value)return;
+  checkId++;
+  dismissed=available.value;
+  message.value="";
+  card.value?.close();
+}
 const available = signal("");
 const message = signal("");
 const busy = signal(false);
@@ -22,14 +32,17 @@ function show(version: string) {
 }
 async function check() {
   if (busy.value) return;
+  const id=++checkId;
   dismissed = "";
   available.value = "";
   message.value = t("Проверяю обновления…", "Checking for updates…");
   try {
     const version = await invoke<string | null>("check_update");
+    if (id!==checkId) return;
     if (version) show(version);
     else message.value = t("Установлена последняя версия.", "You have the latest version.");
   } catch {
+    if(id!==checkId)return;
     message.value = t(
       "Не удалось проверить обновления. Попробуй позже.",
       "Could not check for updates. Try again later.",
@@ -62,13 +75,13 @@ export default function UpdateNotice() {
   return (
     <>
       {message.value ? (
-        <aside role="status" class="update-card">
-          <strong>
+        <dialog ref={card} class="update-card" aria-labelledby="updateTitle" oncancel={(event: Event)=>{event.preventDefault();dismiss()}}>
+          <strong id="updateTitle">
             {available.value
               ? t("Доступно Бипово ", "Bipovo update available ") + available.value
               : t("Обновления Бипово", "Bipovo updates")}
           </strong>
-          <p>{message.value}</p>
+          <p role="status">{message.value}</p>
           {!busy.value ? (
             <div>
               {available.value ? (
@@ -81,16 +94,13 @@ export default function UpdateNotice() {
                 </button>
               ) : null}
               <button
-                onclick={() => {
-                  dismissed = available.value;
-                  message.value = "";
-                }}
+                onclick={dismiss}
               >
                 {available.value ? t("Позже", "Later") : t("Закрыть", "Close")}
               </button>
             </div>
           ) : null}
-        </aside>
+        </dialog>
       ) : null}
     </>
   );

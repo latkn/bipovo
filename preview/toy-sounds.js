@@ -114,7 +114,8 @@ function toySound(kind) {
     }
     // Short, quiet cues. The fruit gets a hollow knock followed by a wet crack.
     if (kind === "melonHit" || kind === "melonSplit") {
-      tone(184, 0, 0.19, 0.105, 96);
+      tone(158, 0, 0.29, 0.12, 72);
+      tone(91, 0.012, 0.23, 0.065, 58);
       tone(296, 0.014, 0.1, 0.036, 213);
       if (kind === "melonSplit") {
         air(0.06, 0.12, 1240, 0.14);

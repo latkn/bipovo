@@ -29,7 +29,7 @@ function installShelfAlarm({plans,phase,current,getJoined,getPending,save,select
   new MutationObserver(()=>position(current())).observe(wall.parentElement,{childList:true});
   function display(plan){
     position(plan);
-    if(plan)$("alarmItem")?.remove();
+    if(plan)$("alarmItem")?.remove();else syncChest();
     alarm.hidden=!plan;
     if(plan){
       const {label,rest}=plan.draft?{label:"--:--",rest:false}:phase(plan);
@@ -95,7 +95,7 @@ function installShelfAlarm({plans,phase,current,getJoined,getPending,save,select
     if($("previewRest"))$("previewRest").onclick=preview;
   }
   draggable(alarm,true);
-  new MutationObserver(()=>{
+  function syncChest(){
     const toys=document.querySelector("#chestBox .toys");
     if(!available()||!toys||current()||$("alarmItem"))return;
     const item=document.createElement("button");
@@ -103,7 +103,8 @@ function installShelfAlarm({plans,phase,current,getJoined,getPending,save,select
     item.innerHTML=art;
     toys.prepend(item);
     draggable(item,false);
-  }).observe(document.body,{childList:true});
+  }
+  new MutationObserver(syncChest).observe(document.body,{childList:true});
   function draggable(item,moving){
     let start,ghost,dragged=false,room;
     const place=(slot,table=null)=>{
@@ -112,7 +113,12 @@ function installShelfAlarm({plans,phase,current,getJoined,getPending,save,select
       if(!moving)$("chestBox")?.querySelector(".foldChest")?.click();
       save(me.room,slot,plan?.minutes||45,false,{table,draft:!moving,relocate:moving});
     };
+    function overChest(e){
+      const r=document.querySelector(".chest")?.getBoundingClientRect();
+      return moving&&r?.width>0&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;
+    }
     function clearDrag(){
+      if(moving&&ghost)document.querySelector(".chest")?.classList.remove("target");
       ghost?.remove();ghost=start=null;
       item.style.removeProperty("opacity");
     }
@@ -140,12 +146,18 @@ function installShelfAlarm({plans,phase,current,getJoined,getPending,save,select
       }
       ghost.style.left=e.clientX+"px";
       ghost.style.top=e.clientY+"px";
+      if(moving)document.querySelector(".chest")?.classList.toggle("target",overChest(e));
     };
     item.onpointerup=e=>{
       start=null;
       if(!ghost)return;
+      const store=overChest(e);
       clearDrag();
       if(room!==me.room)return;
+      if(store){
+        if(current())save(room,null,null,false,{remove:true});
+        return;
+      }
       const cells=document.querySelectorAll(".rackGuides i");
       for(const slot of [0,2,4,6]){
         const a=cells[slot].getBoundingClientRect(),b=cells[slot+1].getBoundingClientRect();

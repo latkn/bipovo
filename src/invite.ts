@@ -17,7 +17,11 @@ export function inviteLink(base: string, office: string, code: string) {
 }
 
 export function parseInvite(raw: string) {
-  const link = raw.trim();
+  // A single-line input strips newlines when a whole chat invitation is pasted.
+  const text = raw.trim();
+  const link = text.includes("https://latkn.github.io/bipovo/")
+    ? text.match(/(?:bipovo:\/\/join\/#|efir:\/\/)[^\s]+$/)?.[0] ?? ""
+    : text;
   const old = legacy.exec(link);
   if (old) return {base:"efir://" + old[1],office:old[2],code:old[3]};
   if (!link.startsWith(prefix)) return;

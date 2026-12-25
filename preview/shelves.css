@@ -20,7 +20,7 @@
   height: auto;
   transform: translate(-50%, -96%) !important;
   z-index: 4;
-  cursor: grab;
+  cursor: var(--cursor-grab, grab);
 }
 #cabin .studio .onRack img {
   height: auto;
@@ -92,13 +92,13 @@
 }
 #cabin .tableTrack.long {
   touch-action: pan-x pan-y;
-  cursor: grab;
+  cursor: var(--cursor-grab, grab);
   user-select: none;
   -webkit-user-select: none;
 }
 #cabin .tableTrack.panning,
 #cabin .tableTrack.panning * {
-  cursor: grabbing !important;
+  cursor: var(--cursor-grabbing, grabbing) !important;
 }
 #cabin .tableTrack .studio .skyEdit {
   z-index: 6;
@@ -169,6 +169,6 @@
 #cabin .studio .deskTray .boardProp:is(.movingProp, .onTable):not(.onRack) {
   width: 66px;
   height: auto;
-  cursor: grab;
+  cursor: var(--cursor-grab, grab);
   transform: translate(-50%, -50%);
 }

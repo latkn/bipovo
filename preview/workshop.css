@@ -42,7 +42,7 @@
 .transport button,.volumeLine input{flex:1;min-width:0}
 .transport .primary{flex:3}
 .volumeLine output{min-width:44px;text-align:right}
-.loadSong{display:block;background:var(--mix);text-align:center;padding:12px;cursor:pointer;font-size:14px;font-weight:700}
+.loadSong{display:block;background:var(--mix);text-align:center;padding:12px;cursor:var(--cursor-pointer, pointer);font-size:14px;font-weight:700}
 .loadSong:hover{background:var(--pale)}
 @media(max-width:420px){.toys small{font-size:9px}.skies button{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.onAirMusic .notes{animation:none}}
@@ -55,8 +55,8 @@
 .chest{left:8px}.tape{right:8px}
 .deskTray button:hover .toy,.placed:hover img{transform:translateY(-3px)}
 .playmat{position:absolute;inset:26px 114px 37px}
-.playmat .placed{width:60px;height:48px;transform:translate(-50%,-50%);cursor:grab}
-.placed:active{cursor:grabbing}
+.playmat .placed{width:60px;height:48px;transform:translate(-50%,-50%);cursor:var(--cursor-grab, grab)}
+.placed:active{cursor:var(--cursor-grabbing, grabbing)}
 .placed img,.toys img,.inspectToy img,#toyPreview canvas{image-rendering:pixelated;max-width:100%;height:48px;object-fit:contain}
 .tape span{position:absolute;bottom:100%;white-space:nowrap;letter-spacing:0;font-size:11px;background:#213846;color:#a6ffd4;padding:3px 6px;border-radius:4px}
 .liveDeck .notes{opacity:1;animation:musical 1.4s infinite ease-in-out}
@@ -67,7 +67,7 @@
 .sweep{font-size:14px;background:var(--mix);padding:11px}
 .sweep input{accent-color:var(--accent);width:18px;height:18px;flex:none}
 .promptBox{margin:14px 0}
-.promptBox summary{cursor:pointer;font-weight:700}
+.promptBox summary{cursor:var(--cursor-pointer, pointer);font-weight:700}
 .promptBox textarea{width:100%;resize:vertical;font:inherit;font-size:13px;background:var(--mix);color:var(--ink);border:none;padding:8px}
 .inspectToy,#toyPreview{display:grid;justify-items:center;gap:10px}
 .inspectToy .toy,.inspectToy img,#toyPreview canvas{width:126px;height:112px}
@@ -103,7 +103,7 @@
 .chest.target .opened{filter:drop-shadow(0 0 6px #fff68d);transform:scale(1.15)}
 .deskTray .tape{touch-action:none}
 .deskTray .tape[style]{right:auto;z-index:3}
-.deskTray .tape:active{cursor:grabbing}
+.deskTray .tape:active{cursor:var(--cursor-grabbing, grabbing)}
 .sideChoice button{font-size:14px}
 @media(max-width:440px){#rooms button{padding-inline:3px;flex-basis:94px}#rooms button strong{font-size:13px}}
 .studio .skyEdit{position:absolute;top:8px;right:8px;z-index:3;display:grid;place-items:center;width:30px;height:30px;padding:5px;border-radius:6px;color:white;background:#19384492;box-shadow:none}
@@ -131,7 +131,7 @@
 #chestBox{position:fixed;z-index:12000;background:var(--sheet);color:var(--ink);border:2px solid var(--console);width:min(270px,calc(100vw - 12px));border-radius:8px;box-shadow:0 6px 16px #13283640;padding:7px;box-sizing:border-box}
 #chestBox:after{content:"";position:absolute;left:var(--tail);bottom:-8px;width:12px;height:12px;background:var(--sheet);border:solid var(--console);border-width:0 2px 2px 0;transform:translateX(-50%) rotate(45deg)}
 #chestBox .toys{overflow-y:auto;overscroll-behavior:contain;grid-template-columns:repeat(4,minmax(0,1fr));scrollbar-width:thin}
-#chestBox .toys button{touch-action:none;padding:4px;cursor:grab;height:52px;place-items:center;user-select:none}
+#chestBox .toys button{touch-action:none;padding:4px;cursor:var(--cursor-grab, grab);height:52px;place-items:center;user-select:none}
 #chestBox .toys button:hover{background:var(--pale);box-shadow:inset 0 0 0 1px var(--accent)}
 #chestBox .toys :is(.toy,img){height:42px;width:100%;pointer-events:none}
 .chestHead{display:flex;align-items:center;font-size:14px;gap:6px;margin-bottom:6px}
