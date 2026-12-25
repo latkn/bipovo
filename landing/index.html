@@ -2,7 +2,9 @@
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Бипово — голосовое общение с друзьями, семьёй и коллегами</title>
 <meta name="description" content="Создай пиксельную деревню для друзей, семьи или команды. Заходи в гости, болтай по рации и украшай избу вместе с соседями. Бесплатно для Windows и macOS.">
-<meta property="og:title" content="Бипово — пиксельная деревня для своих">
+<meta property="og:title" content="Бипово — свои рядом, даже за тысячи километров">
+<script defer src="../src/game/pixi/tabby.js"></script>
+<script defer src="village.js"></script>
 <meta property="og:description" content="В окне горит свет? Загляни на огонёк. В Бипово можно поболтать с родными, друзьями и коллегами, даже если вы в разных городах.">
 <meta property="og:image" content="https://latkn.github.io/bipovo/bipovo.png">
 <meta property="og:url" content="https://latkn.github.io/bipovo/">
@@ -26,6 +28,25 @@ p{margin:0;color:#e3def8}header p{max-width:600px;margin:auto;font-size:clamp(16
 .cta svg{width:19px;fill:currentColor}.other{border-bottom:1px dashed #d1c9df;font-size:16px}
 .scene{position:relative;width:min(1120px,96%);margin:clamp(-58px,-4vw,-20px) auto 0}
 .scene img{display:block;width:100%}
+.chimneys{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.cat{position:absolute;bottom:21%;left:0;width:clamp(54px,9%,100px);padding:0;border:0;background:none;cursor:pointer;touch-action:manipulation}
+.cat:before{content:"";position:absolute;inset:-8px 0}
+.cat canvas{display:block;width:100%;image-rendering:pixelated}
+.cat:focus-visible{outline:2px dashed #ffcd78}
+@media(prefers-reduced-motion:no-preference){
+  .shutters,.smoke{animation:light 21s steps(4) var(--shift) infinite}
+  .smoke{animation-direction:normal;animation-name:warm}
+  .smoke path{animation:drift 4.5s steps(22) infinite}
+  .scene:not(.running) .chimneys *{animation-play-state:paused}
+}
+@keyframes light{0%,23%,100%{opacity:0}24%,46%{opacity:1}47%{opacity:0}}
+@keyframes warm{0%,23%,100%{opacity:1}24%,46%{opacity:0}47%{opacity:1}}
+@keyframes drift{
+  0%{transform:translate(0,0);opacity:0}
+  15%{transform:translate(1px,-4px);opacity:.85}
+  55%{transform:translate(6px,-13px) scale(1.45);opacity:.55}
+  100%{transform:translate(17px,-24px) scale(2);opacity:0}
+}
 section{max-width:1180px;margin:auto;padding:85px 5%}
 #inside{display:grid;grid-template-columns:33% 1fr;gap:5%;align-items:center;max-width:1320px}
 .places{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -62,10 +83,11 @@ section{padding:58px 6%}footer{font-size:13px;gap:10px;flex-wrap:wrap}footer a{w
 <a href="#inside">Как это работает</a><a href="#download">Скачать</a>
 <a class="github" href="https://github.com/latkn/bipovo#readme">GitHub ↗</a></nav>
 <h1><img src="brand.svg" alt="Бипово"></h1>
-<h2>Пиксельная деревня для своих</h2>
-<p>Узнай, как прошёл день у родных, позови друзей в игру или обсуди идею с коллегами. В Бипово видно, кто у компьютера. Заходи в избу и болтай по рации.</p>
+<h2>Свои рядом, даже за тысячи километров</h2>
+<p>Бипово — пиксельная деревня для друзей, семьи и коллег. Видишь свет в окне? Загляни в избу, зажми «В эфир» и скажи «Привет!»</p>
 <div class="actions"><a class="cta" id="win" data-file="x64-setup.exe" href="https://github.com/latkn/bipovo/releases/latest"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M0 3L8 2V9H0ZM10 2L20 0V9H10ZM0 11H8V18L0 17ZM10 11H20V20L10 18Z"/></svg>Скачать для Windows</a><a class="other" href="#download">Выбрать версию для Mac</a></div>
-<div class="scene"><img src="landSVG.svg" alt="Три избы в заснеженной деревне">
+<div class="scene"><img src="landSVG.svg?v=2" width="400" height="150" style="height:auto" alt="Три избы в заснеженной деревне">
+<button hidden class="cat" type="button" aria-label="Погладить кота"><canvas width="40" height="25"></canvas></button>
 </div>
 </header>
 <main><section id="inside" aria-labelledby="galleryTitle">
