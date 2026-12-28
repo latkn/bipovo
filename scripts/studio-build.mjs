@@ -8,8 +8,51 @@ process.env.EFIR_DESKTOP_BUILD = "1";
 const { html } = await import("./preview-export.mjs");
 const { workshop } = await import("./workshop-export.mjs");
 const out = "public/studio/";
+const version = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
 fs.mkdirSync(out, { recursive: true });
+
+// Each edit moves one piece of the preview UI. An ambiguous match is just as
+// unsafe as a missing one: it can leave a second shortcut handler behind.
+function replaceOnce(source, pattern, label, replace) {
+  let count = 0;
+  const result = source.replaceAll(pattern, (...args) => {
+    count++;
+    return replace(...args);
+  });
+  if (count !== 1) throw Error(`Desktop settings: expected one ${label}, found ${count}`);
+  return result;
+}
+
+function desktopSettings(source, settings) {
+  // The desktop menu owns case colour bindings and update actions.
+  source = replaceOnce(source, /function prefs\(\)\s*\{[\s\S]*?\n\}/g, "preview prefs()", () => settings);
+  source = replaceOnce(source, /prefs\(\); \$\("caseColor"\)[^\n]*\$\("resetCase"\)[^\n]*/g,
+    "preview case bindings", () => "prefs();");
+
+  // On desktop the shortcut belongs to Application, separate from the mixer.
+  return replaceOnce(source, /^function sound\(\) \{[\s\S]*?^\}/gm, "preview sound()", sound => {
+    let markup, handlers;
+    sound = replaceOnce(sound, /'<label class="field">Громкость<input id="vol"[\s\S]*?(<div class="keySettings">[^\n]*<\/div>)'(?=,)/g,
+      "shortcut controls", (_, html) => {
+        markup = html;
+        return "window.gameVoice() ";
+      });
+    sound = replaceOnce(sound, /\$\("vol"\).oninput = \(e\) => \{[\s\S]*?\n  \};/g,
+      "preview volume handler", () => "window.bindGameVoice();");
+    sound = replaceOnce(sound, /  const capture = \$\("keyCapture"\)[\s\S]*?(?=  \$\("receiveAway"\)\.onchange)/g,
+      "shortcut bindings", block => {
+        handlers = replaceOnce(block, "roomKey = value;", "shortcut save", () => 'roomKey = value;bridge("key",value);');
+        return "";
+      });
+    if (!handlers.includes("capture.onkeydown") || !handlers.includes('$("keyReset").onclick'))
+      throw Error("Desktop settings: incomplete shortcut bindings");
+    return 'function bindShortcut(){ $("content").insertAdjacentHTML("beforeend",' +
+      JSON.stringify(markup) + ');\n' + handlers + '}\n' + sound;
+  });
+}
+
 function buildStudio() {
+  const read = file => fs.readFileSync(file, "utf8").replaceAll("\r\n", "\n");
   let app = simplifySettings(villagePage(workshop(html)).replaceAll("\r\n", "\n"));
 
   app=app.replaceAll('action("furnish","paint","Обустроить кабинет",esc(rooms[me.room])) +','')
@@ -31,13 +74,10 @@ function buildStudio() {
       "storePack(id,title,sheet,file.files[0]);imports.set(id, sheet);",
     ),
   );
-  fs.writeFileSync(
-    out + "panel2.js",
-    studio
+  const panel = studio
       .replace(/  const listeners = team\.filter\(listening\);\s+const names = listeners\.map.*?;\n/,"")
       .replace(/        : names\s+\? ""[\s\S]*?\$\("ptt"\)\.disabled = silent\(me\) \|\| !!me\.away \|\| !names;/,'        : "";\n  $("ptt").disabled = silent(me) || !!me.away;')
       .replace(/: !names\s+\? "Передача недоступна"\s+: hall/,": hall")
-      .replace('"<h3>Личные</h3>" + caseEditor()', 'action("checkUpdates","downloadGrid","Проверить обновления","Сейчас установлено Бипово ' + JSON.parse(fs.readFileSync("package.json","utf8")).version + '") + "<h3>Личные</h3>" + caseEditor()')
       .replace(/tool\("mute", silent\(me\).*?\+\s+tool\("mini"(?=, "widget")/,'tool("quickAudio",silent(me)?"mute":"audio","Настройки звука")+tool("mini"')
       .replace('case "sound":','case "quickAudio": window.openQuickAudio();break;case "sound":')
       .replace("  box.innerHTML =",'  const waveNode=box.querySelector(".visitorWave");box.innerHTML =').replace("  positionSignal(box);","  if(waveNode)box.append(waveNode);positionSignal(box);")
@@ -79,7 +119,6 @@ function buildStudio() {
         /    action\(\s+"meterMode",[\s\S]*?\) \+\s+action\(/,
         "    action(",
       )
-      .replace("roomKey = value;", 'roomKey = value;bridge("key",value);')
       .replace(
         '  if (me.mode !== "open") channel',
         '  sendProfile();if (me.mode !== "open") channel',
@@ -88,15 +127,9 @@ function buildStudio() {
         "    me.receiveAway = e.target.checked;",
         "    me.receiveAway = e.target.checked;sendProfile();",
       )
-      .replace(/'<label class="field">Громкость<input id="vol"[\s\S]*?<div class="keySettings">/, "window.gameVoice() + '<div class=\"keySettings\">")
-      .replace(/\$\("vol"\).oninput = \(e\) => \{[\s\S]*?\n  \};/,"window.bindGameVoice();")
       .replace(
         /    case "demoLink":[\s\S]*?    case "policy":/,
         '    case "policy":',
-      )
-      .replace(
-        /      '<div class="block hint">Это интерактивный макет.*?,\n/,
-        '      action("guide","room","Знакомство с Бипово","Изба, рация и деревня")+action("desktop","gear","Приложение","Автозапуск, расписание и язык")+action("diagnostics","downloadGrid","Диагностика","Журнал ошибок на этом устройстве"),\n',
       )
       .replace(
         '"<small>Оформление сохраняется на этом устройстве.</small>"',
@@ -158,8 +191,9 @@ function buildStudio() {
       .replace(
         "  const live = p === me && tx;",
         "  const live=p===me?tx:p.speaking;",
-      ),
-  );
+      );
+  const settings = replaceOnce(read("src/game-settings.js"), "__VERSION__", "version placeholder", () => version);
+  fs.writeFileSync(out + "panel2.js", desktopSettings(panel, settings));
   fs.writeFileSync(
     out + "panel3.js",
     decor
@@ -239,22 +273,11 @@ function buildStudio() {
       throw Error("Preview strings in " + file);
   }
 
-  const read = f=>fs.readFileSync(f,"utf8").replaceAll("\r\n","\n");
   const map=read("preview/bipovo.js").split("  let selected = 0;")[0]+read("src/village-map.js")+"\n})();";
   const shelf=read("preview/shelves.js").split("  const map = window.bipMap;")[0]+"\n})();";
   fs.writeFileSync(out+"village.js",[map,read("preview/cabin.js"),read("preview/inventory.js"),shelf].join("\n;\n"));
 
-  fs.writeFileSync(out+"extras.js", [read("src/diagnostics.js").replaceAll("__VERSION__",JSON.parse(fs.readFileSync("package.json","utf8")).version),read("src/house-icons.js")].join("\n;\n"));
-  const pane=out+"panel2.js";
-  const gameSettings=read("src/game-settings.js").replace("__VERSION__",JSON.parse(read("package.json")).version);
-  const source=read(pane);
-  const keys=source.match(/\+ '(<div class="keySettings">.*?)',/)[1];
-  const bind=source.slice(source.indexOf('  const capture = $("keyCapture")'),source.indexOf('  $("receiveAway").onchange'));
-  if(!bind.includes("capture.onkeydown") || bind.includes("function close"))throw Error("Shortcut binding missing");
-  fs.writeFileSync(pane,source.replace("+ '"+keys+"'","").replace(bind,"")
-    .replace('function sound() {',()=> 'function bindShortcut(){ $("content").insertAdjacentHTML("beforeend",'+JSON.stringify(keys)+');\n'+bind+'}\nfunction sound() {')
-    .replace(/function prefs\(\)\{[\s\S]*?window.dispatchEvent\(new Event\("bipovo-settings"\)\);\s*\}/,()=>gameSettings)
-    .replace(/prefs\(\); \$\("caseColor"\).*?;\s*\n/, "prefs();\n"));
+  fs.writeFileSync(out+"extras.js", [read("src/diagnostics.js").replaceAll("__VERSION__",version),read("src/house-icons.js")].join("\n;\n"));
   fs.writeFileSync(out+"sounds.js",read("src/village-sounds.js").replace("!settings.meow || ",""));
   fs.writeFileSync(out+"runtime.js",["src/studio-runtime.js","src/studio-guide.js","src/shelf-alarm.js","src/desktop-alarm.js"].map(f=>read(f)).join("\n;\n"));
   const additions=["src/no-tooltips.js","preview/output.js","src/desktop-mixer.js","preview/controls.js","src/desktop-greeting.js","src/desktop-rest.js","src/desktop-visits.js"];
@@ -284,11 +307,9 @@ function buildStudio() {
 }
 buildStudio();
 
-installTable("public/studio/");
-
-
+installTable(out);
 installAir(out);
-englishStudio(out);
+englishStudio(out, version);
 fs.copyFileSync("src/deck-capture.js",out+"deck-capture.js");
 
 // One local, CSP-compatible renderer shared by both office locales.

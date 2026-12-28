@@ -19,9 +19,26 @@ if (!widgetOnly && !restOnly) {
   });
   window.paintShelfClock = ({rhythm}) => {
     if (!model || !rhythm) return;
+    const alarms = Object.entries(rhythm.alarms);
+    if (!alarms.length) {
+      plans.clear();
+      joined = pending = undefined;
+      api.display(undefined);
+      return;
+    }
+
+    // The local player is first in team, not necessarily first in the roster.
+    const membership = new Map(model.peers.map(peer => [peer.id, peer.rhythm]));
+    const participants = new Map();
+    for (const person of team) {
+      const id = membership.get(person.id);
+      if (!id) continue;
+      if (!participants.has(id)) participants.set(id, []);
+      participants.get(id).push(person);
+    }
     const previous = new Map(plans);
     plans.clear();
-    for (const [id, alarm] of Object.entries(rhythm.alarms)) {
+    for (const [id, alarm] of alarms) {
       const room = keys.indexOf(id);
       if (room < 0 || !rhythm.phases[id]) continue;
       const [rest, seconds] = rhythm.phases[id];
@@ -31,7 +48,7 @@ if (!widgetOnly && !restOnly) {
       plans.set(room, Object.assign(plan?.id === id ? plan : {}, alarm, {
         id, room, phase: {rest, label},
         next: alarm.next && {at: alarm.next[0], minutes: alarm.next[1]},
-        participants: team.filter(p => model.peers.some(q => q.id === p.id && q.rhythm === id)),
+        participants: participants.get(id) ?? [],
       }));
     }
     joined = plans.get(keys.indexOf(rhythm.joined));

@@ -75,8 +75,67 @@ try {
     );
   await choices.first().selectOption("phones");
   await check("phones", "phones");
+  // Two enumerations can complete out of order when the panel opens as a
+  // device changes. An old list must not reset a valid choice.
+  await page.evaluate(async () => {
+    const media = navigator.mediaDevices;
+    const list = media.enumerateDevices;
+    const [, speakers] = await list();
+    let finish;
+    media.enumerateDevices = () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      });
+    media.dispatchEvent(new Event("devicechange"));
+    media.enumerateDevices = list;
+    media.dispatchEvent(new Event("devicechange"));
+    await Promise.resolve();
+    finish([speakers]);
+  });
+  await check("phones", "phones");
+
+  // The boombox loses its destination while Web Audio is switching to it.
+  await page.evaluate(async () => {
+    const media = navigator.mediaDevices;
+    const list = media.enumerateDevices;
+    const [phones] = await list();
+    let finish;
+    musicAudio.setSinkId = async (id) => {
+      if (id === "speakers")
+        await new Promise((resolve) => {
+          finish = resolve;
+        });
+      musicAudio.route = id;
+    };
+    const select = document.querySelector("[data-deck-output] select");
+    select.value = "speakers";
+    const switching = select.onchange({ target: select });
+    media.enumerateDevices = async () => [phones];
+    media.dispatchEvent(new Event("devicechange"));
+    await Promise.resolve();
+    finish();
+    await switching;
+    delete musicAudio.setSinkId;
+    media.enumerateDevices = list;
+  });
+  await check("phones", "phones");
+  assert.equal(await choices.last().inputValue(), "@general");
+  await page.evaluate(() =>
+    navigator.mediaDevices.dispatchEvent(new Event("devicechange")),
+  );
   await choices.last().selectOption("speakers");
   await check("phones", "speakers");
+  await page.evaluate(async () => {
+    const retired = villageAudio();
+    retired.setSinkId = async () => {
+      await retired.close();
+      throw new DOMException("Context closed", "InvalidStateError");
+    };
+    const select = document.querySelector(".soundOutput select");
+    select.value = "speakers";
+    await select.onchange({ target: select });
+  });
+  await check("speakers", "speakers");
   await choices.first().selectOption("");
   await check("", "speakers");
   await choices.last().selectOption("@general");

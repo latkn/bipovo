@@ -5,7 +5,7 @@ import { signal, watch } from "./signals";
 import { lang, setLanguage } from "./locale";
 import { cfg, act, t, call, error, page, type Config } from "./state";
 const selectedLanguage = signal<string>(lang);
-const c = signal<Config>(JSON.parse(JSON.stringify(cfg.value))),
+const c = signal<Config>(structuredClone(cfg.value)),
   auto = signal<boolean>();
 const panel = signal<HTMLDialogElement>();
 watch(panel, async (dialog) => {

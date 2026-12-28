@@ -1,6 +1,7 @@
 import { loadStudio } from "./studio";
 import { restorePrints } from "./printRefs";
 import { PhotoLink } from "./photoLink";
+import type { CatVisit, EventFrame, OfficeMessage, Packet, Peer, Scene } from "./officeProtocol";
 import { installVoiceReport, path as voicePath, voiceFault } from "./voiceDiagnostics";
 import { dom, group, classes } from "./dom";
 import "./Office.css";
@@ -45,18 +46,6 @@ type Account = {
   title: string;
   id: string;
 };
-type Peer = {
-  id: string;
-  name: string;
-  role: string;
-  presence: string;
-  availability: string;
-  room: string;
-  mood: string;
-  radio?: boolean;
-  quiet?: boolean;
-};
-type EventFrame = { name: string; kind: string; from: string; expires: number };
 const server = signal("http://127.0.0.1:8787"),
   link = signal(""),
   name = signal(""),
@@ -379,8 +368,8 @@ async function forget(a: Account) {
 }
 let ballState: unknown = null,
   partyState: unknown = null;
-let catVisit: { room: string; start: number; rise: number } | null = null;
-function receiveCat(v: { room: string; start: number; rise: number } | null) {
+let catVisit: CatVisit | null = null;
+function receiveCat(v?: CatVisit | null) {
   const t = Date.now();
   if (!v) {
     catVisit = null;
@@ -438,7 +427,11 @@ function connect(auth: object) {
   status.value = buildingVillage.value ? t("Ставим первую избу…", "Building the first cabin…") : t("Подключение…", "Connecting…");
   const ws = isPeer(base) ? new PeerSession(base, auth) : new WebSocket(base.replace(/^http/, "ws") + "/ws");
   socket = ws;
-  const transfer = new PhotoLink(raw => ws.send(raw));
+  // Tauri channels already carry objects. Only the WebSocket needs JSON text.
+  const transfer = new PhotoLink(packet => {
+    if (ws instanceof PeerSession) ws.send(packet);
+    else ws.send(JSON.stringify(packet));
+  });
   photoLink = transfer;
   last = Date.now();
   heartbeat = window.setInterval(() => {
@@ -482,12 +475,17 @@ function connect(auth: object) {
     }
     disconnected.value = true;
   };
-  ws.onmessage = async (e: { data: string }) => {
+  const handlePacket = async (packet: Packet | string) => {
     if (ws !== socket) return;
     last = Date.now();
-    let m;
-    try { m = transfer.receive(JSON.parse(e.data)) as ReturnType<typeof JSON.parse>; }
-    catch { ws.close(); return; }
+    let m: OfficeMessage | null;
+    try {
+      const frame = typeof packet === "string" ? JSON.parse(packet) : packet;
+      m = transfer.receive(frame) as OfficeMessage | null;
+    } catch {
+      ws.close();
+      return;
+    }
     if (!m) return;
     switch (m.type) {
       case "host":
@@ -577,7 +575,7 @@ function connect(auth: object) {
       case "pong":
         if (m.nudgeActive === false) clearNudge();
         // Recover a missed broadcast without waiting for a conflicting edit.
-        if (embedded.value && Number.isSafeInteger(m.tableRev) && m.tableRev > (scene.value?.rev ?? 0))
+        if (embedded.value && m.tableRev !== undefined && Number.isSafeInteger(m.tableRev) && m.tableRev > (scene.value?.rev ?? 0))
           send("studioGet");
         break;
       case "studio":
@@ -614,7 +612,7 @@ function connect(auth: object) {
         clocksSupported = Number.isSafeInteger(m.serverNow);
         if (clocksSupported) {
           syncClocks({ serverNow: m.serverNow, alarms: m.alarms || {} });
-          const mine = m.peers.find((p: Peer) => p.id === account.value?.id);
+          const mine = m.peers.find(p => p.id === account.value?.id);
           const joined = s.value?.rhythm?.joined;
           if (joined && m.alarms?.[joined] && mine && mine.rhythm !== joined)
             send("alarmMember", { room: joined });
@@ -630,6 +628,7 @@ function connect(auth: object) {
         presenceCue(m.peers);
         // Use the host clock only for the difference, even across time zones.
         for (const peer of m.peers) {
+          if (peer.breakAt == null || m.serverNow == null) continue;
           const left = peer.breakAt - m.serverNow;
           if (left > 0 && left <= 10) peer.breakDeadline = Date.now() + left * 1000;
         }
@@ -708,6 +707,8 @@ function connect(auth: object) {
         break;
     }
   };
+  if (ws instanceof PeerSession) ws.onpacket = handlePacket;
+  else ws.onmessage = event => handlePacket(event.data);
 }
 const allowed = derived(
   () =>
@@ -994,7 +995,7 @@ const choosingVillage = derived(
 watch(tuneHost, (host, _, cleanup) => {
   if (host) cleanup(menuMusic(host));
 });
-const scene = signal<{ rev?: number; title?: string; library?: unknown[] } | null>(),
+const scene = signal<Scene | null>(),
   receiveAway = signal(false);
 watch(
   () => !!(me.value && (embedded.value || solo.value)),
@@ -1083,46 +1084,51 @@ function saveSolo() {
   }
 }
 function paintStudio() {
-  if (!panel() || !me.value || !account.value) return;
-  if (nudge && !peers.value.some((p) => p.id === nudge?.from && p.room === me.value?.room)) nudge = undefined;
-  panel()?.efirUpdate?.(
-    JSON.parse(
-      JSON.stringify({
-        nudge,
-        toyEditing,
-        supportsBallSpot: solo.value || supportsBallSpot,
-        photoChunks,
-        airSupported: airSupported && !solo.value,
-        clocksSupported,
-        ball: solo.value ? null : ballState,
-        party: solo.value ? null : partyState,
-        catVisit: solo.value ? null : catVisit,
-        solo: solo.value,
-        id: me.value.id,
-        peers: peers.value,
-        rooms: rooms.value,
-        icons: roomIcons.value,
-        voice: voice.value,
-        title: scene.value?.title || account.value.title,
-        admin: admin.value,
-        createdVillage,
-        villageMode:villageMode(),
-        canCreate: solo.value || admin.value || open.value,
-        online: online.value,
-        speaking: speaking.value,
-        transmitting: transmitting.value,
-        key: roomShortcut.value,
-        scenePending: embedded.value && !solo.value && scene.value === undefined,
-        invite: invite.value,
-        scene: scene.value,
-        engine: s.value,
-      }),
-    ),
-  );
+  const view = panel();
+  const self = me.value;
+  const accountInfo = account.value;
+  if (!view?.efirUpdate || !self || !accountInfo) return;
+  if (nudge && !peers.value.some((p) => p.id === nudge?.from && p.room === self.room)) nudge = undefined;
+
+  const personal = solo.value;
+  // The scene is a read-only snapshot, replaced on receipt. The editor makes
+  // its own working copy on revision changes. Don't copy photos on every
+  // speaker, roster, or ball update.
+  const snapshot = scene.value;
+  const live = structuredClone({
+    nudge,
+    toyEditing,
+    supportsBallSpot: personal || supportsBallSpot,
+    photoChunks,
+    airSupported: airSupported && !personal,
+    clocksSupported,
+    ball: personal ? null : ballState,
+    party: personal ? null : partyState,
+    catVisit: personal ? null : catVisit,
+    solo: personal,
+    id: self.id,
+    peers: peers.value,
+    rooms: rooms.value,
+    icons: roomIcons.value,
+    voice: voice.value,
+    title: snapshot?.title || accountInfo.title,
+    admin: admin.value,
+    createdVillage,
+    villageMode: villageMode(),
+    canCreate: personal || admin.value || open.value,
+    online: online.value,
+    speaking: speaking.value,
+    transmitting: transmitting.value,
+    key: roomShortcut.value,
+    scenePending: embedded.value && !personal && snapshot === undefined,
+    invite: invite.value,
+    engine: s.value,
+  });
+  view.efirUpdate({ ...live, scene: snapshot });
 }
 watch([peers, rooms, roomIcons, voice, online, speaking, transmitting, invite, scene], paintStudio);
 watch(s, (e) => {
-  if (panel()) notifyPanel("tick", JSON.parse(JSON.stringify(e)));
+  panel()?.efirNotify?.("tick", structuredClone(e));
 });
 watch(
   radioSample,
@@ -1163,8 +1169,17 @@ function applyVillageMode() {
   if (mode !== "work" && (cfg.enabled.some(Boolean)||cfg.mode!=="quiet")) return rhythm({mode:"quiet",restore:true});
 }
 watch(()=>s.value && localDay(),()=>{if(me.value && panel()?.efirUpdate)void applyVillageMode()});
-async function rhythm(v: Record<string, any>) {
-  const cfg = JSON.parse(JSON.stringify(s.value!.cfg));
+type RhythmChange = {
+  mode?: "quiet" | "normal" | "paused";
+  minutes?: number;
+  rest?: number;
+  idle?: number;
+  idle_reset?: number;
+  restore?: boolean;
+  untilTomorrow?: boolean;
+};
+async function rhythm(v: RhythmChange) {
+  const cfg = structuredClone(s.value!.cfg);
   if (v.mode === "quiet") cfg.enabled = [false, false, false];
   else if (v.mode === "normal" || cfg.enabled.some(Boolean)) cfg.enabled = [false, true, false];
   cfg.warn = 10;
@@ -1192,10 +1207,13 @@ async function rhythm(v: Record<string, any>) {
   }
   return saved;
 }
+// Only editor actions use room indices. Audio frames already carry a room ID.
+function roomIdAt(index: number) {
+  return Object.keys(rooms.value)[index];
+}
 window.addEventListener("efir-studio", async (event) => {
   if (!panel() || (!embedded.value && !solo.value) || !me.value) return;
   const { op, value: v } = (event as CustomEvent).detail;
-  const ids = Object.keys(rooms.value);
   if (op === "air") {
     if (
       airSupported &&
@@ -1259,21 +1277,24 @@ window.addEventListener("efir-studio", async (event) => {
           ),
         );
         return;
-      case "move":
-        if (ids[v]) {
-          peers.value = peers.value.map((p) => (p.id === me.value?.id ? { ...p, room: ids[v] } : p));
+      case "move": {
+        const room = roomIdAt(v);
+        if (room) {
+          peers.value = peers.value.map((p) => (p.id === me.value?.id ? { ...p, room } : p));
           saveSolo();
         }
         return;
+      }
       case "roomSave": {
-        const id = ids[v.index] || crypto.randomUUID();
+        const id = roomIdAt(v.index) || crypto.randomUUID();
         rooms.value = { ...rooms.value, [id]: v.name };
         roomIcons.value = { ...roomIcons.value, [id]: v.emoji };
         saveSolo();
         return;
       }
       case "scene":
-        scene.value = { ...v.data, rev: (scene.value?.rev || 0) + 1 };
+        // The local editor can mutate its objects after dispatch.
+        scene.value = { ...structuredClone(v.data), rev: (scene.value?.rev || 0) + 1 };
         saveSolo();
         return;
       case "import":
@@ -1330,9 +1351,11 @@ window.addEventListener("efir-studio", async (event) => {
     case "dismissNudge":
       if (nudge?.id === v) clearNudge();
       break;
-    case "move":
-      if (ids[v]) move(ids[v]);
+    case "move": {
+      const room = roomIdAt(v);
+      if (room) move(room);
       break;
+    }
     case "output":
       if (typeof v === "string") sink.value = v;
       break;
@@ -1360,7 +1383,7 @@ window.addEventListener("efir-studio", async (event) => {
       break;
 
     case "roomSave":
-      renaming.value = ids[v.index] || "";
+      renaming.value = roomIdAt(v.index) || "";
       newRoom.value = v.name;
       roomIcon.value = v.emoji;
       roomSave();

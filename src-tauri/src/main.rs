@@ -26,15 +26,17 @@ mod language;
 mod updates;
 mod integration;
 mod peer;
+mod radio_activity;
 mod village_tray;
 mod platform;
 mod store;
 use chrono::{Local, Timelike};
 use engine::*;
 use language::tr;
+use radio_activity::{RadioActivity, RadioTimeout};
 use serde_json::{json, Value};
 use std::{
-    sync::Mutex,
+    sync::{Mutex, OnceLock},
     thread,
     time::{Duration, Instant},
 };
@@ -46,12 +48,19 @@ use tauri::{
 };
 use tauri_plugin_autostart::ManagerExt;
 type Shared = Mutex<Store>;
-static PROFILE_ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+// The normal client keeps its historical login entry and credential service.
+// Only a side-by-side build needs a distinct profile.
+static PARALLEL_ID: OnceLock<String> = OnceLock::new();
 fn parallel_profile() -> bool {
-    PROFILE_ID.get().is_some_and(|id| id.starts_with("app.efir.desktop.parallel"))
+    PARALLEL_ID.get().is_some()
 }
 fn brand() -> &'static str {
-    if parallel_profile() { "Bipovo Test" } else { tr("Бипово", "Bipovo") }
+    if parallel_profile() {
+        "Bipovo Test"
+    } else {
+        tr("Бипово", "Bipovo")
+    }
 }
 fn build_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     let villages = village_tray::submenu(app);
@@ -74,9 +83,6 @@ fn refresh_menu(app: &AppHandle) -> tauri::Result<()> {
     }
     village_tray::refresh(app);
     Ok(())
-}
-fn today() -> String {
-    Local::now().date_naive().to_string()
 }
 fn panel(a: &AppHandle, compact: bool) {
     if let Some(w) = a.get_webview_window("main") {
@@ -346,18 +352,12 @@ async fn control(app: AppHandle, op: String, value: Option<Value>) -> Result<Val
             return Ok(Value::Null);
         }
         "signal" => {
-            let shared = app.state::<Signal>();
-            let mut status = shared.0.lock().unwrap();
             let label = v["label"].as_str().unwrap_or("");
-            status.0 = if label.is_empty() { String::new() } else {
-                format!("🔴 {}", label.chars().take(76).collect::<String>())
-            };
-            status.1 = Instant::now();
-            let live = !label.is_empty() && v["live"].as_bool() == Some(true);
-            if live || status.2 {
-                status.3 = Some(status.1);
-            }
-            status.2 = live;
+            let live = v["live"].as_bool().unwrap_or(false);
+            app.state::<Mutex<RadioActivity>>()
+                .lock()
+                .map_err(|_| tr("Ошибка состояния рации", "Radio state error"))?
+                .update(label, live, Instant::now());
             return Ok(Value::Null);
         }
         "office-status" => {
@@ -459,8 +459,38 @@ async fn control(app: AppHandle, op: String, value: Option<Value>) -> Result<Val
     } else if op != "get" {
         change(&mut s, &op, v)?
     }
-    Ok(json!({"e":s.e,"breakIn":s.e.break_in(),"error":s.error}))
+    Ok(json!(Tick::new(&s.e, s.error)))
 }
+
+// Commands and background events expose the same snapshot. For events,
+// let Tauri serialize directly instead of constructing a temporary JSON tree.
+#[derive(Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Tick<'a> {
+    e: &'a Engine,
+    break_in: u32,
+    error: bool,
+}
+
+impl<'a> Tick<'a> {
+    fn new(e: &'a Engine, error: bool) -> Self {
+        Self {
+            e,
+            break_in: e.break_in(),
+            error,
+        }
+    }
+}
+
+#[test]
+fn tick_preserves_the_frontend_contract() {
+    let e = Engine::default();
+    assert_eq!(
+        json!(Tick::new(&e, true)),
+        json!({"e": e, "breakIn": e.break_in(), "error": true})
+    );
+}
+
 // A hidden WebView may suspend animation frames, so the renderer signals
 // readiness after layout, without waiting for requestAnimationFrame.
 #[tauri::command]
@@ -540,23 +570,7 @@ fn windows(a: &AppHandle, e: &Engine, day_end: bool) {
         }
     }
 }
-// Tray label, watchdog heartbeat, live microphone and last local PTT activity.
-struct Signal(Mutex<(String, Instant, bool, Option<Instant>)>);
-fn radio_idle(os: Option<u32>, live: bool, elapsed: Option<u64>) -> Option<u32> {
-    match elapsed {
-        Some(age) if live && age < 8 => Some(0),
-        Some(age) => os.map(|idle| idle.min(age.min(u32::MAX as u64) as u32)),
-        None => os,
-    }
-}
-#[test]
-fn push_to_talk_is_local_activity() {
-    assert_eq!(radio_idle(Some(90), false, None), Some(90));
-    assert_eq!(radio_idle(Some(90), true, Some(4)), Some(0));
-    assert_eq!(radio_idle(Some(90), false, Some(3)), Some(3));
-    assert_eq!(radio_idle(Some(90), true, Some(35)), Some(35));
-    assert_eq!(radio_idle(Some(1), false, Some(20)), Some(1));
-}
+
 fn tray_icon(a: &AppHandle, color: [u8; 3]) -> tauri::image::Image<'static> {
     let img = a.default_window_icon().unwrap();
     let w = img.width();
@@ -574,8 +588,12 @@ fn tray_icon(a: &AppHandle, color: [u8; 3]) -> tauri::image::Image<'static> {
 fn run(a: AppHandle) {
     let mut hidden = 0;
     let keep = std::env::args().any(|a| a == "--keep-ui");
-    let mut previous = 0;
-    let mut watchdog = false;
+    let mut previous_color = None;
+    let mut previous_tooltip = String::new();
+    let radio = a.state::<Mutex<RadioActivity>>();
+    let state = a.state::<Shared>();
+    let online = a.state::<Online>();
+    let mut last_date = None;
     let mut then = Instant::now();
     let mut saved = then;
     let mut end = 0u32;
@@ -586,22 +604,36 @@ fn run(a: AppHandle) {
         then += Duration::from_secs(elapsed);
         let now = Local::now();
         let os_idle = platform::idle();
-        let idle = {
-            let signal = a.state::<Signal>();
-            let status = signal.0.lock().unwrap();
-            radio_idle(os_idle, status.2, status.3.map(|at| at.elapsed().as_secs()))
+        let radio_tick = {
+            let Ok(mut activity) = radio.lock() else {
+                a.exit(1);
+                return;
+            };
+            activity.tick(os_idle, Instant::now())
         };
+        if let Some(timeout) = radio_tick.timeout {
+            if let Some(w) = a.get_webview_window("main") {
+                let _ = w.emit("mute", ());
+                if timeout == RadioTimeout::Reload {
+                    let _ = w.reload();
+                }
+            }
+        }
         let (e, error) = {
-            let state = a.state::<Shared>();
             let Ok(mut s) = state.lock() else {
                 a.exit(1);
                 return;
             };
-            s.rollover(today());
+            let date = now.date_naive();
+            if last_date != Some(date) {
+                s.rollover(date.to_string());
+                last_date = Some(date);
+            }
             let before = s.e.current;
             let outside = s.e.outside;
-            s.e.step(dt, idle, now.hour() * 60 + now.minute(), platform::locked());
-            if !outside && s.e.outside && now.hour() * 60 + now.minute() == s.e.cfg.end {
+            let minute = now.hour() * 60 + now.minute();
+            s.e.step(dt, radio_tick.idle, minute, platform::locked());
+            if !outside && s.e.outside && minute == s.e.cfg.end {
                 end = 12
             } else {
                 end = end.saturating_sub(dt)
@@ -615,11 +647,8 @@ fn run(a: AppHandle) {
         windows(&a, &e, end > 0);
         let _ = mini_command(&a, "widget-sync", &Value::Null);
         if !keep
+            && !online.0.load(std::sync::atomic::Ordering::Acquire)
             && a.get_webview_window("widget").is_none()
-            && !a
-                .state::<Online>()
-                .0
-                .load(std::sync::atomic::Ordering::Acquire)
         {
             if let Some(w) = a.get_webview_window("main") {
                 if matches!(w.is_visible(), Ok(false)) {
@@ -664,85 +693,64 @@ fn run(a: AppHandle) {
         } else {
             tr("До перерыва", "Until break")
         };
-        let (msg, age) = {
-            let sig = a.state::<Signal>();
-            let guard = sig.0.lock().unwrap();
-            (guard.0.clone(), guard.1.elapsed().as_secs())
-        };
-        let tx = msg.starts_with("🔴");
-        if tx && age >= 30 {
-            if let Some(w) = a.get_webview_window("main") {
-                let _ = w.emit("mute", ());
-            }
-            if age >= 34 && !watchdog {
-                watchdog = true;
-                if let Some(w) = a.get_webview_window("main") {
-                    let _ = w.reload();
-                    a.state::<Signal>().0.lock().unwrap().0.clear();
+        if let Some(t) = a.tray_by_id("efir") {
+            let color = if radio_tick.label.is_some() {
+                Some([246, 53, 40])
+            } else if e.current.is_some() {
+                Some([70, 218, 162])
+            } else if e.warning() {
+                Some([255, 182, 71])
+            } else if e.focus {
+                Some([123, 157, 255])
+            } else if e.meeting || e.away || e.outside || e.pause > 0 || e.cfg.mode == "paused" {
+                Some([149, 170, 175])
+            } else {
+                None
+            };
+            if previous_color != color {
+                let icon = match color {
+                    Some(rgb) => tray_icon(&a, rgb),
+                    None => a.default_window_icon().unwrap().clone(),
+                };
+                if t.set_icon(Some(icon)).is_ok() {
+                    previous_color = color;
                 }
             }
-        } else {
-            watchdog = false
-        }
-        if let Some(t) = a.tray_by_id("efir") {
-            let code = if tx {
-                1
-            } else if e.current.is_some() {
-                2
-            } else if e.warning() {
-                3
-            } else if e.focus {
-                4
-            } else if e.meeting || e.away || e.outside || e.pause > 0 || e.cfg.mode == "paused" {
-                5
-            } else {
-                0
+            let (indicator, phase) = match radio_tick.label.as_deref() {
+                Some(label) => ("🔴 ", label),
+                None => ("", phase),
             };
-            if previous != code {
-                previous = code;
-                let icon = if code == 0 {
-                    a.default_window_icon().unwrap().clone()
-                } else {
-                    tray_icon(
-                        &a,
-                        [
-                            [0, 0, 0],
-                            [246, 53, 40],
-                            [70, 218, 162],
-                            [255, 182, 71],
-                            [123, 157, 255],
-                            [149, 170, 175],
-                        ][code],
-                    )
-                };
-                let _ = t.set_icon(Some(icon));
-            }
-            let phase = if !msg.is_empty() && (tx || age < 20) {
-                msg.as_str()
-            } else {
-                phase
-            };
-            let _ = t.set_tooltip(Some(format!(
-                "{} · {phase} {}{:02}:{:02}",
+            let tooltip = format!(
+                "{} · {indicator}{phase} {}{:02}:{:02}",
                 brand(),
                 if e.overrun.is_some() { "−" } else { "" },
                 left / 60,
                 left % 60
-            )));
+            );
+            if previous_tooltip != tooltip && t.set_tooltip(Some(&tooltip)).is_ok() {
+                previous_tooltip = tooltip;
+            }
         }
-        let _ = a.emit("tick", json!({"e":e,"breakIn":e.break_in(),"error":error}));
+        let _ = a.emit("tick", Tick::new(&e, error));
     }
 }
 fn main() {
     let context = tauri::generate_context!();
-    PROFILE_ID.set(context.config().identifier.clone()).expect("profile initialization");
+    let config = context.config();
+    let login_entry = if config.identifier.starts_with("app.efir.desktop.parallel") {
+        PARALLEL_ID
+            .set(config.identifier.clone())
+            .expect("profile initialization");
+        config.main_binary_name.as_deref().unwrap_or("Bipovo-Test")
+    } else {
+        "EFIR"
+    };
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|a, _, _| show(a, "day")))
         .plugin(
             tauri_plugin_autostart::Builder::new()
-                // Reuse the pre-rename login entry to avoid launching two clients.
-                .app_name(if parallel_profile() { "Bipovo-Test-0.9.18" } else { "EFIR" })
+                .app_name(login_entry)
                 .args(["--tray"])
                 .build(),
         )
@@ -792,7 +800,7 @@ fn main() {
             app.manage(Online(std::sync::atomic::AtomicBool::new(false)));
             app.manage(RadioMuted(std::sync::atomic::AtomicBool::new(true)));
             app.manage(OfficeMood(Mutex::new(String::new())));
-            app.manage(Signal(Mutex::new((String::new(), Instant::now(), false, None))));
+            app.manage(Mutex::new(RadioActivity::default()));
             let path = app.path().app_data_dir()?;
             std::fs::create_dir_all(&path)?;
             language::init(app.handle());
@@ -806,7 +814,7 @@ fn main() {
             }
             let mut store = Store::open(
                 rusqlite::Connection::open(path.join("efir.sqlite"))?,
-                today(),
+                Local::now().date_naive().to_string(),
             )?;
             // Process startup only. Reopening the window from the tray keeps progress.
             store.e.used = [0; 3];

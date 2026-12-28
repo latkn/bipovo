@@ -1,4 +1,5 @@
 import {chromium} from "@playwright/test";
+import {checkSoloPrint, checkStudioRefresh} from "./studio-refresh.mjs";
 import assert from "node:assert/strict";
 const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]});
 try{
@@ -216,7 +217,9 @@ for(const route of ["host","guest","solo"]){
    await p.click('[data-act="guide"]');
    await p.waitForSelector("#bipGuide[open]");
    await p.click("#guideSkip");
+   await checkStudioRefresh(p);
  }
+ if(route==="solo")await checkSoloPrint(p);
  assert.deepEqual(errs,[]);
  await p.close();
 }

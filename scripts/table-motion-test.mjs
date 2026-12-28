@@ -22,7 +22,7 @@ const lines=createInterface({input:hub.stdout})[Symbol.asyncIterator]();
 try {
   const {rooms:[source,dest]}=JSON.parse((await lines.next()).value);
   const links=[0,1].map(peer=>{
-    const link=new PhotoLink(raw=>hub.stdin.write(JSON.stringify([peer,JSON.parse(raw)])+"\n"));
+    const link=new PhotoLink(packet=>hub.stdin.write(JSON.stringify([peer,packet])+"\n"));
     link.receive({type:"welcome",photoChunks:true});
     return link;
   });

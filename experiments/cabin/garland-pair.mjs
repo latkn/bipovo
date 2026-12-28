@@ -31,7 +31,7 @@ try {
   };
   const links = ids.map(
     (_, i) =>
-      new PhotoLink((raw) => hub.stdin.write("[" + i + "," + raw + "]\n")),
+      new PhotoLink((packet) => hub.stdin.write(JSON.stringify([i, packet]) + "\n")),
   );
   links.forEach((l) => l.receive({ type: "welcome", photoChunks: true }));
   lines.on("line", (line) => {

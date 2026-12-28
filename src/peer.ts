@@ -1,15 +1,16 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { voiceFault } from "./voiceDiagnostics";
+import type { Packet } from "./officeProtocol";
 export const isHost = (base: string) => base.startsWith("efir-host://");
 export const isPeer = (base: string) =>
   base.startsWith("efir://") || isHost(base);
 export class PeerSession {
   readonly session = crypto.randomUUID();
   readyState = 1;
-  onmessage: ((msg: { data: string }) => void) | null = null;
+  onpacket: ((packet: Packet) => void) | null = null;
   onclose: (() => void) | null = null;
   message = "";
-  private events = new Channel<Record<string, unknown>>();
+  private events = new Channel<Packet>();
   constructor(server: string, auth: object) {
     this.events.onmessage = (v) => {
       if (this.readyState !== 1) return;
@@ -21,7 +22,7 @@ export class PeerSession {
         this.message = String(v.msg);
         return;
       }
-      this.onmessage?.({ data: JSON.stringify(v) });
+      this.onpacket?.(v);
     };
     void invoke("office_connect", {
       server,
@@ -33,8 +34,7 @@ export class PeerSession {
       this.close();
     });
   }
-  send(s: string) {
-    const value = JSON.parse(s);
+  send(value: Packet) {
     const voice = value.op === "rtp";
     void invoke("office_send", {
       session: this.session,

@@ -1,6 +1,6 @@
 const widgetOnly = location.search === "?widget" || document.documentElement.dataset.studio==="widget",
   restOnly = location.search === "?rest" || document.documentElement.dataset.studio==="rest";
-async function sendBadge(sheet, raw) {
+async function sendBadge(sheet, profile) {
   const n =
     sheet.order[
       [...badgeMap.keys()].indexOf(me.emoji.replaceAll("\uFE0F", ""))
@@ -9,6 +9,7 @@ async function sendBadge(sheet, raw) {
   const img = new Image();
   img.src = sheet.url;
   await img.decode();
+  if (lastProfile !== profile || model?.id !== profile.id) return;
   const c = document.createElement("canvas");
   c.width = c.height = 36;
   const w = img.width / sheet.cols,
@@ -24,7 +25,7 @@ async function sendBadge(sheet, raw) {
     36,
     36,
   );
-  if (lastProfile === raw) bridge("badge", c.toDataURL());
+  bridge("badge", c.toDataURL());
 }
 function packStore() {
   return new Promise((resolve, reject) => {
@@ -71,7 +72,7 @@ let model,
   keys = [],
   lastVersion = -1,
   signature = "",
-  lastProfile = "",
+  lastProfile,
   waitingScene = false,
   prevTick = "",
   previousSpoken = "",
@@ -95,15 +96,15 @@ function sendProfile({keepMuted=false}={}) {
     color: me.color,
     receiveAway: !!me.receiveAway,
   };
-  localStorage.setItem("efir.profile." + model.id, JSON.stringify(profile));
   const raw = JSON.stringify(profile);
-  if (raw !== lastProfile) {
-    const unmute = !keepMuted && !!lastProfile && !stopped(me);
-    lastProfile = raw;
-    bridge("profile", { ...profile, unmute });
-    const sheet = imports.get(me.pack);
-    if (sheet) sendBadge(sheet, raw);
-  }
+  const sameUser = !!lastProfile && lastProfile.id === model.id;
+  if (sameUser && lastProfile.raw === raw) return;
+  const unmute = !keepMuted && sameUser && !stopped(me);
+  localStorage.setItem("efir.profile." + model.id, raw);
+  lastProfile = { id: model.id, raw };
+  bridge("profile", { ...profile, unmute });
+  const sheet = imports.get(me.pack);
+  if (sheet) sendBadge(sheet, lastProfile);
 }
 // Notes travel with the revisioned scene but stay out of exported furniture.
 const boardDay = () => Math.floor(Date.now() / 86400000);
@@ -172,7 +173,8 @@ function sendScene(data, change, alreadyApplied=false) {
     return;
   }
   // The host verifies lastVersion before resolving saved photo references.
-  if(Array.isArray(scene.library))scene.library=scene.library.map((item,index)=>{
+  // Only a remote host resolves printRef. A solo save must be self-contained.
+  if(!model.solo && Array.isArray(scene.library))scene.library=scene.library.map((item,index)=>{
     const saved=model.scene?.library?.[index];
     return item.printView && saved?.printView===item.printView &&
       saved.url===item.url && saved.title===item.title && saved.trick===item.trick
@@ -595,6 +597,23 @@ const restingClock=`<svg class="restingClock" aria-hidden="true" viewBox="0 0 42
   <path fill="#fff1cd" d="M32 6h6v1h1v5h-1v1h-6v-1h-1V7h1z"/>
   <path fill="#432944" d="M34 7h1v2h2v1h-3z"/>
   <path fill="#ffb965" d="M28 3h1V2h4v2h-2v1h-3zm9-1h4v1h1v2h-3V4h-2z"/></g></svg>`;
+function paintClockFaces(display, counting) {
+  // A roster redraw can replace the nodes between ticks. Compare the actual
+  // face, including the text fallback when a glyph is unavailable.
+  let face;
+  for (const el of document.querySelectorAll("#timer strong,.miniClock strong")) {
+    const svg = el.firstElementChild;
+    if (counting) {
+      if (!svg?.classList.contains("restingClock")) el.innerHTML = restingClock;
+    } else if ((svg ? svg.getAttribute("aria-label") : el.textContent) !== display) {
+      face ??= heading(display);
+      el.innerHTML = face;
+    }
+  }
+}
+function setClockLabel(clock, label) {
+  if (clock.getAttribute("aria-label") !== label) clock.setAttribute("aria-label", label);
+}
 function tickPanel(e) {
   if (!e) return;
   const cfg = e.cfg;
@@ -602,9 +621,10 @@ function tickPanel(e) {
   reset = cfg.idle_reset;
   sessionMinutes = Math.round(cfg.every[1] / 60);
   const i = cfg.enabled[1] ? 1 : cfg.enabled.findIndex(Boolean);
-  restMode = e.meeting || cfg.mode === "paused" || e.pause
-    ? "paused" : cfg.mode === "quiet" ? "quiet" : "normal";
-  document.body.dataset.rest = restMode;
+  const counting = i < 0 && e.current === null;
+  const pausedByEngine = e.meeting || cfg.mode === "paused" || e.pause;
+  restMode = counting ? "quiet" : pausedByEngine ? "paused" : cfg.mode === "quiet" ? "quiet" : "normal";
+  if (document.body.dataset.rest !== restMode) document.body.dataset.rest = restMode;
   const previousDay=day;
   day = {
     date: new Date().toDateString(),
@@ -614,9 +634,6 @@ function tickPanel(e) {
   window.paintShelfClock?.(e);
   window.paintBreakScreens(e);
   const shared=e.rhythm?.joined && e.rhythm.phases?.[e.rhythm.joined];
-  const counting=i<0 && e.current===null;
-  if(counting)restMode="quiet";
-  document.body.dataset.rest=restMode;
   const changed=previousDay.count!==day.count || document.body.classList.contains("chatTime")!==counting;
   document.body.classList.toggle("chatTime",counting);
   if($("todayStats") && (changed || previousDay.minutes!==day.minutes)){
@@ -679,11 +696,10 @@ function tickPanel(e) {
       .map((v) => String(v).padStart(2, "0"))
       .join(":");
   const display = (left < 0 || waiting ? "−" : "") + digits;
-  const face = counting ? restingClock : heading(display);
-  for (const el of document.querySelectorAll("#timer strong,.miniClock strong")) {
-    if (!counting || !el.querySelector(".restingClock")) el.innerHTML = face;
-  }
-  $("timer").querySelector("span").textContent =
+  paintClockFaces(display, counting);
+  const clock = $("timer");
+  const caption = clock.querySelector("span");
+  const captionText =
     e.meeting ? word("На встрече","In a meeting") : counting ? word("Общаюсь","Chatting") : e.current !== null
       ? "Перерыв"
       : e.outside
@@ -695,11 +711,11 @@ function tickPanel(e) {
           : overdue
             ? "Пора отдохнуть"
             : "До перерыва";
+  if (caption.textContent !== captionText) caption.textContent = captionText;
   const clockHint=counting
     ?word("Таймер спит. Нажми, чтобы вернуть перерывы.","Timer asleep. Click to bring back breaks.")
     :"";
-  const clock=$("timer");
-  if(e.meeting)clock.dataset.meeting=clock.querySelector("span").textContent;
+  if(e.meeting && clock.dataset.meeting !== captionText)clock.dataset.meeting=captionText;
   clock.classList.toggle("inMeeting",!!e.meeting);
   if(!widgetOnly && clock.dataset.tip===undefined)clockLesson(clock);
   if(clock.dataset.tip!==clockHint){
@@ -709,7 +725,7 @@ function tickPanel(e) {
   }
   const paused = restMode === "paused";
   const waitLabel = "Перерыв после 10 секунд бездействия" + " · " + display;
-  $("timer").setAttribute("aria-label", counting ? clockHint : e.meeting ? word("Завершить встречу","End meeting") : paused ? "Продолжить таймер" : waiting ? waitLabel : "Сегодня · " + display);
+  setClockLabel(clock, counting ? clockHint : e.meeting ? word("Завершить встречу","End meeting") : paused ? "Продолжить таймер" : waiting ? waitLabel : "Сегодня · " + display);
   const miniClock = widgetOnly && $("mini").querySelector(".miniClock");
   if (miniClock) {
     const idle = !counting && !shared && !paused && e.away && e.current === null && !e.outside;
@@ -718,8 +734,9 @@ function tickPanel(e) {
     miniClock.classList.toggle("idleReset", progress === 100);
     miniClock.style.setProperty("--idle-fill", (progress ?? 0) + "%");
     const label = progress === 100 ? "Новый цикл" : "Пауза";
-    miniClock.dataset.act=counting?"openRhythm":"office";
-    miniClock.setAttribute("aria-label", counting ? clockHint : paused ? "Продолжить таймер" : idle
+    const action = counting ? "openRhythm" : "office";
+    if (miniClock.dataset.act !== action) miniClock.dataset.act = action;
+    setClockLabel(miniClock, counting ? clockHint : paused ? "Продолжить таймер" : idle
       ? label + " · " + digits + (progress == null ? "" : " · " + progress + "%")
       : waiting ? waitLabel : "Открыть деревню");
   }

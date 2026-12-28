@@ -11,7 +11,8 @@ const http=createServer((req,res)=>{res.setHeader("Content-Type","text/html");re
 const relay=new wsServer({server:http,perMessageDeflate:false});
 await new Promise(r=>http.listen(0,"127.0.0.1",r));
 const origin="http://127.0.0.1:"+http.address().port;
-const browser=await chromium.launch({channel:"msedge",args:["--mute-audio","--disable-background-timer-throttling","--disable-renderer-backgrounding"]});
+console.log("Local test relay", { origin, pid: process.pid, cwd: process.cwd(), started: new Date().toISOString() });
+let browser;
 const read=f=>readFileSync(f,"utf8");
 let rx,mode,photo,rev,bytes,next,up,limit;
 import {spawn} from "node:child_process";
@@ -137,6 +138,7 @@ relay.on("connection",(ws,req)=>{
  });
 });
 try{
+ browser=await chromium.launch({channel:"msedge",args:["--mute-audio","--disable-background-timer-throttling","--disable-renderer-backgrounding"]});
  const [a,b]=await Promise.all([browser.newPage(),browser.newPage()]);
  for(const [page,path] of [[b,"receive"],[a,"send"]]){
    await page.goto(origin);
@@ -179,7 +181,7 @@ try{
  });
  await b.evaluate(()=>{
    window.reset=(enabled)=>{
-     const transport=new PhotoLink(raw=>link.send(raw));
+     const transport=new PhotoLink(packet=>link.send(JSON.stringify(packet)));
      transport.receive({type:"welcome",photoChunks:enabled});
      window.stats={frames:0,maxGap:0,stall:0};
      document.querySelector("img").removeAttribute("src");
@@ -220,7 +222,7 @@ try{
    bytes=up=rev=next=moves=0;
    await b.evaluate(enabled=>reset(enabled),test==="chunks");
    await a.evaluate(async ([test,frames,room,rust])=>{
-     const transport=new PhotoLink(raw=>link.send(raw));
+     const transport=new PhotoLink(packet=>link.send(JSON.stringify(packet)));
      transport.receive({type:"welcome",photoChunks:test==="chunks"});
      link.onmessage=e=>transport.receive(JSON.parse(e.data));
      const send=m=>transport.send(m);
@@ -248,4 +250,12 @@ try{
    assert.equal(result.frames,frames);assert.equal(result.rev||0,rev);
    if(slow)assert(elapsed>0);
  }
-}finally{hub?.stdin.end();await browser.close();relay.close();http.close()}
+} finally {
+  hub?.stdin.end();
+  try {
+    await browser?.close();
+  } finally {
+    relay.close();
+    await new Promise(resolve => http.close(resolve));
+  }
+}
