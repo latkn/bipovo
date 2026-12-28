@@ -10,7 +10,7 @@ function kickSound(power, bounce=false){
     hit.playbackRate=bounce ? 1.18+power*.08 : .9+power*.12;
     const level=Math.min(1,Math.max(0,(prefs.level??35)/100));
     hit.volume=level*.2*(bounce ? .12+.31*power : .55+.45*power);
-    void hit.play().catch(()=>{});
+    void window.playVillageClip(hit).catch(()=>{});
   }catch{}
 }
 const shotLimit=145;

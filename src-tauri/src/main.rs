@@ -46,7 +46,13 @@ use tauri::{
 };
 use tauri_plugin_autostart::ManagerExt;
 type Shared = Mutex<Store>;
-fn brand() -> &'static str { tr("Бипово", "Bipovo") }
+static PROFILE_ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+fn parallel_profile() -> bool {
+    PROFILE_ID.get().is_some_and(|id| id.starts_with("app.efir.desktop.parallel"))
+}
+fn brand() -> &'static str {
+    if parallel_profile() { "Bipovo Test" } else { tr("Бипово", "Bipovo") }
+}
 fn build_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     let villages = village_tray::submenu(app);
     MenuBuilder::new(app)
@@ -342,8 +348,16 @@ async fn control(app: AppHandle, op: String, value: Option<Value>) -> Result<Val
         "signal" => {
             let shared = app.state::<Signal>();
             let mut status = shared.0.lock().unwrap();
-            status.0 = v.as_str().unwrap_or("").chars().take(80).collect();
+            let label = v["label"].as_str().unwrap_or("");
+            status.0 = if label.is_empty() { String::new() } else {
+                format!("🔴 {}", label.chars().take(76).collect::<String>())
+            };
             status.1 = Instant::now();
+            let live = !label.is_empty() && v["live"].as_bool() == Some(true);
+            if live || status.2 {
+                status.3 = Some(status.1);
+            }
+            status.2 = live;
             return Ok(Value::Null);
         }
         "office-status" => {
@@ -358,7 +372,9 @@ async fn control(app: AppHandle, op: String, value: Option<Value>) -> Result<Val
         "auto" => {
             let m = app.autolaunch();
             if let Some(on) = v.as_bool() {
-                if on { m.enable() } else { m.disable() }.map_err(|x| x.to_string())?
+                if on { m.enable() } else { m.disable() }.map_err(|x| x.to_string())?;
+                let path = app.path().app_data_dir().map_err(|x| x.to_string())?;
+                std::fs::write(path.join("autostart-initialized"), b"1").map_err(|x| x.to_string())?;
             }
             return m.is_enabled().map(Value::Bool).map_err(|x| x.to_string());
         }
@@ -468,7 +484,7 @@ fn rest_ready(window: tauri::WebviewWindow) -> Result<(), String> {
 }
 fn windows(a: &AppHandle, e: &Engine, day_end: bool) {
     let full = e.current.is_some() && e.cfg.mode != "soft";
-    let notice = (e.warning() && e.cfg.mode!="studio") || (!full && e.current.is_some()) || day_end;
+    let notice = e.overdue_notice() || (e.warning() && e.cfg.mode!="studio") || (!full && e.current.is_some()) || day_end;
     let mut keep = Vec::new();
     if full || notice {
         if let Ok(monitors) = a.available_monitors() {
@@ -524,7 +540,23 @@ fn windows(a: &AppHandle, e: &Engine, day_end: bool) {
         }
     }
 }
-struct Signal(Mutex<(String, Instant)>);
+// Tray label, watchdog heartbeat, live microphone and last local PTT activity.
+struct Signal(Mutex<(String, Instant, bool, Option<Instant>)>);
+fn radio_idle(os: Option<u32>, live: bool, elapsed: Option<u64>) -> Option<u32> {
+    match elapsed {
+        Some(age) if live && age < 8 => Some(0),
+        Some(age) => os.map(|idle| idle.min(age.min(u32::MAX as u64) as u32)),
+        None => os,
+    }
+}
+#[test]
+fn push_to_talk_is_local_activity() {
+    assert_eq!(radio_idle(Some(90), false, None), Some(90));
+    assert_eq!(radio_idle(Some(90), true, Some(4)), Some(0));
+    assert_eq!(radio_idle(Some(90), false, Some(3)), Some(3));
+    assert_eq!(radio_idle(Some(90), true, Some(35)), Some(35));
+    assert_eq!(radio_idle(Some(1), false, Some(20)), Some(1));
+}
 fn tray_icon(a: &AppHandle, color: [u8; 3]) -> tauri::image::Image<'static> {
     let img = a.default_window_icon().unwrap();
     let w = img.width();
@@ -553,7 +585,12 @@ fn run(a: AppHandle) {
         let dt = elapsed.min(86400) as u32;
         then += Duration::from_secs(elapsed);
         let now = Local::now();
-        let idle = platform::idle();
+        let os_idle = platform::idle();
+        let idle = {
+            let signal = a.state::<Signal>();
+            let status = signal.0.lock().unwrap();
+            radio_idle(os_idle, status.2, status.3.map(|at| at.elapsed().as_secs()))
+        };
         let (e, error) = {
             let state = a.state::<Shared>();
             let Ok(mut s) = state.lock() else {
@@ -697,13 +734,15 @@ fn run(a: AppHandle) {
     }
 }
 fn main() {
+    let context = tauri::generate_context!();
+    PROFILE_ID.set(context.config().identifier.clone()).expect("profile initialization");
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|a, _, _| show(a, "day")))
         .plugin(
             tauri_plugin_autostart::Builder::new()
                 // Reuse the pre-rename login entry to avoid launching two clients.
-                .app_name("EFIR")
+                .app_name(if parallel_profile() { "Bipovo-Test-0.9.18" } else { "EFIR" })
                 .args(["--tray"])
                 .build(),
         )
@@ -740,8 +779,12 @@ fn main() {
             }
         })
         .setup(|app| {
-            updates::install_pending(app.handle());
-            updates::background(app.handle().clone());
+            if !parallel_profile() {
+                updates::install_pending(app.handle());
+                updates::background(app.handle().clone());
+            } else if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_title(brand());
+            }
             app.manage(peer::Network::default());
             app.manage(Mutex::new(MiniState {
                 ..MiniState::default()
@@ -749,10 +792,18 @@ fn main() {
             app.manage(Online(std::sync::atomic::AtomicBool::new(false)));
             app.manage(RadioMuted(std::sync::atomic::AtomicBool::new(true)));
             app.manage(OfficeMood(Mutex::new(String::new())));
-            app.manage(Signal(Mutex::new((String::new(), Instant::now()))));
+            app.manage(Signal(Mutex::new((String::new(), Instant::now(), false, None))));
             let path = app.path().app_data_dir()?;
             std::fs::create_dir_all(&path)?;
             language::init(app.handle());
+            // Only initialize installed builds once. Respect subsequent OS and in-app changes.
+            let marker = path.join("autostart-initialized");
+            if !parallel_profile() && !cfg!(debug_assertions) && !marker.exists() {
+                let launch = app.autolaunch();
+                if launch.enable().is_ok() {
+                    let _ = std::fs::write(marker, b"1");
+                }
+            }
             let mut store = Store::open(
                 rusqlite::Connection::open(path.join("efir.sqlite"))?,
                 today(),
@@ -811,7 +862,7 @@ fn main() {
             thread::spawn(move || run(a));
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Bipovo")
         .run(|a, e| {
             if let tauri::RunEvent::ExitRequested {

@@ -27,8 +27,6 @@ import {
   closeRadio,
   privateName,
   transmitting,
-  speaker,
-  stop,
   radioSample,
   mic,
   audioContextState,
@@ -987,6 +985,7 @@ async function restoreSession() {
   }
 }
 import { press, release, volume, roomShortcut, sink } from "./radio";
+Object.assign(window, { bipovoAutostart: (enabled?: boolean) => call<boolean>("auto", enabled) });
 const mapOpen = signal(false);
 const tuneHost = signal<HTMLElement>();
 const choosingVillage = derived(
@@ -2272,16 +2271,6 @@ export default function Office() {
                 {t("Закрыть", "Close")}
               </button>
             </div>
-          ) : null}
-          {transmitting.value || speaker.value ? (
-            <button
-              class="flash"
-              onclick={() => {
-                transmitting.value ? stop() : (page.value = "office");
-              }}
-            >
-              {transmitting.value || speaker.value} {transmitting.value ? t("· Стоп", "· Stop") : ""}
-            </button>
           ) : null}
         </>
       </div>

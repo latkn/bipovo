@@ -495,9 +495,18 @@ export function menuMusic(panel) {
     function audio(){
       if(disposed || document.hidden || !panel.isConnected || !window.AudioContext)return;
       if(!ctx){
-        ctx=new AudioContext();
-        const output=localStorage.getItem("bipovo.output");
-        if(output && ctx.setSinkId)void ctx.setSinkId(output).catch(()=>{});
+        if(window.villageAudio) ctx=window.villageAudio();
+        else {
+          // The login screen can play before the studio scripts load.
+          const output=localStorage.getItem("bipovo.output");
+          ctx=new AudioContext();
+          if(output && ctx.setSinkId)void ctx.setSinkId(output).catch(()=>{});
+          const early=ctx;
+          (window.bipovoAudioContexts ??= new Set()).add(early);
+          early.addEventListener("statechange",()=>{
+            if(early.state==="closed")window.bipovoAudioContexts.delete(early);
+          });
+        }
       }
       if(ctx.state==="suspended" && navigator.userActivation?.hasBeenActive)void ctx.resume().catch(()=>{});
       return ctx;

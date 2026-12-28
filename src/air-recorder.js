@@ -178,7 +178,7 @@
         stopMic(s);
         return;
       }
-      s.ctx = new AudioContext({ sampleRate: codec.sampleRate });
+      s.ctx = window.villageAudio({ sampleRate: codec.sampleRate });
       s.encoder = new AudioEncoder({
         output(chunk) {
           const packet = new Uint8Array(chunk.byteLength);

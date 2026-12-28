@@ -1,14 +1,21 @@
 (() => {
   const media = navigator.mediaDevices;
   const capable = !!window.AudioContext?.prototype.setSinkId;
+  const text = (ru,en) => document.documentElement.lang === "en" ? en : ru;
+  let restricted = false, loading = true;
   const key = "bipovo.preview.output";
-  const contexts = new Set();
+  const contexts = (window.bipovoAudioContexts ??= new Set());
+  const musicContexts = new Set();
+  const follow = "@general";
+  let music = follow;
+  const musicSink = () => music === follow ? selected : music;
   let selected = "",
     devices = [],
     message = "",
     busy = false;
   try {
     selected = localStorage.getItem(key) || "";
+    music = localStorage.getItem(key + ".deck") ?? follow;
   } catch {}
   function remember(id) {
     selected = id;
@@ -17,43 +24,66 @@
       localStorage.setItem(key, id);
     } catch {}
   }
-  window.villageAudio = () => {
-    const ctx = new AudioContext();
-    contexts.add(ctx);
+  window.villageAudio = (options, deck = false) => {
+    const ctx = new AudioContext(options);
+    const group = deck ? musicContexts : contexts;
+    group.add(ctx);
     ctx.addEventListener("statechange", () => {
-      if (ctx.state === "closed") contexts.delete(ctx);
+      if (ctx.state === "closed") group.delete(ctx);
     });
-    if (selected && capable) {
-      const id = selected;
+    const id = deck ? musicSink() : selected;
+    if (id && capable) {
       ctx.setSinkId(id).catch(() => {
-        if (selected === id && !busy)
-          choose("", "Устройство недоступно. Включён системный выход.");
+        if ((deck ? musicSink() : selected) === id && !busy && ctx.state !== "closed")
+          choose("", "Устройство недоступно. Включён системный выход.", deck && music !== follow);
       });
     }
     return ctx;
   };
+  let effects;
+  window.playVillageClip = async (clip) => {
+    effects ??= window.villageAudio();
+    const source = effects.createMediaElementSource(clip);
+    source.connect(effects.destination);
+    clip.addEventListener("ended", () => source.disconnect(), { once: true });
+    if (effects.state === "suspended") await effects.resume();
+    await clip.play();
+  };
   function render() {
     for (const box of document.querySelectorAll(".soundOutput")) {
       const select = box.querySelector("select");
+      const deck = box.hasAttribute("data-deck-output");
       select.replaceChildren(new Option("Как в системе", ""));
+      if (deck) select.prepend(new Option(document.documentElement.lang === "en" ?
+        "Same as radio" : "Как у рации", follow));
       devices.forEach((d, i) =>
         select.add(new Option(d.label || "Выход " + (i + 1), d.deviceId)),
       );
       if (capable && media?.selectAudioOutput)
         select.add(new Option("Выбрать другое устройство…", "@pick"));
-      select.value = selected;
-      select.disabled = busy || select.options.length === 1;
+      else if (restricted)
+        select.add(new Option(text("Показать устройства…","Show devices…"), "@access"));
+      const current = deck ? music : selected;
+      if (restricted && current && current !== follow && !devices.some(d=>d.deviceId===current))
+        select.add(new Option(text("Сохранённое устройство","Saved device"),current));
+      select.value = deck ? music : selected;
+      select.disabled = busy || loading || !capable || select.options.length === 1;
       box.querySelector("button").disabled = busy;
       box.querySelector("small").textContent =
-        message ||
-        (select.options.length === 1
-          ? "Браузер показывает только системный выход."
-          : "");
+        box.dataset.feedback || (deck || loading ? "" : message || (!capable
+          ? text("Выбери устройство в настройках звука системы.","Choose the output in system sound settings.")
+          : restricted && !media?.selectAudioOutput
+            ? text("Чтобы увидеть список, выбери «Показать устройства…» и разреши доступ к микрофону. Он сразу выключится.","Choose “Show devices…” and allow microphone access. The microphone will switch off immediately.")
+            : select.options.length === 1
+              ? text("Подключи наушники или колонки и открой список снова.","Connect headphones or speakers and reopen the list.")
+              : ""));
     }
   }
   async function list() {
     try {
       const all = await media.enumerateDevices();
+      restricted = capable && !!media.getUserMedia && !all.some(d =>
+        d.kind === "audiooutput" && d.deviceId && d.deviceId !== "default");
       devices = capable
         ? all.filter(
             (d) =>
@@ -62,38 +92,71 @@
               d.deviceId !== "default",
           )
         : [];
-      if (selected && !busy && !devices.some((d) => d.deviceId === selected))
-        return choose("", "Устройство недоступно. Включён системный выход.");
+      if (!restricted && selected && !busy && !devices.some((d) => d.deviceId === selected))
+        await choose("", "Устройство недоступно. Включён системный выход.");
+      if (!restricted && music && music !== follow && !busy && !devices.some(d => d.deviceId === music))
+        await choose(follow, "", true);
     } catch {
       message = "Список устройств недоступен.";
     }
+    loading=false;
     render();
   }
-  async function choose(id, note = "") {
+  async function reveal() {
+    busy=true;
+    message=text("Запрашиваем доступ…","Requesting access…");
+    render();
+    try {
+      const stream=await media.getUserMedia({audio:true,video:false});
+      stream.getTracks().forEach(track=>track.stop());
+      message="";
+      await list();
+      if(restricted)message=text("Другие выходы не найдены. Проверь подключение наушников или колонок.","No other outputs found. Check your headphones or speakers.");
+    } catch (e) {
+      message=e.name==="NotAllowedError"
+        ? text("Нет доступа к микрофону. Разреши его в настройках конфиденциальности системы и повтори выбор.","Allow microphone access in system privacy settings and try again.")
+        : text("Не удалось открыть список. Проверь подключение микрофона.","Could not load devices. Check the microphone connection.");
+    } finally {
+      busy=false;
+      render();
+    }
+  }
+  async function choose(id, note = "", deck = false) {
     if (busy) return;
+    if (id === "@access") return reveal();
     busy = true;
     message = note;
     render();
     let probe;
+    function save(value) {
+      if (!deck) return remember(value);
+      music = value;
+      try { localStorage.setItem(key + ".deck", music); } catch {}
+    }
+    function* targets() {
+      if (!deck) yield* contexts;
+      if (deck || music === follow) yield* musicContexts;
+    }
     try {
       if (id === "@pick") {
         const d = await media.selectAudioOutput();
         id = d.deviceId;
         if (!devices.some((item) => item.deviceId === id)) devices.push(d);
       }
-      if (!contexts.size && id) {
+      const sink = id === follow ? selected : id;
+      if (!targets().next().value && sink) {
         probe = new AudioContext();
-        await probe.setSinkId(id);
+        await probe.setSinkId(sink);
       }
-      for (const ctx of contexts)
-        if (ctx.state !== "closed" && capable) await ctx.setSinkId(id);
-      remember(id);
+      for (const ctx of targets())
+        if (ctx.state !== "closed" && capable) await ctx.setSinkId(sink);
+      save(id);
     } catch (e) {
       if (e.name !== "AbortError") {
-        for (const ctx of contexts)
+        for (const ctx of targets())
           if (ctx.state !== "closed" && capable)
             await ctx.setSinkId("").catch(() => {});
-        remember("");
+        save("");
         message = "Не удалось переключить звук. Выбран системный выход.";
       }
     } finally {
@@ -102,12 +165,13 @@
       render();
     }
   }
-  async function test() {
+  async function test(box,deck = false) {
     let ctx;
     try {
       ctx = new AudioContext();
       await ctx.resume();
-      if (selected) await ctx.setSinkId(selected);
+      const sink = deck ? musicSink() : selected;
+      if (sink) await ctx.setSinkId(sink);
       for (const [offset, hz] of [
         [0, 523],
         [0.16, 784],
@@ -123,7 +187,9 @@
         o.start(t);
         o.stop(t + 0.41);
       }
-      setTimeout(() => ctx.close(), 800);
+      box.dataset.feedback=text("Проверка звука · два коротких сигнала","Sound test · two short tones");
+      render();
+      setTimeout(() => {void ctx.close();delete box.dataset.feedback;render()}, 1200);
     } catch {
       if (ctx) void ctx.close();
       message = "Не удалось воспроизвести сигнал.";
@@ -199,6 +265,7 @@
           echoCancellation:true,noiseSuppression:true,...(id?{deviceId:{exact:id}}:{})
         }});
         if(monitor!==state){stream.getTracks().forEach(t=>t.stop());return}
+        void list();
         const track=stream.getAudioTracks()[0];
         if(!track||track.readyState!=="live")throw new Error();
         track.onended=()=>stop(tr("Микрофон отключён.","Microphone disconnected."));
@@ -223,9 +290,22 @@
     anchor.before(box);
     micPanel(box);
     box.querySelector("select").onchange = (e) => choose(e.target.value);
-    box.querySelector("button").onclick = test;
+    box.querySelector("button").onclick = () => test(box);
+    if (window.notifyOutput && capable) {
+      const row = box.cloneNode(true);
+      row.dataset.deckOutput = "";
+      const label = document.documentElement.lang === "en" ? "Boombox stream" : "Трансляция магнитолы";
+      row.querySelector("strong").textContent = label;
+      row.querySelector("select").setAttribute("aria-label", label);
+      row.querySelector("select").onchange = e => choose(e.target.value, "", true);
+      row.querySelector("button").onclick = () => test(row,true);
+      box.after(row);
+    }
     render();
     void list();
   };
   media?.addEventListener("devicechange", list);
+  navigator.permissions?.query({name:"microphone"}).then(permission=>{
+    permission.addEventListener("change",()=>{if(!busy)void list()});
+  }).catch(()=>{});
 })();

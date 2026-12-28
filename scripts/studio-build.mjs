@@ -289,6 +289,7 @@ installTable("public/studio/");
 
 installAir(out);
 englishStudio(out);
+fs.copyFileSync("src/deck-capture.js",out+"deck-capture.js");
 
 // One local, CSP-compatible renderer shared by both office locales.
 const scene = "src/game/pixi/";

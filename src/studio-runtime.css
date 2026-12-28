@@ -168,7 +168,8 @@ html[data-loading-table]::before{content:attr(data-loading-table);position:fixed
 #bipGuide .guideBip .machine {width:100%;height:auto;display:block}
 #bipGuide .guideNote {margin:16px 0;color:#e3d8ff;font-size:14px;text-align:center}
 #bipGuide .guideLetter, #bipGuide .guideActions {display:flex;align-items:center;gap:8px;justify-content:flex-end;flex-wrap:wrap}
-#bipGuide .guideLetter {margin-top:20px}
+#bipGuide .guideLetter {margin-top:20px;flex-direction:column;align-items:stretch}
+#bipGuide .guideLetter textarea#guideLink {flex:none;width:100%;max-height:36vh}
 #bipGuide .guideLetter textarea {font:inherit;resize:none;line-height:1.35;overflow-wrap:anywhere;color:#35213e;background:#fff2cd;padding:10px;flex:1;min-width:100px;border:2px solid #20172d;font-size:14px}
 #bipGuide #guideNext {color:#382138;background:#ffca73;box-shadow:inset 0 3px #ffe5a0,0 3px #ad5c48}
 #bipGuide #guideSkip {margin-right:auto;box-shadow:none;background:none;border-color:transparent}

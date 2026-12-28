@@ -46,13 +46,13 @@ function toySound(kind) {
       sound.preservesPitch=false;
       sound.playbackRate=rate+(Math.random()-.5)*.045;
       sound.volume=level/100*.65;
-      void sound.play().catch(()=>{});
+      void window.playVillageClip(sound).catch(()=>{});
       return;
     }
     if(kind==="frog"){
       const croak=new Audio(clipUrl("frog","__FROG_MP3__"));
       croak.volume=level/100;
-      void croak.play().catch(()=>{});
+      void window.playVillageClip(croak).catch(()=>{});
       return;
     }
     fx ??= window.villageAudio();

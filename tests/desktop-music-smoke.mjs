@@ -22,7 +22,15 @@ try {
     if (!fs.existsSync(file)) return route.abort();
     return route.fulfill({ path: file });
   });
-  await p.goto("http://localhost:14642/");
+  await p.addInitScript(source=>{
+      // Playwright routing cannot intercept worklet fetches on Edge.
+      const add=Worklet.prototype.addModule;
+      Worklet.prototype.addModule=function(url,...args){
+        if(url==="/studio/deck-capture.js")url=URL.createObjectURL(new Blob([source],{type:"text/javascript"}));
+        return add.call(this,url,...args);
+      };
+    },fs.readFileSync("public/studio/deck-capture.js","utf8"));
+    await p.goto("http://localhost:14642/");
   await p.evaluate(() => {
     const engine = {
       cfg: {
@@ -151,7 +159,7 @@ try {
     document.querySelector("#startStream").click();
   });
   await p.waitForFunction(() => window.packets > 25, null, { timeout: 8000 });
-  await p.waitForTimeout(500);
+  await p.waitForTimeout(1500);
   const level = () => guest.evaluate(() => window.level());
   const before = await level();
   console.log("packets", await p.evaluate(() => packets), "level", before);

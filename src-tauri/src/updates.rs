@@ -184,8 +184,12 @@ pub fn background(app: AppHandle) {
 }
 
 #[tauri::command]
-pub async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
-    Ok(available(&app).await?.map(|u| u.version))
+pub async fn check_update(app: AppHandle) -> Result<serde_json::Value, String> {
+    let version = available(&app).await?.map(|u| u.version);
+    if crate::parallel_profile() {
+        return Ok(serde_json::json!({ "preview": true, "version": version }));
+    }
+    Ok(serde_json::json!(version))
 }
 
 #[tauri::command]
@@ -194,7 +198,7 @@ pub async fn install_update(
     window: tauri::Window,
     version: String,
 ) -> Result<(), String> {
-    if window.label() != "main" {
+    if crate::parallel_profile() || window.label() != "main" {
         return Err("window".into());
     }
     let item = available(&app)

@@ -20,7 +20,7 @@ for(const route of ["host","guest","solo"]){
    window.ops=[];
    window.cfg=JSON.parse(localStorage.testConfig||"null")||{choose_breaks:true,mode:"quiet",stats:true,every:[600,2700,10800],enabled:[false,false,false],duration:[30,300,1200],start:540,end:1080,idle:30,idle_reset:120};
    window.__TAURI_INTERNALS__={metadata:{currentWindow:{label:"main"}},transformCallback:()=>1,invoke:async(op,args)=>{
-     if(op==="check_update")return null;
+     if(op==="check_update")return window.previewUpdate??null;
      if(op==="get_language")return route==="guest"?"en":"ru";
      if(op==="village_hosts")return [];
      if(op==="credential")return "test";
@@ -102,6 +102,7 @@ for(const route of ["host","guest","solo"]){
  if(route==="host"){
    await p.waitForFunction(()=>document.querySelector("#guideLink")?.value.includes("bipovo://join/"));
    await shot("invite");
+   assert.match(await p.inputValue("#guideLink"),/^Приглашаю тебя в Бипово![\s\S]*установи Бипово[\s\S]*«Меня пригласили»[\s\S]*bipovo:\/\/join\/#/);
    assert.match(await p.inputValue("#guideLink"),/https:\/\/latkn.github.io\/bipovo\//);
    await p.click("#guideNext");
  }else assert.equal(await p.locator("#guideLink").count(),0);
@@ -204,7 +205,14 @@ for(const route of ["host","guest","solo"]){
    await p.click(".update-card button");
    await p.keyboard.press("Escape");
    await p.evaluate(()=>run("settings"));
+   assert.match(await p.innerText('[data-act="aboutBip"]'),/О Бипове|About Bipovo/);
    await p.click('[data-act="aboutBip"]');
+   await p.evaluate(()=>window.previewUpdate={preview:true,version:"0.9.99"});
+   await p.click('[data-act="checkUpdates"]');
+   await p.waitForSelector(".update-card:modal");
+   assert.match(await p.innerText(".update-card"),/0\.9\.99/);
+   assert.equal(await p.locator(".update-card button").count(),1);
+   await p.click(".update-card button");
    await p.click('[data-act="guide"]');
    await p.waitForSelector("#bipGuide[open]");
    await p.click("#guideSkip");

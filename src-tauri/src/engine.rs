@@ -120,6 +120,11 @@ impl Engine {
         };
         if seconds <= 10 { seconds } else { 0 }
     }
+    pub fn overdue_notice(&self) -> bool {
+        self.current.is_none() && !self.meeting && !self.outside && !self.away
+            && self.pause == 0 && !matches!(self.cfg.mode.as_str(), "quiet" | "paused")
+            && self.overrun.is_some_and(|seconds| seconds % 120 < 12)
+    }
     pub fn warning(&self) -> bool {
         !matches!(self.cfg.mode.as_str(),"quiet"|"paused") && self.current.is_none()
             && self.overrun.is_none()
@@ -343,6 +348,18 @@ impl Engine {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn silent_reminder_windows() {
+        let mut e = Engine::default();
+        e.cfg.mode = "studio".into();
+        for seconds in [0, 11, 12, 119, 120, 132] {
+            e.overrun = Some(seconds);
+            assert_eq!(e.overdue_notice(), matches!(seconds, 0 | 11 | 120));
+        }
+        e.overrun = Some(0);
+        e.meeting = true;
+        assert!(!e.overdue_notice());
+    }
     #[test]
     fn work_past_zero_until_a_continuous_pause() {
         for (mode, away_after) in [("studio", 30), ("normal", 10), ("studio", 5)] {

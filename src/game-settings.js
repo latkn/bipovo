@@ -1,5 +1,6 @@
 const word=(ru,en)=>document.documentElement.lang==="en"?en:ru;
 const buildVersion="__VERSION__";
+const updateAction=()=>action("checkUpdates","downloadGrid",word("Проверить обновления","Check for updates"),word("Текущая версия ","Current version ")+buildVersion);
 function prefs(){
   const personal=model.villageMode==="today"?word("До завтра без пауз","Off until tomorrow"):
     restMode==="quiet"?word("Общаюсь","Just chatting"):word("Работаю","Working");
@@ -10,8 +11,8 @@ function prefs(){
     action("atmosphere","room",word("Атмосфера","Atmosphere"),word("Погода, свет и музыка","Weather, lighting and music"))+
     action("tones","audio",word("Звуки","Sounds"),word("Предметы, реакции и сигналы","Items, reactions and alerts"))+
     action("manage","room",word("Избы и доступ","Cabins and access"),word("Приглашения и связь","Invites and connection"))+
-    action("appPrefs","gear",word("Приложение","Application"),word("Клавиши, язык и обновления","Shortcuts, language and updates"))+
-    action("aboutBip","downloadGrid",word("Об игре","About"),"Бипово "+buildVersion)+"</div>");
+    action("appPrefs","gear",word("Приложение","Application"),word("Автозапуск, язык и обновления","Autostart, language and updates"))+
+    action("aboutBip","downloadGrid",word("О Бипове","About Bipovo"),word("Версия ","Version ")+buildVersion+word(" · Обновления"," · Updates"))+"</div>");
 }
 function gameSetting(op){
   const open=(title,body)=>show(title,body,"settings");
@@ -40,16 +41,34 @@ function gameSetting(op){
     case "tones":open(word("Звуки","Sounds"),'<div id="toneAnchor"></div>');break;
     case "appPrefs":{
       open(word("Приложение","Application"),
+        (window.bipovoAutostart ? '<label class="awayOption">'+word("Запускать в трее при входе в систему","Start in tray at login")+'<input id="loginStart" type="checkbox" disabled></label>' : "")+
         action("widgetSize","widget",word("Размер виджета","Widget size"),sizes[sizeMode])+
         action("desktop","gear",word("Системные настройки","System settings"),word("Автозапуск, расписание и язык","Startup, schedule and language"))+
-        action("checkUpdates","downloadGrid",word("Проверить обновления","Check for updates"),"Бипово "+buildVersion)+
+        updateAction()+
         action("diagnostics","downloadGrid",word("Диагностика","Diagnostics"),word("Журнал ошибок на этом устройстве","Local error log")));
+      const login=$("loginStart");
+      if(login){
+        async function sync(enabled){
+          login.disabled=true;
+          try {
+            login.checked=await window.bipovoAutostart(enabled);
+            login.disabled=false;
+          } catch {
+            if(enabled!==undefined) login.checked=!enabled;
+            login.disabled=enabled===undefined;
+            notice(word("Не удалось настроить автозапуск","Could not configure autostart"));
+          }
+        }
+        login.onchange=()=>sync(login.checked);
+        void sync();
+      }
       bindShortcut();
       break;
     }
-    case "aboutBip":open("Бипово "+buildVersion,
+    case "aboutBip":open(word("О Бипове","About Bipovo"),
+      updateAction()+
       action("guide","room",word("Знакомство с Бипово","Meet Bipovo"),word("Изба, рация и деревня","Cabin, radio and village"))+
-      '<p class="modeHint">'+word("В этой версии появились интерактивные избы, фотопринтер, рисунки на стикерах и новые реакции.","This version adds interactive cabins, photo printing, drawings on notes and new reactions.")+"</p>");break;
+      '<p class="modeHint">'+word("Бипово — виртуальный офис для совместной работы. Общайтесь по рации, слушайте музыку и делайте перерывы вместе.","Bipovo is a virtual office for working together. Talk over the radio, share music and take breaks together.")+"</p>");break;
     default:return false;
   }
   return true;

@@ -36,7 +36,10 @@ pub fn credential(account: String, secret: Option<String>) -> Result<String, Str
     { vault::access(account, secret) }
     #[cfg(windows)]
     {
-        let entry = keyring::Entry::new("app.efir.desktop", &account).map_err(|x| x.to_string())?;
+        let service = if crate::parallel_profile() {
+            crate::PROFILE_ID.get().unwrap().as_str()
+        } else { "app.efir.desktop" };
+        let entry = keyring::Entry::new(service, &account).map_err(|x| x.to_string())?;
         if let Some(value) = secret {
             if value.is_empty() {
                 entry.delete_credential()

@@ -51,7 +51,7 @@ const rooms = new Map<Scope, Room>(),
   audios = new Map<HTMLMediaElement, string>();
 const names = {
   get room() {
-    return t("Домик", "Room");
+    return t("Изба", "Cabin");
   },
   get hall() {
     return t("Коридор", "Hallway");
@@ -325,7 +325,7 @@ export async function press(scope: Scope, source: string) {
       if (now < nextPulse || g !== generation || held !== source) return;
       if (audio.readyState !== "live" || !audio.enabled || audio.muted) return stop();
       nextPulse = now + 4000;
-      void call("signal", "🔴 " + transmitting.value);
+      void call("signal", { label: transmitting.value, live: true });
     };
     if (home) {
       await home.start(
@@ -373,12 +373,8 @@ window.addEventListener("pointerup", () => release("pointer"));
 window.addEventListener("pointercancel", stop);
 export function bindKeys() {
   watch(
-    [transmitting, speaker],
-    () =>
-      void call(
-        "signal",
-        transmitting.value ? "🔴 " + transmitting.value : speaker.value,
-      ),
+    transmitting,
+    () => void call("signal", { label: transmitting.value, live: !!held && !!track }),
     { flush: "sync" },
   );
   void listen("mute", stop);

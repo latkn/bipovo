@@ -308,7 +308,11 @@ export default function App({ Office }: { Office: () => Child }) {
                   </button>
                 </div>
               ) : !s.value.outside ? (
-                <small>{t("Скоро перерыв. Заверши текущее дело.", "Break soon. Wrap up your task.")}</small>
+                s.value.overrun != null ? (
+                  <button onclick={() => act("start", upcoming.value)}>
+                    {t("Начать перерыв", "Start break")}
+                  </button>
+                ) : <small>{t("Скоро перерыв. Заверши текущее дело.", "Break soon. Wrap up your task.")}</small>
               ) : null}
             </div>
           ) : label.startsWith("rest-") ? (

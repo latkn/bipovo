@@ -37,9 +37,14 @@ async function check() {
   available.value = "";
   message.value = t("Проверяю обновления…", "Checking for updates…");
   try {
-    const version = await invoke<string | null>("check_update");
+    const version = await invoke<string | null | { preview: true; version: string | null }>("check_update");
     if (id!==checkId) return;
-    if (version) show(version);
+    if (version && typeof version === "object" && version.preview) {
+      message.value = version.version
+        ? t("Доступна версия ", "Version ") + version.version +
+          t(". Установить её можно в основном приложении Бипово.", " is available. Install it from the main Bipovo app.")
+        : t("Новых опубликованных версий нет.", "No newer releases are available.");
+    } else if (typeof version === "string" && version) show(version);
     else message.value = t("Установлена последняя версия.", "You have the latest version.");
   } catch {
     if(id!==checkId)return;

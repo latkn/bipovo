@@ -81,7 +81,7 @@ async fn main() {
         };
         if matches!(
             m["type"].as_str(),
-            Some("party" | "toy" | "ball" | "rtp" | "photoAck" | "photoPart" | "studio" | "error")
+            Some("party" | "toy" | "ball" | "rtp" | "music" | "photoAck" | "photoPart" | "studio" | "error")
         ) {
             println!("{}", json!([i, m]));
         }

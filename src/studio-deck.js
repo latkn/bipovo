@@ -34,7 +34,7 @@ function stopTrack() {
   clearInterval(s?.monitor);
   s?.stream?.getTracks().forEach((t) => t.stop());
   if (s?.proc) {
-    s.proc.onaudioprocess = null;
+    s.proc.port.close();
     s.proc.disconnect();
   }
   if (s?.codec && s.codec.state !== "closed") s.codec.close();
@@ -193,7 +193,8 @@ async function broadcast(input) {
       : await navigator.mediaDevices.getDisplayMedia({
           // Display capture requires a video track. Discard it before any processing.
           video: { frameRate: { ideal: 1 } },
-          audio: { suppressLocalAudioPlayback: false },
+          audio: { suppressLocalAudioPlayback: false, echoCancellation: false,
+            noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } },
           systemAudio: "include",
           selfBrowserSurface: "exclude",
         });
@@ -223,6 +224,19 @@ async function broadcast(input) {
     stream.getAudioTracks()[0].onended = () => {
       if (session === s) {finishDeck();deckMessage("Источник прекратил передачу звука.");}
     };
+    // A busy renderer may deliver many 20 ms frames at once. Preserve up to
+    // a second of stereo, but never dump the whole burst ahead of the radio.
+    const pendingMusic = [];
+    let tokens = 4, refill = performance.now();
+    function sendMusic() {
+      const now = performance.now();
+      tokens = Math.min(4, tokens + (now - refill) * 0.068);
+      refill = now;
+      while (tokens >= 1 && pendingMusic.length) {
+        tokens--;
+        emitDeck({ op: "music", data: pendingMusic.shift() });
+      }
+    }
     s.codec = new AudioEncoder({
       error: () => audioError(s),
       output: (chunk) => {
@@ -230,40 +244,30 @@ async function broadcast(input) {
           return;
         const bytes = new Uint8Array(chunk.byteLength);
         chunk.copyTo(bytes);
-        emitDeck({ op: "music", data: btoa(String.fromCharCode(...bytes)) });
+        if (pendingMusic.length >= 50) pendingMusic.shift();
+        pendingMusic.push(btoa(String.fromCharCode(...bytes)));
+        sendMusic();
       },
     });
-    s.codec.configure({ ...audioConfig, bitrate: 96000 });
-    s.proc = s.ctx.createScriptProcessor(2048, 2, 1);
-    const frame = new Float32Array(1920);
-    let at = 0,
-      timestamp = 0;
-    s.proc.onaudioprocess = (e) => {
+    s.codec.configure({ ...audioConfig, bitrate: 160000 });
+    await s.ctx.audioWorklet.addModule("/studio/deck-capture.js");
+    if (session !== s) return;
+    s.proc = new AudioWorkletNode(s.ctx, "deck-capture", {
+      channelCount: 2, channelCountMode: "explicit",
+    });
+    s.proc.onprocessorerror = () => audioError(s);
+    let timestamp = 0;
+    s.proc.port.onmessage = ({ data: frame }) => {
       if (session !== s) return;
-      const left = e.inputBuffer.getChannelData(0),
-        right = e.inputBuffer.getChannelData(1);
-      let peak = 0;
-      for (let i = 0; i < left.length; i++) {
-        peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
-        frame[at++] = left[i];
-        frame[at++] = right[i];
-        if (at === 1920) {
-          if (s.codec.encodeQueueSize < 8) {
-            const data = new AudioData({
-              ...audioConfig,
-              format: "f32",
-              numberOfFrames: 960,
-              data: frame,
-              timestamp,
-            });
-            s.codec.encode(data);
-            data.close();
-          }
-          timestamp += 20000;
-          at = 0;
-        }
+      if (frame.some(v => Math.abs(v) > 0.0001)) s.lastSignal = performance.now();
+      if (s.codec.encodeQueueSize < 50) {
+        const data = new AudioData({
+          ...audioConfig, format: "f32", numberOfFrames: 960, data: frame, timestamp,
+        });
+        s.codec.encode(data);
+        data.close();
       }
-      if (peak > 0.0001) s.lastSignal = performance.now();
+      timestamp += 20000;
     };
     s.ctx
       .createMediaStreamSource(stream)
@@ -288,10 +292,25 @@ async function broadcast(input) {
     deckMessage(captureProblem(e,input));
   }
 }
+// Music can tolerate more latency than speech. Schedule on the audio clock,
+// keeping enough decoded audio for bursts of late packets and UI stalls.
+function scheduleDeck(s, node, duration) {
+  const now = s.ctx.currentTime;
+  // A late batch may already contain the missing audio. Don't turn a short
+  // scheduling slip into another full startup delay.
+  if (!s.time || now - s.time > 1) s.time = now + 1.25;
+  else if (s.time <= now) s.time = now + 0.1;
+  const lead = s.time - now;
+  // Compensate for small differences between capture and playback clocks.
+  const speed = lead < 0.5 ? 0.995 : lead < 1 ? 0.998 : lead > 1.5 ? 1.002 : 1;
+  node.playbackRate.value = speed;
+  node.start(s.time);
+  s.time += duration / speed;
+}
 function listenDeck() {
   if (session || !guest() || deckMuted) return;
   try {
-    const ctx = window.villageAudio();
+    const ctx = window.villageAudio({ sampleRate: 48000 }, true);
     const s = (session = {
       ctx,
       room: keys[me.room],
@@ -307,7 +326,7 @@ function listenDeck() {
       error: () => audioError(s),
       output: (data) => {
         try {
-          if (session !== s || s.time > ctx.currentTime + 0.5) return;
+          if (session !== s || s.time > ctx.currentTime + 2.2) return;
           const b = ctx.createBuffer(
             data.numberOfChannels,
             data.numberOfFrames,
@@ -327,9 +346,7 @@ function listenDeck() {
           const node = ctx.createBufferSource();
           node.buffer = b;
           node.connect(s.gain);
-          if (s.time < ctx.currentTime) s.time = ctx.currentTime + 0.12;
-          node.start(s.time);
-          s.time += b.duration;
+          scheduleDeck(s, node, b.duration);
           if (!audiencePlaying || performance.now() >= (s.nextReport || 0)) {
             s.nextReport = performance.now() + 4000;
             const alreadyPlaying = audiencePlaying;
@@ -356,7 +373,7 @@ window.musicPacket = (m) => {
     s.ctx.state !== "running" ||
     m.room !== s.room ||
     m.from !== s.id ||
-    s.codec.decodeQueueSize > 15
+    s.codec.decodeQueueSize >= 100
   )
     return;
   try {

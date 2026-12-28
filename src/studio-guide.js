@@ -159,12 +159,16 @@ function cabinGuide(replay=false) {
       const input=$("guideLink"),copy=$("guideCopy");
       guide.updateInvite=()=>{
         const message=model.invite ? [
-          tr("Скачать Бипово","Download Bipovo")+" → https://latkn.github.io/bipovo/",
-          tr("«Меня пригласили» → вставь код ниже","“Join by invite” → paste the code below"),
+          tr("Приглашаю тебя в Бипово!","Come join me in Bipovo!"),
+          "",
+          tr("Сначала скачай и установи Бипово","First, download and install Bipovo")+" → https://latkn.github.io/bipovo/",
+          "",
+          tr("Затем открой приложение, выбери «Меня пригласили» и вставь этот код, чтобы попасть в нашу деревню 👇","Then open the app, choose “Join by invite” and paste this code to join our village 👇"),
           model.invite
         ].join("\n") : "";
         if(message && input.value===message)return;
         input.value=message;
+        input.rows=message?10:5;
         copy.textContent=input.value?tr("Скопировать","Copy"):tr("Получить ссылку","Get link");
       };
       guide.updateInvite();
