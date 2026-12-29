@@ -12,7 +12,7 @@ function prefs(){
     action("tones","audio",word("Звуки","Sounds"),word("Предметы, реакции и сигналы","Items, reactions and alerts"))+
     action("manage","room",word("Избы и доступ","Cabins and access"),word("Приглашения и связь","Invites and connection"))+
     action("appPrefs","gear",word("Приложение","Application"),word("Автозапуск, язык и обновления","Autostart, language and updates"))+
-    action("aboutBip","downloadGrid",word("О Бипове","About Bipovo"),word("Версия ","Version ")+buildVersion+word(" · Обновления"," · Updates"))+"</div>");
+    action("aboutBip","downloadGrid",word("О Бипово","About Bipovo"),word("Версия ","Version ")+buildVersion+word(" · Обновления"," · Updates"))+"</div>");
 }
 function gameSetting(op){
   const open=(title,body)=>show(title,body,"settings");
@@ -65,7 +65,7 @@ function gameSetting(op){
       bindShortcut();
       break;
     }
-    case "aboutBip":open(word("О Бипове","About Bipovo"),
+    case "aboutBip":open(word("О Бипово","About Bipovo"),
       updateAction()+
       action("guide","room",word("Знакомство с Бипово","Meet Bipovo"),word("Изба, рация и деревня","Cabin, radio and village"))+
       '<p class="modeHint">'+word("Бипово — виртуальный офис для совместной работы. Общайтесь по рации, слушайте музыку и делайте перерывы вместе.","Bipovo is a virtual office for working together. Talk over the radio, share music and take breaks together.")+"</p>");break;

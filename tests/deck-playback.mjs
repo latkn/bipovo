@@ -5,40 +5,83 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 
 const deck = readFileSync("src/studio-deck.js", "utf8");
-const schedule = vm.runInNewContext(
-  "(" +
-    deck.slice(
-      deck.indexOf("function scheduleDeck"),
-      deck.indexOf("function listenDeck"),
-    ) +
-    ")",
+const DeckPlayout = vm.runInNewContext(
+  readFileSync("src/deck-playout.js", "utf8") + "\nDeckPlayout",
 );
-const s = { ctx: { currentTime: 0 }, time: 0 };
-let end = 0;
-const node = {
-  playbackRate: {},
-  start(at) {
-    if (end) assert.ok(Math.abs(at - end) < 1e-8);
-    end = at + 0.02 / this.playbackRate.value;
-  },
-};
-for (let i = 0; i < 30000; i++) {
-  // Ordered delivery with a 300 ms stall every five seconds.
-  s.ctx.currentTime = Math.max(
-    s.ctx.currentTime,
-    i * 0.02 + (i % 250 === 100 ? 0.3 : 0),
-  );
-  schedule(s, node, 0.02);
+function buffer(numberOfChannels, length, sampleRate) {
+  const channels = Array.from({ length: numberOfChannels }, () => new Float32Array(length));
+  return { length, sampleRate, numberOfChannels, duration: length / sampleRate, getChannelData: i => channels[i] };
 }
-s.ctx.currentTime = end + 0.014;
-end = 0;
-schedule(s, node, 0.02);
-assert.ok(end - s.ctx.currentTime < 0.13);
-s.ctx.currentTime += 2;
-end = 0;
-schedule(s, node, 0.02);
-assert.ok(end - s.ctx.currentTime > 1.24);
-console.log("10 simulated minutes, 300 ms stalls, restart OK");
+
+// Synthetic stereo with a common period of 192 samples. A correctly aligned
+// correction preserves each waveform and the relative phase between channels.
+const frame = buffer(2, 960, 48000);
+for (let i = 0; i < frame.length; i++) {
+  frame.getChannelData(0)[i] = Math.sin(2 * Math.PI * (i % 96) / 96);
+  frame.getChannelData(1)[i] = Math.cos(2 * Math.PI * (i % 64) / 64);
+}
+function simulate(supply, stall) {
+  const playout = new DeckPlayout();
+  let end = 0, shortest = Infinity, longest = 0, adjustments = 0;
+  const ctx = {
+    currentTime: 0,
+    createBuffer: buffer,
+    createBufferSource() {
+      return {
+        connect() {},
+        start(at) {
+          if (end) assert.ok(Math.abs(at - end) < 1e-8, "gap or overlap");
+          if (this.buffer !== frame) {
+            adjustments++;
+            assert.equal(this.buffer.length % 192, 0);
+            for (let c = 0; c < 2; c++) {
+              const data = this.buffer.getChannelData(c);
+              const original = frame.getChannelData(c);
+              for (let i = 0; i < data.length; i++)
+                assert.ok(Math.abs(data[i] - original[i % 192]) < 0.00001);
+            }
+          }
+          end = at + this.buffer.duration;
+        },
+      };
+    },
+  };
+  for (let i = 0; i < 30000; i++) {
+    // Ten minutes of ordered audio, with a burst after every ten seconds.
+    ctx.currentTime = Math.max(ctx.currentTime, i * 0.02 / supply + (i % 500 === 100 ? stall : 0));
+    assert.ok(!playout.full(ctx.currentTime), "healthy frames must not be discarded");
+    playout.schedule(ctx, frame);
+    shortest = Math.min(shortest, end - ctx.currentTime);
+    longest = Math.max(longest, end - ctx.currentTime);
+  }
+  assert.ok(shortest > 0.04 && longest < 3.5);
+  if (supply === 1) assert.equal(adjustments, 0, "don't stretch for isolated late batches");
+  else assert.ok(adjustments > 0);
+  console.log({ supply, stall, shortest, longest, adjustments });
+
+  assert.ok(playout.full(end - 4));
+  for (const [gap, target] of [[0.014, 0.32], [0.65, 0.32], [3, 2.1]]) {
+    ctx.currentTime = end + gap;
+    end = 0;
+    playout.schedule(ctx, frame);
+    assert.ok(Math.abs(end - ctx.currentTime - target - 0.02) < 1e-8);
+  }
+}
+simulate(1, 1.65);
+simulate(0.9867, 1.45);
+simulate(1.012, 1.45);
+simulate(0.94, 0.6);
+
+for (const credit of [-960, 960]) {
+  const playout = new DeckPlayout();
+  const hit = buffer(2, 960, 48000);
+  hit.getChannelData(1)[481] = 0.9;
+  const source = { connect() {}, start() {} };
+  playout.next = DeckPlayout.target;
+  playout.credit = credit;
+  playout.schedule({ currentTime: 0, createBuffer: buffer, createBufferSource: () => source }, hit);
+  assert.equal(source.buffer, hit, "preserve a transient on either channel");
+}
 
 const browser = await chromium.launch({
   channel: "msedge",

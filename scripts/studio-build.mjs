@@ -203,7 +203,7 @@ function buildStudio() {
       .replace(
         /const sources=[\s\S]*?function snapshot/,
         () =>
-          fs.readFileSync("src/studio-deck.js", "utf8") + "\nfunction snapshot",
+          read("src/deck-playout.js") + "\n" + read("src/studio-deck.js") + "\nfunction snapshot",
       )
       .replace(
         "function guest(){return me.room===1&&!layout(1).deckState}",

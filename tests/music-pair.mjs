@@ -129,6 +129,81 @@ try {
         async ({ i, room, ids, probe, seconds }) => {
           const { HomeAudio } = await import("/voice.js");
           window.stats = { music: [], radio: [] };
+          // Measure the stages on synthetic input. A packet leaving the hub
+          // doesn't mean that a buffer was actually scheduled on the listener.
+          const stages = {
+            captured: 0, encoded: 0, delivered: 0, decoded: 0, scheduled: 0,
+            adjusted: 0, adjustmentMs: 0, restarts: 0, minLead: Infinity, maxLead: 0,
+          };
+          let captureClock, playbackClock, captureStart, playbackStart, end;
+          window.stageTotals = () => {
+            const { captured, encoded, ...receiver } = stages;
+            if (!i) return {
+              captured, encoded,
+              captureMs: captureClock && Math.round((captureClock.currentTime - captureStart) * 1000),
+            };
+            return {
+              ...receiver,
+              adjustmentMs: Math.round(stages.adjustmentMs),
+              playbackMs: playbackClock && Math.round((playbackClock.currentTime - playbackStart) * 1000),
+              remainingMs: end && Math.round((end - playbackClock.currentTime) * 1000),
+            };
+          };
+          window.AudioWorkletNode = class extends AudioWorkletNode {
+            constructor(ctx, name, options) {
+              super(ctx, name, options);
+              if (name !== "deck-capture") return;
+              captureClock = ctx;
+              this.port.addEventListener("message", () => {
+                captureStart ??= ctx.currentTime;
+                stages.captured++;
+              });
+            }
+          };
+          const encode = AudioEncoder.prototype.encode;
+          AudioEncoder.prototype.encode = function (data) {
+            if (data.numberOfChannels === 2) stages.encoded++;
+            return encode.call(this, data);
+          };
+          const musicCodecs = new WeakSet();
+          const configure = AudioDecoder.prototype.configure;
+          AudioDecoder.prototype.configure = function (config) {
+            if (config.numberOfChannels === 2) musicCodecs.add(this);
+            return configure.call(this, config);
+          };
+          const decode = AudioDecoder.prototype.decode;
+          AudioDecoder.prototype.decode = function (chunk) {
+            if (musicCodecs.has(this)) stages.decoded++;
+            return decode.call(this, chunk);
+          };
+          const start = AudioBufferSourceNode.prototype.start;
+          AudioBufferSourceNode.prototype.start = function (at, ...rest) {
+            if (this.context === playbackClock && this.buffer?.numberOfChannels === 2) {
+              playbackStart ??= playbackClock.currentTime;
+              const lead = Math.round((at - playbackClock.currentTime) * 1000);
+              if (!end) stages.startupMs = lead;
+              if (end && at - end > 0.001) {
+                stages.restarts++;
+                stages.firstRestart ??= {
+                  atMs: Math.round((playbackClock.currentTime - playbackStart) * 1000),
+                  lateMs: Math.round((playbackClock.currentTime - end) * 1000),
+                  lead, delivered: stages.delivered, scheduled: stages.scheduled,
+                };
+              }
+              end = at + this.buffer.duration / this.playbackRate.value;
+              stages.scheduled++;
+              if (this.buffer.length !== 960) stages.adjusted++;
+              stages.adjustmentMs += (this.buffer.length - 960) / 48;
+              stages.minLead = Math.min(stages.minLead, lead);
+              stages.maxLead = Math.max(stages.maxLead, lead);
+            }
+            return start.call(this, at, ...rest);
+          };
+          const notify = window.efirNotify;
+          window.efirNotify = (op, value) => {
+            if (op === "music") stages.delivered++;
+            return notify(op, value);
+          };
           window.monitor = async (node, key) => {
             const ctx = node.context;
             if (key === "music") {
@@ -217,6 +292,7 @@ try {
           window.villageAudio = (options, deck) => {
             const ctx = old(options, deck);
             if (deck) {
+              playbackClock = ctx;
               const create = ctx.createGain.bind(ctx);
               ctx.createGain = () => {
                 const gain = create();
@@ -248,6 +324,7 @@ try {
           window.synth = async (radio) => {
             const ctx = new AudioContext({ sampleRate: 48000 }),
               out = ctx.createMediaStreamDestination();
+            if (radio) window.talkSource = ctx;
             const tones = radio
               ? [730]
               : [220, 330, 440, 554, 660, 880, 4000, 8000];
@@ -373,7 +450,10 @@ try {
   console.log("Channel peaks in dB", { left, right });
   assert.ok([...left, ...right].every((db) => db > -75));
   assert.ok(left[0] > right[0] + 3 && right[1] > left[1] + 3);
-  if (stallMs) await b.evaluate((ms) => holdMusic(ms), stallMs);
+  if (stallMs) {
+    console.log("Before delivery delay", await b.evaluate(() => stageTotals()));
+    await b.evaluate((ms) => holdMusic(ms), stallMs);
+  }
   const start = Date.now();
   await a.evaluate(() => talk());
   await b.waitForFunction(() => stats.radio.length > 0);
@@ -387,12 +467,16 @@ try {
   }
   await b.waitForTimeout(talkMs - 1400);
   const radio = await b.evaluate(() => stats.radio.at(-1));
-  await a.evaluate(() => voiceTest.stop());
+  await a.evaluate(async () => {
+    voiceTest.stop();
+    await talkSource.close();
+  });
   await b.waitForTimeout(2000);
   const restored = await level();
   console.log({ normal, ducked, restored, radio, latency });
   if (senderStallMs) {
     // Test only. Block the sender's UI, leaving its audio thread running.
+    console.log("Before UI stall", await b.evaluate(() => stageTotals()));
     const before = sent.music;
     await a.evaluate((ms) => {
       const end = performance.now() + ms;
@@ -414,8 +498,13 @@ try {
       throw Error("playback timeout");
   }
   const music = await b.evaluate(() => stats.music.at(-1));
+  const [sender, listener] = await Promise.all(pages.map(p => p.evaluate(() => stageTotals())));
+  console.log({ sender, listener });
   console.log({ music, sent, received, faults, maxBatch, longestInterval });
   assert.deepEqual(faults, []);
+  assert.ok(sender.captured > 0 && listener.scheduled > 0);
+  assert.equal(sender.captured, sender.encoded, "music dropped before encoding");
+  assert.equal(listener.restarts, 0, "music playout buffer ran dry");
   assert.ok(ducked > 0 && ducked < normal * 0.35 && restored > ducked * 2.5);
   assert.ok(
     music.gaps === 0 && music.tail < 5 && radio.gaps === 0 && radio.tail < 5,

@@ -394,6 +394,32 @@ fn field_audio(v: &Value) -> String {
         .unwrap_or_default()
         .to_owned()
 }
+
+// Both the hub and the photo link have bounded outgoing queues. Keep room
+// for speech ahead of music, and for control traffic ahead of either.
+enum AudioKind {
+    Music,
+    Voice,
+}
+
+impl AudioKind {
+    fn send(self, tx: &mpsc::Sender<Value>, frame: impl FnOnce() -> Value) -> Result<(), ()> {
+        use mpsc::error::TrySendError;
+        let reserve = match self {
+            Self::Music => 16.min(tx.max_capacity() / 3),
+            Self::Voice => 4,
+        };
+        // Check remaining capacity after claiming a slot. Dropping the
+        // permit returns that slot without cloning or queuing stale audio.
+        match tx.try_reserve() {
+            Ok(slot) if tx.capacity() >= reserve => slot.send(frame()),
+            Ok(_) | Err(TrySendError::Full(_)) => {}
+            Err(TrySendError::Closed(_)) => return Err(()),
+        }
+        Ok(())
+    }
+}
+
 fn field(v: &Value, k: &str) -> String {
     v[k].as_str()
         .unwrap_or("")
@@ -868,9 +894,9 @@ impl Hub {
                 let frame = json!({"type":"music","from":uid,"room":room,"data":data});
                 for other in peers
                     .values()
-                    .filter(|x| x.room == room && x.id != uid && x.tx.capacity() > 16.min(x.tx.max_capacity() / 3))
+                    .filter(|x| x.room == room && x.id != uid)
                 {
-                    other.send(frame.clone());
+                    let _ = AudioKind::Music.send(&other.tx, || frame.clone());
                 }
                 return Ok(());
             }
@@ -897,11 +923,8 @@ impl Hub {
                     }
                 }
                 for listener in peers.values() {
-                    if listener.id != uid
-                        && listener.accepts(&scope, &room)
-                        && listener.tx.capacity() > 4
-                    {
-                        listener.send(frame.clone())
+                    if listener.id != uid && listener.accepts(&scope, &room) {
+                        let _ = AudioKind::Voice.send(&listener.tx, || frame.clone());
                     }
                 }
                 return Ok(());

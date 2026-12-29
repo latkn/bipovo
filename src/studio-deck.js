@@ -23,6 +23,8 @@ function unlockMusic() {
 window.addEventListener("pointerdown", unlockMusic);
 window.addEventListener("keydown", unlockMusic);
 const audioConfig = { codec: "opus", sampleRate: 48000, numberOfChannels: 2 };
+// Two seconds of 20 ms packets, with room for a small delivery burst.
+const musicQueueLimit = 120;
 function emitDeck(fields) {
   bridge("deckSend", { room: keys[me.room], ...fields });
 }
@@ -74,7 +76,8 @@ function syncMusicAudience() {
   const playing = !!(s?.gain && !s.stream && !deckMuted && volumeLevel > 0 &&
     !stopped(me) && !me.offline && guest() && s.ctx.state === "running" &&
     s.room === keys[me.room] && s.id === window.dj?.id &&
-    layout(me.room).deckState !== "stored" && s.time > 0 && s.time + 1.5 > s.ctx.currentTime);
+    layout(me.room).deckState !== "stored" && s.playout.next > 0 &&
+    s.playout.next + 1.5 > s.ctx.currentTime);
   if (playing !== audiencePlaying) {
     audiencePlaying = playing;
     window.airAudienceUpdate?.(playing);
@@ -224,8 +227,9 @@ async function broadcast(input) {
     stream.getAudioTracks()[0].onended = () => {
       if (session === s) {finishDeck();deckMessage("Источник прекратил передачу звука.");}
     };
-    // A busy renderer may deliver many 20 ms frames at once. Preserve up to
-    // a second of stereo, but never dump the whole burst ahead of the radio.
+    // A busy renderer may deliver many 20 ms frames at once. Keep the
+    // backlog locally and send at most 68/s with bursts of four, below
+    // the host's 80/s music allowance. Speech bypasses this queue.
     const pendingMusic = [];
     let tokens = 4, refill = performance.now();
     function sendMusic() {
@@ -244,7 +248,7 @@ async function broadcast(input) {
           return;
         const bytes = new Uint8Array(chunk.byteLength);
         chunk.copyTo(bytes);
-        if (pendingMusic.length >= 50) pendingMusic.shift();
+        if (pendingMusic.length >= musicQueueLimit) pendingMusic.shift();
         pendingMusic.push(btoa(String.fromCharCode(...bytes)));
         sendMusic();
       },
@@ -260,7 +264,7 @@ async function broadcast(input) {
     s.proc.port.onmessage = ({ data: frame }) => {
       if (session !== s) return;
       if (frame.some(v => Math.abs(v) > 0.0001)) s.lastSignal = performance.now();
-      if (s.codec.encodeQueueSize < 50) {
+      if (s.codec.encodeQueueSize < musicQueueLimit) {
         const data = new AudioData({
           ...audioConfig, format: "f32", numberOfFrames: 960, data: frame, timestamp,
         });
@@ -292,21 +296,6 @@ async function broadcast(input) {
     deckMessage(captureProblem(e,input));
   }
 }
-// Music can tolerate more latency than speech. Schedule on the audio clock,
-// keeping enough decoded audio for bursts of late packets and UI stalls.
-function scheduleDeck(s, node, duration) {
-  const now = s.ctx.currentTime;
-  // A late batch may already contain the missing audio. Don't turn a short
-  // scheduling slip into another full startup delay.
-  if (!s.time || now - s.time > 1) s.time = now + 1.25;
-  else if (s.time <= now) s.time = now + 0.1;
-  const lead = s.time - now;
-  // Compensate for small differences between capture and playback clocks.
-  const speed = lead < 0.5 ? 0.995 : lead < 1 ? 0.998 : lead > 1.5 ? 1.002 : 1;
-  node.playbackRate.value = speed;
-  node.start(s.time);
-  s.time += duration / speed;
-}
 function listenDeck() {
   if (session || !guest() || deckMuted) return;
   try {
@@ -316,7 +305,7 @@ function listenDeck() {
       room: keys[me.room],
       id: window.dj.id,
       gain: ctx.createGain(),
-      time: 0,
+      playout: new DeckPlayout(),
       count: 0,
     });
     watchSignal(s);
@@ -326,7 +315,7 @@ function listenDeck() {
       error: () => audioError(s),
       output: (data) => {
         try {
-          if (session !== s || s.time > ctx.currentTime + 2.2) return;
+          if (session !== s || s.playout.full(ctx.currentTime)) return;
           const b = ctx.createBuffer(
             data.numberOfChannels,
             data.numberOfFrames,
@@ -343,10 +332,7 @@ function listenDeck() {
               b.getChannelData(1).some((v) => Math.abs(v) > 0.0001))
           )
             s.lastSignal = performance.now();
-          const node = ctx.createBufferSource();
-          node.buffer = b;
-          node.connect(s.gain);
-          scheduleDeck(s, node, b.duration);
+          s.playout.schedule(ctx, b, s.gain);
           if (!audiencePlaying || performance.now() >= (s.nextReport || 0)) {
             s.nextReport = performance.now() + 4000;
             const alreadyPlaying = audiencePlaying;
@@ -373,7 +359,7 @@ window.musicPacket = (m) => {
     s.ctx.state !== "running" ||
     m.room !== s.room ||
     m.from !== s.id ||
-    s.codec.decodeQueueSize >= 100
+    s.codec.decodeQueueSize >= musicQueueLimit
   )
     return;
   try {

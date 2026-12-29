@@ -1,3 +1,4 @@
+use super::AudioKind;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
@@ -26,6 +27,50 @@ mod tests {
         }
         assert_eq!(serde_json::from_str::<Value>(&raw).unwrap(), photo);
         assert_eq!(rx.try_recv().unwrap(), update);
+    }
+
+    #[test]
+    fn music_yields_to_voice_and_photo_control_in_the_final_queue() {
+        let (tx, mut rx) = mpsc::channel(64);
+        let mut link = Link::default();
+        let photo = json!({"type":"studio","data":{"library":[{"printView":"x".repeat(PART)}]}});
+        link.forward(photo, &tx).unwrap();
+        let first = rx.try_recv().unwrap();
+        assert_eq!(first["end"], false);
+
+        for _ in 0..64 {
+            link.forward(json!({"type":"music"}), &tx).unwrap();
+        }
+        assert_eq!(tx.capacity(), 16);
+        for _ in 0..16 {
+            link.forward(json!({"type":"rtp"}), &tx).unwrap();
+        }
+        assert_eq!(tx.capacity(), 4);
+        link.ack(first["seq"].as_u64(), &tx).unwrap();
+        for _ in 0..48 {
+            assert_eq!(rx.try_recv().unwrap()["type"], "music");
+        }
+        for _ in 0..12 {
+            assert_eq!(rx.try_recv().unwrap()["type"], "rtp");
+        }
+        assert_eq!(rx.try_recv().unwrap()["type"], "photoPart");
+        link.forward(json!({"type":"music"}), &tx).unwrap();
+        assert_eq!(rx.try_recv().unwrap()["type"], "music");
+    }
+
+    #[test]
+    fn audio_drops_only_on_backpressure_not_disconnect() {
+        let (tx, rx) = mpsc::channel(1);
+        let mut link = Link::default();
+        tx.try_send(json!({"type":"snapshot"})).unwrap();
+        for kind in ["music", "rtp"] {
+            link.forward(json!({"type":kind}), &tx).unwrap();
+        }
+        assert!(link.forward(json!({"type":"snapshot"}), &tx).is_err());
+        drop(rx);
+        for kind in ["music", "rtp"] {
+            assert!(link.forward(json!({"type":kind}), &tx).is_err());
+        }
     }
 
     #[test]
@@ -107,7 +152,11 @@ impl Link {
                 return self.part(tx);
             }
         }
-        tx.try_send(frame).map_err(|_| ())
+        match frame["type"].as_str() {
+            Some("music") => AudioKind::Music.send(tx, || frame),
+            Some("rtp") => AudioKind::Voice.send(tx, || frame),
+            _ => tx.try_send(frame).map_err(|_| ()),
+        }
     }
 
     fn part(&mut self, tx: &mpsc::Sender<Value>) -> Result<(), ()> {

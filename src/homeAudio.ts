@@ -36,6 +36,8 @@ export class VoicePlayout {
   }
 
   private lastDip = -Infinity;
+  private lowSince?: number;
+  private recovery = 0;
 
   schedule(now: number, duration: number) {
     if (!this.next) this.next = now + this.target;
@@ -60,8 +62,18 @@ export class VoicePlayout {
     // a whole new startup buffer on top of it. Ease back to target instead.
     const start = ahead < 0.003 ? now + 0.012 : this.next;
     const drift = start - now - this.target;
-    const rate = Math.abs(drift) < 0.012 ? 1 :
+    const nominal = Math.abs(drift) < 0.012 ? 1 :
       1 + Math.max(-0.015, Math.min(0.015, drift * 0.4));
+    // A long push-to-talk press can drain faster than capture on a busy
+    // machine. Only slow further after sustained low headroom. A single
+    // delayed batch or the optional 180 ms fast start must not trigger it.
+    const floor = Math.min(0.17, this.target - 0.08);
+    if (ahead < floor) this.lowSince ??= now;
+    else this.lowSince = undefined;
+    const needed = this.lowSince !== undefined && now - this.lowSince > 0.25
+      ? Math.min(0.055, (floor - ahead) * 0.45) : 0;
+    this.recovery += Math.max(-duration * 0.08, Math.min(duration * 0.15, needed - this.recovery));
+    const rate = nominal - this.recovery;
     this.next = start + duration / rate;
     return { start, rate };
   }

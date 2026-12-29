@@ -32,6 +32,18 @@ assert.ok(peak>.32 && peak<=.8);
 assert.ok(gaps<1e-8 && gaps<oldGaps);
 assert.equal(remote.target,.32);
 assert.equal(steady.target,.32);
+// A synthetic long press with capture lagging playback by four percent.
+// Keep the normal radio startup time, independently of music buffering.
+const slowCapture = new VoicePlayout();
+for(let i=0;i<3000;i++){
+  const now=i*.02/.96;
+  const prev=slowCapture.next;
+  const slot=slowCapture.schedule(now,.02);
+  if(i===0)assert.equal(slot.start,.32);
+  else assert.equal(slot.start,prev);
+  assert.ok(slot.start-now>.1 && slot.start-now<=.321);
+  assert.ok(slot.rate>=.9299 && slot.rate<=1);
+}
 // A new speaker must prove stability before shortening the next phrase.
 const first=new VoicePlayout();
 for(let i=0;i<60;i++)first.schedule(i*.02,.02);

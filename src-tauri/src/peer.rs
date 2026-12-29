@@ -5,7 +5,7 @@ use iroh::{
     Endpoint, EndpointAddr, EndpointId, RelayMode, SecretKey,
 };
 use serde_json::{json, Value};
-use std::{path::PathBuf, sync::Mutex, time::Duration};
+use std::{collections::VecDeque, path::PathBuf, sync::Mutex, time::Duration};
 use tauri::{ipc::Channel, AppHandle, Manager};
 use tokio::{sync::mpsc, task::JoinSet, time::timeout};
 const ALPN: &[u8] = b"efir/office/1";
@@ -68,6 +68,31 @@ async fn write(tx: &mut SendStream, value: &Value) -> Option<()> {
         .ok()?;
     tx.write_all(&bytes).await.ok()
 }
+
+// Requests use "op", replies use "type". A control reply can also carry
+// the original request's "op", so its own type takes precedence.
+fn wire_kind(frame: &Value) -> Option<&str> {
+    frame.get("type").or_else(|| frame.get("op"))?.as_str()
+}
+
+async fn next_wire_packet(rx: &mut Rx, pending: &mut VecDeque<Value>) -> Option<Value> {
+    if pending.is_empty() {
+        pending.push_back(rx.recv().await?);
+    }
+    // Only overtake unsent music. Stop at the first control frame and
+    // never wait for more audio or buffer more than one channel's worth.
+    while pending.len() < rx.max_capacity()
+        && pending.back().and_then(wire_kind) == Some("music")
+    {
+        let Ok(next) = rx.try_recv() else { break };
+        if wire_kind(&next) == Some("rtp") {
+            return Some(next);
+        }
+        pending.push_back(next);
+    }
+    pending.pop_front()
+}
+
 // Read and write loops own their streams. Cancelling individual length reads could lose a frame.
 async fn pump(
     mut wire_tx: SendStream,
@@ -95,7 +120,8 @@ async fn pump(
         }
     };
     let writing = async {
-        while let Some(v) = outbound.recv().await {
+        let mut pending = VecDeque::new();
+        while let Some(v) = next_wire_packet(&mut outbound, &mut pending).await {
             if !matches!(
                 timeout(Duration::from_secs(8), write(&mut wire_tx, &v)).await,
                 Ok(Some(()))
@@ -327,6 +353,43 @@ pub fn office_send(app: AppHandle, session: String, value: Option<Value>) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn voice_overtakes_only_consecutive_music_in_both_directions() {
+        for field in ["op", "type"] {
+            let (tx, mut rx) = mpsc::channel(16);
+            let mut pending = VecDeque::new();
+            let kinds = [
+                "music", "rtp", "music", "rtp", "dj", "music", "move", "rtp",
+                "music", "photoPart", "music", "rtp",
+            ];
+            for (id, kind) in kinds.iter().enumerate() {
+                tx.try_send(json!({(field):kind, "id":id})).unwrap();
+            }
+            drop(tx);
+            let mut order = Vec::new();
+            while let Some(frame) = next_wire_packet(&mut rx, &mut pending).await {
+                order.push(frame["id"].as_u64().unwrap());
+            }
+            assert_eq!(order, [1, 3, 0, 2, 4, 5, 6, 7, 8, 9, 11, 10]);
+        }
+    }
+
+    #[tokio::test]
+    async fn recheck_voice_between_writes_without_waiting_for_more_packets() {
+        let (tx, mut rx) = mpsc::channel(8);
+        let mut pending = VecDeque::new();
+        let music = json!({"op":"music"});
+        let voice = json!({"op":"rtp"});
+        tx.try_send(music.clone()).unwrap();
+        tx.try_send(voice.clone()).unwrap();
+        assert_eq!(next_wire_packet(&mut rx, &mut pending).await, Some(voice.clone()));
+        tx.try_send(voice.clone()).unwrap();
+        assert_eq!(next_wire_packet(&mut rx, &mut pending).await, Some(voice));
+        assert_eq!(next_wire_packet(&mut rx, &mut pending).await, Some(music));
+        assert!(pending.is_empty());
+    }
+
     #[tokio::test]
     #[ignore = "requires a temporary test invitation from the desktop"]
     async fn desktop_guest() {

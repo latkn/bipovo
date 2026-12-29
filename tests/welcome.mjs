@@ -206,8 +206,9 @@ for(const route of ["host","guest","solo"]){
    await p.click(".update-card button");
    await p.keyboard.press("Escape");
    await p.evaluate(()=>run("settings"));
-   assert.match(await p.innerText('[data-act="aboutBip"]'),/О Бипове|About Bipovo/);
+   assert.match(await p.innerText('[data-act="aboutBip"]'),/О Бипово(?![а-яё])|About Bipovo/);
    await p.click('[data-act="aboutBip"]');
+   assert.match(await p.locator("#heading").evaluate(el=>el.querySelector("svg")?.getAttribute("aria-label") || el.textContent),/^(О Бипово|About Bipovo)$/);
    await p.evaluate(()=>window.previewUpdate={preview:true,version:"0.9.99"});
    await p.click('[data-act="checkUpdates"]');
    await p.waitForSelector(".update-card:modal");
